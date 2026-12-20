@@ -1,0 +1,93 @@
+// Auto only changes the 3D drawing buffer and graphics passes. The DOM, input,
+// and fixed-step simulation always use the original viewport and clock.
+export const QUALITY = {
+  low: { label: '낮음', ratio: .75, pixels: 1280 * 720 },
+  medium: { label: '중간', ratio: 1, pixels: 1920 * 1080 },
+  high: { label: '높음', ratio: 1.5, pixels: 2560 * 1440 },
+};
+
+export function bufferSize(width, height, dpr, tier, scale=1, limit=8192) {
+  width=Math.max(1,width); height=Math.max(1,height);
+  const {ratio,pixels}=QUALITY[tier];
+  const pr=Math.min(dpr||1,ratio,Math.sqrt(pixels/(width*height)),limit/Math.max(width,height))*scale;
+  return {pr, width:Math.max(1,Math.floor(width*pr)), height:Math.max(1,Math.floor(height*pr))};
+}
+
+// Start conservatively when hardware hints are missing. Frame times, rather
+// than a GPU name or browser identifier, decide how far to raise the detail.
+const levels = [
+  ['low',.68], ['low',.84], ['low',1],
+  ['medium',.87], ['medium',1], ['high',1]
+];
+export class RenderBudget {
+  constructor({hardwareConcurrency:cores=0,deviceMemory:ram=0}={}) {
+    const constrained=(cores>0&&cores<=4)||(ram>0&&ram<=4);
+    const start=constrained?2:4;
+    this.profiles={surface:{index:start},orbit:{index:start}};
+    this.active='surface';
+    this.reset();
+  }
+  reset() {
+    this.last=0;
+    this.elapsed=0;
+    this.frames=0;
+    this.longest=0;
+    this.runnerUp=0;
+    this.slow=0;
+    this.fast=0;
+  }
+  select(scene) {
+    if(this.active===scene)return false;
+    this.active=scene;
+    this.reset();
+    return true;
+  }
+  get profile(){return this.profiles[this.active];}
+  get tier(){return levels[this.profile.index][0];}
+  get surfaceTier(){return levels[this.profiles.surface.index][0];}
+  get surfaceScale(){return levels[this.profiles.surface.index][1];}
+  get scale(){return levels[this.profile.index][1];}
+  // Call before rendering, only during active gameplay. Ignore a tab switch,
+  // the first frame after switching scenes, shader compilation and resizing.
+  frame(now, auto=true) {
+    const profile=this.profile;
+    const elapsed=now-this.last;
+    if(!this.last || elapsed<=0 || elapsed>=5000 || now<(profile.settle||0)) {
+      this.reset();
+      this.last=now;
+      return false;
+    }
+    this.last=now;
+    this.elapsed+=elapsed;
+    this.frames++;
+    if(elapsed>=this.longest){
+      this.runnerUp=this.longest;
+      this.longest=elapsed;
+    } else if(elapsed>this.runnerUp)this.runnerUp=elapsed;
+    if(this.elapsed<1250 || this.frames<3)return false;
+    const fps=profile.fps=this.frames*1000/this.elapsed;
+    // A single resource upload should not trigger another allocation. Exclude
+    // at most one extreme interval from demotion, but keep it in the measured
+    // FPS and never reward that window with higher quality. Regular slow
+    // frames (even over one second on software adapters) still count.
+    const typical=(this.elapsed-this.longest)/(this.frames-1);
+    const sustained=this.longest>Math.max(100,this.runnerUp*3) ? 1000/typical : fps;
+    this.elapsed=this.frames=this.longest=this.runnerUp=0;
+    if(!auto)return false;
+    // Short drops should not trigger a reallocation. A struggling machine
+    // can step down quickly. Promotion needs a long, consistently fast run.
+    this.fast=fps>=55?this.fast+1:0;
+    this.slow=sustained<37?this.slow+1:0;
+    let index=profile.index;
+    if(sustained<21)index-=2;
+    else if(this.slow>=2)index--;
+    else if(this.fast>=6 && now>=(profile.retry||0))index++;
+    index=Math.min(levels.length-1,Math.max(0,index));
+    if(index===profile.index)return false;
+    if(index<profile.index)profile.retry=now+30000;
+    profile.index=index;
+    profile.settle=now+900;
+    this.reset();
+    return true;
+  }
+}

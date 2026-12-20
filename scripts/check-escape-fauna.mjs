@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Scene, Vector3} from 'three';
 import {createEscapeEnemies} from '../src/orbit/escape-enemies.js';
-import {armRace, intercept, targetRock} from '../src/orbit/breakout.mjs';
+import {armRace, intercept, raceTick, targetRock} from '../src/orbit/breakout.mjs';
+import {PHYSICS_STEP} from '../src/core/constants.js';
 import {initPilot} from '../src/orbit/flight.mjs';
 import {initSystems} from '../src/orbit/damage.mjs';
 import {flightState, restoreFlight} from '../src/dev/flight-state.js';
@@ -118,6 +119,31 @@ test('a replayed guided round keeps the live flyer target and the same result',(
 });
 
 const forward=new Vector3(0,0,-1), primary=new Set(['KeyJ']);
+test('four escape ticks preserve targeting and draw the final volley only once',()=>{
+  const full=flight(),batched=flight();
+  for(const g of [full,batched]){
+    Object.assign(g,{route:1,rocks:[],next:0,sling:0,hit:0,flash:0,steer:0,fuel:1});
+    const boss=enter(g,'space');
+    until(g,()=>boss.warning>.8);
+    g.attitude.setFromUnitVectors(forward,boss.core.clone().sub(g.p).normalize());
+  }
+  const boss=batched.escapeEnemies.find(m=>m.active);
+  const pose=boss.root.children[0].instanceMatrix;
+  const path=boss.root.parent.children.find(o=>o.isLineSegments&&o.visible).geometry.attributes.position;
+  const before=[pose.version,path.version];
+  for(let i=0;i<4;i++){
+    raceTick(full,primary,PHYSICS_STEP);
+    raceTick(batched,primary,PHYSICS_STEP,i===3);
+    assert.deepEqual(flightState(batched),flightState(full));
+  }
+  assert.equal(batched.gun.target,boss);
+  assert.deepEqual([pose.version,path.version],before.map(n=>n+1));
+  const reference=full.escapeEnemies.find(m=>m.active);
+  assert.deepEqual(pose.array,reference.root.children[0].instanceMatrix.array);
+  const lines=reference.root.parent.children.find(o=>o.isLineSegments&&o.visible);
+  assert.deepEqual(path.array,lines.geometry.attributes.position.array);
+});
+
 function aimAndFire(g,enemy){
   const aim=enemy.weak&&enemy.core?enemy.core:enemy.pos;
   g.attitude.setFromUnitVectors(forward,aim.clone().sub(g.p).normalize());

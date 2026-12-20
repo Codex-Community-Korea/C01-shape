@@ -171,12 +171,15 @@ export function createEscapeEnemies(scene,g){
   g.contactEvent={kind:m.kind,enemy:m.name,normal:normal.toArray(),velocity,speed:m.power}
   g.hit=.65;g.flash=1;g.msg=m.name+' 피격'
  }
- function render(m){
+ function render(m,lastStep=true){
   m.root.visible=m.active&&!m.destroyed
   m.beam.visible=m.root.visible&&m.flash>0
   if(!m.root.visible)return
   m.core.copy(m.pos)
   if(!m.side)m.core.lerp(g.p,(m.kind==='space'?.48:.36)*m.root.scale.x/max(1,m.pos.distanceTo(g.p)))
+  // Gun targeting needs the core every tick. Only the final pose and
+  // salvo buffers are drawn when several ticks share a frame.
+  if(!lastStep)return
   m.salvo.render()
   m.root.lookAt(g.p)
   m.root.rotateZ((m.side ? .28 : .14)*sin(m.age*2.1+m.side))
@@ -193,7 +196,7 @@ export function createEscapeEnemies(scene,g){
   }
  }
  const prior=new Vector3()
- function step(dt,keys=idle){
+ function step(dt,keys=idle,lastStep=true){
   const s=-g.p.z
   deploy(s,dt)
   for(const m of enemies){
@@ -239,7 +242,7 @@ export function createEscapeEnemies(scene,g){
     g.p.y+clamp(g.v.y*ahead,-maxY,maxY)+y+130*flyby,g.p.z-lead)
    if(m.age===dt)m.velocity.copy(g.v)
    else m.velocity.subVectors(m.pos,prior).multiplyScalar(1/dt)
-   render(m)
+   render(m,lastStep)
    if(g.wreck)return
   }
   gun.step(dt,keys)

@@ -172,7 +172,7 @@ function advanceEscape(g,prev){
   }
   if(clear){g.offCourse=false;return end(g,'clear');}
 }
-export function raceTick(g,keys,dt){
+export function raceTick(g,keys,dt,lastStep=true){
   if(g.result){
     g.reentry+=dt;
     g.p.addScaledVector(g.v,dt);g.v.multiplyScalar(Math.exp(-dt*1.8));
@@ -185,7 +185,7 @@ export function raceTick(g,keys,dt){
   intercept(g,keys,dt);
   environment(g,dt);
   if(escape&&!g.wreck)g.tickZones?.(dt);
-  if(escape&&!g.wreck)g.flock?.step(dt,keys);
+  if(escape&&!g.wreck)g.flock?.step(dt,keys,lastStep);
   if(!g.wreck) rocks(g);
   if(!g.wreck) g.structureContact?.();
   if(g.wreck) return end(g,'wreck');

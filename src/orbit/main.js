@@ -942,7 +942,7 @@ function recoverPilot(g){
  if(!g.free)g.attitude.setFromUnitVectors(V(0,0,-1),g.gates[g.next].position.clone().sub(g.p).normalize())
  g.fx.power=0;beep(580,.18)
 }
-function tick(dt){
+function tick(dt,lastStep){
  const g=game,prev=g.p.clone(),rescues=g.respawns
  if(g.lesson){
   if(g.lesson.update(g,approachSpec(ships[ix][5]),controls,dt))beep(g.lesson.complete?1100:820,.1)
@@ -953,7 +953,7 @@ function tick(dt){
   g.surveyStarted=true
  }
  if(g.trial&&!g.story){
-  raceTick(g,controls,dt)
+  raceTick(g,controls,dt,lastStep)
   if(g.result&&!g.result.sounded){
    if(g.mission==='escape')releaseAll()
    g.result.sounded=true
@@ -1028,7 +1028,12 @@ function view(dt,t){
  if(g.state==='done'&&g.outro>=2.6)el('prompt').hidden=false
  if(run){
   accum+=min(dt,.15)
-  while(accum+1e-9>=PHYSICS_STEP&&g.state==='run'){tick(PHYSICS_STEP);controls.advance(PHYSICS_STEP);accum-=PHYSICS_STEP}
+  while(accum+1e-9>=PHYSICS_STEP&&g.state==='run'){
+   const remaining=accum-PHYSICS_STEP
+   tick(PHYSICS_STEP,remaining+1e-9<PHYSICS_STEP)
+   controls.advance(PHYSICS_STEP)
+   accum=remaining
+  }
  }
  el('tools').hidden=!!(g.impact||g.result)
  if(g.mission==='survey'){

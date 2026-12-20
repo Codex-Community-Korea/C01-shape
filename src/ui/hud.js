@@ -2,7 +2,7 @@ import { hasSlot } from '../campaign/slots.mjs';
 import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
 import { fieldControls, touchAdvice, touchObjective, touchPrompt } from './field-controls.js';
-import { walkingFarm } from './field-actions.js';
+import { walkingFarm, openFieldActions } from './field-actions.js';
 import { brief } from '../game/fieldwork.js';
 import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
@@ -1691,19 +1691,27 @@ export class UI {
       if(!body.contains(document.activeElement))buttons[i].focus({preventScroll:true});
     });
     select(G.mode==='play'?(G.expedition?.riding?2:G.player?.boarding?3:1):0);
-    // Keep the actual workbench or map, including a pending slot choice or map zoom.
+    // Restore the same field panel, including a pending slot choice, zoom or photo.
     // The return action belongs to this guide only. Switching menus discards it.
     const name=this.overlayName;
-    if (G.mode==='play' && !G.paused && (name==='craft' || name==='map')) {
+    const fieldPages=['craft','map','build','journey','expedition','fieldActions','lumi'];
+    if (G.mode==='play' && !G.paused && fieldPages.includes(name)) {
       const previous=this.navigation.panel, focus=document.activeElement, free=G.inv.unlimited;
-      const scroll=[...previous.querySelectorAll('.pb,.scroll,.routeList')].map(el=>[el,el.scrollLeft,el.scrollTop]);
+      const scroll=[...previous.querySelectorAll('.pb,.scroll,.routeList,.bcards,.jstrip')].map(el=>[el,el.scrollLeft,el.scrollTop]);
       panel.returnFromHelp=()=>{
         G.menu=this.overlayName=name;
         previous.style.animation='none';
         panel.replaceWith(previous);
         this.navigation.open(previous,null,focus);
         for (const [el,x,y] of scroll) el.scrollTo(x,y);
-        if (name==='craft' && free!==G.inv.unlimited) this.openCraft(this.craftTab);
+        // TEST can change the available resources while the guide is open.
+        if (free!==G.inv.unlimited) {
+          if (name==='craft') this.openCraft(this.craftTab);
+          if (name==='build') return this.openBuild(this.buildCat);
+          if (name==='expedition') return this.openExpedition();
+          if (name==='lumi') return this.openLumi();
+          if (name==='fieldActions') return openFieldActions(this);
+        }
         G.audio.play('ui_close');
       };
     }

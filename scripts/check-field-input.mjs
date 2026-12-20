@@ -56,3 +56,31 @@ test('touch moves and mines without pointer lock, then stops on pause or visibil
   stopped();
   assert.ok(!input.fieldKeys);
 });
+
+test('field shortcuts ignore browser chords and composition but accept Shift and all releases', t => {
+  const input = field(t);
+  const keys = [];
+  input.handlers.push(e => keys.push(e.code));
+  const send = (type, code, opts = {}) => {
+    const e = Object.assign(new Event(type, {cancelable:true}), opts, {code});
+    window.dispatchEvent(e);
+    return e;
+  };
+  for (const [code, mods] of [
+    ['Digit0',{metaKey:true}], ['Digit0',{ctrlKey:true}], ['Comma',{metaKey:true}],
+    ['Period',{metaKey:true}], ['Enter',{altKey:true}], ['KeyB',{isComposing:true}],
+  ]) {
+    assert.equal(send('keydown',code,mods).defaultPrevented,false);
+    assert.ok(!input.down(code) && !input.hit(code));
+    send('keyup',code);
+  }
+  send('keydown','ShiftLeft',{shiftKey:true});
+  send('keydown','Digit0',{shiftKey:true});
+  assert.ok(input.hit('Digit0') && input.down('ShiftLeft'));
+  send('keyup','Digit0');
+  send('keyup','ShiftLeft');
+  send('keydown','KeyW');
+  send('keyup','KeyW',{metaKey:true});
+  assert.equal(input.down('KeyW'),false);
+  assert.deepEqual(keys,['ShiftLeft','Digit0','KeyW']);
+});

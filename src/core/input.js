@@ -24,6 +24,9 @@ export class Input {
         if (this.menuKey(e)) this.dispatch(e);
         return;
       }
+      // Browser/OS shortcuts such as Cmd+0 must not toggle the chapter HUD.
+      // Leave keyup unfiltered so a held movement key can still be released.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (!this.locked && (e.target.matches?.('input, select, textarea') || e.target.isContentEditable)) return;
       if (!this.locked && e.target.matches?.('button') && ['Space','Enter','NumpadEnter','Tab'].includes(e.code)) {
         if (e.repeat && e.code !== 'Tab') e.preventDefault();

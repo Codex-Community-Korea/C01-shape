@@ -11,7 +11,7 @@ import { bin } from '../binary.js'
 import jets from '../engines.json'
 import { makeLandscape } from './visuals-land.js'
 import { makeSky } from './visuals-sky.js'
-import { makeSplashdown } from './visuals-splash.js'
+import { createEarthArrival, ARRIVAL_TIME } from '../earth-arrival.js'
 
 const { PI, exp, sin, min, max } = Math
 const { smoothstep, damp, clamp } = T.MathUtils
@@ -206,6 +206,9 @@ export async function createView(root,g,state={}) {
   scene.add(art)
   art.add(rig)
   rig.add(model)
+  // Retain the unmodified hull hierarchy before adding fracture cuts,
+  // exhaust sprites and the combat shield. The stage still owns its assets.
+  const arrivalRig=rig.clone()
   scene.environment=studioMap(bin('studio'))
   scene.environmentIntensity=.47
   const sun = new T.DirectionalLight(0xffe5ce,4.1)
@@ -230,7 +233,7 @@ export async function createView(root,g,state={}) {
   const canvas=renderer.domElement
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block'
   let z=31,heading=0,bank=0,pitch=0
-  let lastPhase, lastTime=-1, lastStage, splash
+  let lastPhase, lastTime=-1, lastStage, movie
   function resize(playing=false){
     const w=root.clientWidth||innerWidth,h=root.clientHeight||innerHeight
     const size=sizeFor(w,h,devicePixelRatio,performance.now(),playing)
@@ -265,7 +268,11 @@ export async function createView(root,g,state={}) {
   }
   function render(dt=0) {
     resize(dt>0 && !g.paused && g.phase==='play')
-    const ending = g.phase==='ending' || g.phase==='complete'
+    if(g.phase==='ending'||g.phase==='complete'){
+      movie??=createEarthArrival(arrivalRig,index)
+      movie.render(renderer,g.phase==='complete'?ARRIVAL_TIME:g.phaseTime,camera.aspect)
+      return
+    }
     const orbit = g.phase==='victory' ? 2*PI*smoothstep(g.phaseTime,2,6) : 0
     if (g.stage!==lastStage || g.t<lastTime || (lastPhase==='lost' && g.phase==='play')) {
       fracture.reset()
@@ -275,20 +282,14 @@ export async function createView(root,g,state={}) {
     lastPhase=g.phase
     lastStage=g.stage
     lastTime=g.t
-    const ground=landscape(g.stage,g.t,!ending)
-    let drive = g.boost || g.sling>0 ? 1.63 : g.slow>0 ? .48 : .78
-    if (ending) {
-      splash ??= makeSplashdown(art,random)
-      drive=splash(g.phase==='complete' ? 8 : g.phaseTime,rig,camera)
-    } else {
-      chase(dt,orbit)
-    }
+    const ground=landscape(g.stage,g.t,true)
+    const drive = g.boost || g.sling>0 ? 1.63 : g.slow>0 ? .48 : .78
+    chase(dt,orbit)
     const air=sky.update(g,camera,orbit)
     sun.intensity=3.85+air*.53
     skyLight.intensity=.46+air*.43
-    scene.fog.density=ending ? .006 : .0026 + .0045*ground
+    scene.fog.density=.0026 + .0045*ground
     scene.fog.color.copy(dark).lerp(dusk,air)
-    if (ending) scene.fog.color.set(0xffdcb0)
     fracture.update(dt)
     thrust(g,drive)
     streaks(g,dt,drive)
@@ -296,6 +297,7 @@ export async function createView(root,g,state={}) {
     renderer.render(scene,camera)
   }
   function dispose(){
+    movie?.dispose()
     fracture.dispose()
     sky.dispose()
     halo.dispose()

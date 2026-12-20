@@ -215,7 +215,15 @@ export function rallyPanel(ui){
     updatePreview?.(part);
     if(focus){
       const button=body.querySelector(focus);
-      (button.disabled?mods.querySelector('[data-module]:enabled')||footer.querySelector('[data-launch]'):button).focus({preventScroll:true});
+      // A completed or drill-locked upgrade must not arm a different purchase
+      // or the launch button. Keep navigation on the part just fitted.
+      const card=button.disabled&&button.closest('article');
+      if(card){
+        card.tabIndex=0;
+        card.setAttribute('aria-label',button.getAttribute('aria-label'));
+        card.onblur=()=>card.removeAttribute('tabindex');
+        card.focus();
+      }else button.focus();
     }
   }
   refresh();

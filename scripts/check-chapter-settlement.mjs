@@ -46,7 +46,7 @@ test('거주지로 이어지는 계단은 한 칸씩 오르며 기지와 광맥�
   }
 });
 
-test('푸른 화성의 부두에서 호수로 내려가며 양쪽 주거지를 잇는다',()=>{
+test('푸른 화성 부두에서 호수로 내려가고 맞은편은 건물과 연결 다리 없이 열린다',()=>{
   const w=plain();
   landscapeLake(w,{dims:key=>BUILDINGS[key].size});
   assert.equal(blueMars.key,'blue_mars');
@@ -60,7 +60,10 @@ test('푸른 화성의 부두에서 호수로 내려가며 양쪽 주거지를 �
     last=floor;
   }
   assert.equal(last,25);
-  assert.equal(w.get(124,35,55),B.PANEL);
+  for(let x=111;x<=138;x++) for(let z=49;z<=56;z++) {
+    assert.equal(w.floorY(x,z),27);
+    assert.ok([B.GRASS,B.BRICK,B.CRYSTAL_LAMP].includes(w.get(x,27,z)));
+  }
   assert.ok(w.trees.size>5);
 });
 

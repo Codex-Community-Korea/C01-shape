@@ -28,13 +28,28 @@ export function toggleBoard(p, world, level) {
   const top = level - WATER_OFFSET + deck;
   // Sweep the entire rise so a swimmer cannot pop through a cave roof.
   if (collides(world,x,y,z,p.body.hw,p.body.h + top-y)) return '머리 위에 공간이 필요합니다';
+  deployBoard(p,top);
+  return '수상 보드 탑승 · WASD 이동';
+}
+
+// A mounted save starts above the waterline, unlike a fresh R launch.
+// Recheck the current surface, headroom and depth before restoring the deck.
+export function restoreBoard(p,world,level) {
+  const {x,y,z}=p.p, {hw,h}=p.body;
+  const top=level-WATER_OFFSET+deck;
+  if (!(level>2) || Math.abs(top-y)>.5 ||
+      collides(world,x,Math.min(top,y),z,hw,h+Math.abs(top-y)) ||
+      Number.isFinite(support(world,x,top,z,hw,deck+draft))) return;
+  deployBoard(p,top);
+}
+
+function deployBoard(p,top) {
   p.boarding = true;
   p.p.y = top;
   p.v.y = p.jumpBuf = p.coyote = p.footOff = p.boardLean = 0;
   p.body.grounded = p.jetting = p.jumpHeld = p.swimming = false;
   p.jetCeiling = null;
   p.bodyYaw = p.yaw + Math.PI;
-  return '수상 보드 탑승 · WASD 이동';
 }
 
 // The deck follows the mean surface. Keep the suit collider and the existing

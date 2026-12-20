@@ -8,6 +8,7 @@ import { B } from '../src/data/blocks.js';
 import { Inventory } from '../src/game/inventory.js';
 import { toggleBoard, rideBoard } from '../src/game/water-board.js';
 import { ClimateEngine } from '../src/game/climate-engine.js';
+import { Farm } from '../src/game/farming.js';
 import { recorder } from '../src/dev/recorder.js';
 import { decodePlan, encodePlan } from '../src/dev/tape.mjs';
 
@@ -108,8 +109,8 @@ test('boarding on R is repeatable across both F2 passes',t=>{
 test('replay resets the climate timer, pavement, bloom and selected bed with inventory',t=>{
   const {input:i,player:p,world,rec,tick}=surface(t);
   p.p.set(124,26,80);
-  const bed={progress:.8,wet:true};
-  const farm=G.buildings.farm={plots:[bed],target:bed,starter:false,enabled:true,seed:1};
+  const bed={x:127,y:25,z:80,crop:'tomato',progress:.8,wet:true};
+  const farm=G.buildings.farm=Object.assign(new Farm(),{plots:[bed],target:bed,starter:false,enabled:true,seed:1});
   const engine=G.quests.climate=new ClimateEngine(new Scene());
   for(let x=123;x<=125;x++)world.setRaw(x,25,80,B.BRICK);
   i.pressed.add('KeyW');

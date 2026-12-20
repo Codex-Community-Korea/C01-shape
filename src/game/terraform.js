@@ -100,6 +100,7 @@ export class Terraform {
       // A growing colony must not erase the player's unmined glass supply.
       if (!moss && id !== B.REGOLITH && id !== B.SAND && id !== B.DARKSAND) continue;
       if (world.get(x, y + 1, z) !== B.AIR) continue;
+      if (G.buildings?.farm?.occupies(x,y,z)) continue;
       const h = hash2(x, z, 77);
       const sapling = h > .985 && bio > 45;
       if (moss && !sapling) continue;

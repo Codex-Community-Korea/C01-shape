@@ -1,0 +1,71 @@
+import * as module from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { B } from '../src/data/blocks.js';
+import { moduleShape } from '../src/render/construction.js';
+
+const neighbors=mask=>(x,y,z)=>{
+  const bit=x>0?1:z>0?2:x<0?4:z<0?8:y>0?16:32;
+  return mask&bit ? B.PANEL : B.AIR;
+};
+const part=(mask,type=B.PANEL)=>moduleShape(neighbors(mask),0,0,0,type);
+
+test('수평·수직 조합 64가지에서 건축 모듈이 셀 안에 있고 법선과 발광 값이 유효하다',()=>{
+  for(const id of [B.BRICK,B.PANEL]) for(let i=0;i<64;i++) {
+    const t=part(i,id);
+    assert.equal(t.pos.length,t.n*3);
+    assert.equal(t.col.length,t.pos.length);
+    assert.equal(t.gl.length,t.n);
+    assert.equal(t.n%3,0);
+    assert.ok(t.pos.every(v=>Number.isFinite(v) && Math.abs(v)<=.5001));
+    for(let j=0;j<t.n;j++)
+      assert.ok(Math.abs(Math.hypot(...t.nor.subarray(j*3,j*3+3))-1)<.00001);
+  }
+  assert.equal(part(63).n,0);
+});
+
+test('이웃을 제거하면 곡면이 돌아오며 닫힌 벽의 내부 면은 그리지 않는다',()=>{
+  const alone=part(0);
+  const joined=part(1);
+  assert.ok(alone.n>joined.n);
+  assert.equal(part(0),alone);
+  assert.ok(!alone.pos.some((x,i)=>i%3===0 && x>.49 && alone.pos[i+2]>.49));
+  assert.ok(joined.pos.some((x,i)=>i%3===0 && x>.49 && joined.pos[i+2]>.49));
+  assert.equal(part(15).n,24);
+});
+
+test('매입 조명은 두 칸 사이에만 생성되고 독립 조명은 원래 모델을 쓴다',()=>{
+  assert.equal(part(0,B.CRYSTAL_LAMP),null);
+  assert.equal(part(1,B.LAMP),null);
+  for(const id of [B.CRYSTAL_LAMP,B.LAMP]) {
+    assert.ok(part(5,id).gl.some(v=>v>1));
+    assert.ok(part(10,id).gl.some(v=>v>1));
+  }
+});
+
+test('청크 경계와 행성 경계에서 두 패널이 이어지고 채굴 후 절단면을 복원한다',{
+  skip:!module.registerHooks && 'Vite 리소스 확인에는 Node 22.15 이상이 필요합니다'
+},async t=>{
+  process.env.STARFALL_WIDTH='288';
+  const hooks=module.registerHooks({load(url,context,next) {
+    if(url.endsWith('/orbit/binary.js')) return {format:'module',shortCircuit:true,source:'export const data={},bin=()=>{};'};
+    return next(url,context);
+  }});
+  t.after(()=>hooks.deregister());
+  const {World}=await import('../src/world/world.js');
+  const {CS,W}=await import('../src/core/constants.js');
+  const {buildProps}=await import('../src/render/props.js');
+  for(const x of [CS-1,W-1]) {
+    const w=new World(),left=Math.floor(x/CS),right=Math.floor(((x+1)%W)/CS);
+    const count=c=>buildProps(w,c,0).deco.count;
+    w.setRaw(x,31,8,B.PANEL);
+    const free=count(left);
+    w.dirty.clear();
+    w.setRaw(x+1,31,8,B.BRICK);
+    assert.ok(w.dirty.has(left) && w.dirty.has(right));
+    assert.equal(count(left),count(right));
+    assert.ok(count(left)<free);
+    w.set(x+1,31,8,B.AIR);
+    assert.equal(count(left),free);
+  }
+});

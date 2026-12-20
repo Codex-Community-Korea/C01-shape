@@ -1,5 +1,5 @@
 import { planet } from '../core/world-size.js';
-import { topography, mapView, mapReading as reading } from './cartography.js';
+import { topography, mapView, mapReading as reading, wildlifeMarks, wildlifeLegend } from './cartography.js';
 import { brief } from '../game/fieldwork.js';
 import { G } from '../core/state.js';
 import { W, wdelta, wrapi, wdist, clamp } from '../core/constants.js';
@@ -109,6 +109,10 @@ function chart(canvas,atlas,base,to) {
   c.fillStyle=atlas.home.tint; c.fillRect(hx-4,hz-4,8,8);
   c.fillStyle=ink; c.fillRect(hx-36,hz+15,72,22);
   c.fillStyle='#cff3ff'; c.font='bold 13px sans-serif'; c.fillText('회수 기지',hx,hz+27);
+  const xy=p=>[coord(p.x),coord(p.z)];
+  const reserved=atlas.points.map(p=>[...xy(p),p.id.startsWith('post-')?7:16,16]);
+  reserved.push([px,pz,14,14],[hx,hz+26,36,12]);
+  wildlifeMarks(c,xy,reserved,false);
   // Repeat the arrow when a fraction of it crosses the frame.
   for (const x of repeat(px)) for (const z of repeat(pz)) {
     c.save(); c.translate(x,z); c.rotate(-player.yaw);
@@ -351,6 +355,11 @@ export function openAtlas(atlas) {
     canvas.onclick = e => { const s = pointAt(e); if (s) choose(s); };
   }
   show(atlas.target);
+  if(G.wildlife){
+    const hint=document.createElement('span');
+    hint.textContent=wildlifeLegend;
+    body.querySelector('.routeLegend').appendChild(hint);
+  }
   const panel = G.ui.panel('원정 지도',body,'routeMap');
   switchButton(panel,survey?'주변 지도':'행성 지도',() => G.ui.openMap());
   G.ui.open('map',panel);

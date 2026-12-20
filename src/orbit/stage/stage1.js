@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { spawnFlyers } from './flight-pack.js';
 import { flyingQueen } from './mars-queen.js';
 
 const sections = [
@@ -15,8 +16,8 @@ const rock = (at, x, y, r, vx = 0) => ({ at, type: 'rock', x, y, z: -84, r, vx, 
 const heavy = (at, x, y) => ({ at, role: 'heavy', x, y, z: -90, count: 1 });
 
 const events = [
-  group(.6, 0, 0, 5), group(6, -5, 2, 6), group(12, 5, -2, 7),
-  group(18, 0, 0, 5), group(24, -4, -1, 8), group(31, 4, 2, 7),
+  group(.6, 0, 0, 5), group(6, -5, 2, 6), { at: 12, type: 'flyer', kind: 'dart', duration: 5.5 },
+  group(18, 0, 0, 5), { at: 24, type: 'flyer', kind: 'mantis', duration: 6 }, group(31, 4, 2, 7),
 
   wall(41, -1, 1), wall(45, 1, -1), pillar(49, -10),
   wall(53, 1, 3), pillar(55, 11), wall(59, -1, -3),
@@ -30,8 +31,7 @@ const events = [
   rock(117, 7, 0, 1.8), rock(118, -6, 3, 2.3, 1.1), rock(121, 1, -3, 2),
   heavy(124, -5, -1), rock(127, 7, 2, 2.6, -1.3), rock(130, -4, 0, 2),
   rock(133, 0, 3, 2.1), rock(134, 7, -4, 2.2), rock(137, -7, -3, 2, .7),
-  heavy(140, 1, 2), rock(143, -6, 3, 2.5), rock(144, 6, -3, 2.5),
-  rock(148, -9, -1, 2.7, 1.6), rock(151, 7, 3, 2.1, -.9), rock(153, 1, -2, 2.9),
+  { at: 141, type: 'flyer', kind: 'sky', duration: 17 },
 
   { at: 160, role: 'boss', x: 0, y: 0, z: -37, count: 1 },
 ];
@@ -86,6 +86,7 @@ function fallingPillar(g, event) {
 export const stage1 = {
   sections, events,
   spawn(g, event) {
+    if (event.type === 'flyer') spawnFlyers(g, event);
     if (event.type === 'pillar') fallingPillar(g, event);
     if (event.role === 'boss') flyingQueen(g, event);
   },

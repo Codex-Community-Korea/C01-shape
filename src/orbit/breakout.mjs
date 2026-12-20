@@ -50,7 +50,7 @@ function selectRock(g,weapon,hits){
   const d=new Vector3();
   for(let i=0;i<count;i++){
     const m=i<g.movers.length?g.movers[i]:zones[i-g.movers.length];
-    if(m.active===false || m.destroyed || g.shots.some(s=>s.m===m)) continue;
+    if(m.active===false || m.destroyed || m.hurt>0 || g.shots.some(s=>s.m===m)) continue;
     if(i<g.movers.length && m.i>=19 && g.threat?.m!==m)continue;
     const z=d.subVectors(m.pos,g.p).dot(nose);
     if(z<0 || z>720)continue;
@@ -79,6 +79,7 @@ export function threatAction(g) {
 }
 function destroyRock(g,m){
   if(m.destroyed||m.active===false)return;
+  if(m.isFlyer)return g.flock.hit(m);
   m.destroyed=true;g.kills++;g.onBurst?.(m);
   g.msg='요격 성공';g.flash=.72;
 }
@@ -111,7 +112,8 @@ export function intercept(g,keys,dt){
     if(s.m.active===false || s.m.destroyed){g.shots.splice(i,1);continue;}
     const d=s.m.pos.clone().sub(s.p);
     s.life-=dt;
-    if(d.length()<s.m.rad+8)destroyRock(g,s.m);
+    // Each round is consumed even when a large target survives the hit.
+    if(d.length()<s.m.rad+8){destroyRock(g,s.m);s.life=0;}
     if(s.m.destroyed || s.life<=0){g.shots.splice(i,1);continue;}
     s.v.copy(d).normalize().multiplyScalar(790);
     s.p.addScaledVector(s.v,dt);
@@ -129,11 +131,12 @@ function end(g,reason){
     // ship-local scar still records the side that took the final impact.
     const dir=g.scar?.direction;
     const part=dir&&Math.abs(dir.x)>.48?(dir.x<0?'left':'right'):dir?.z>.48?'engine':'hull';
-    if(escape)g.result.hazard={rock:'암석',ice:'얼음',metal:'금속 잔해'}[hit?.kind]||'잔해';
+    if(escape)g.result.hazard=hit?.enemy||{rock:'암석',ice:'얼음',metal:'금속 잔해'}[hit?.kind]||'잔해';
     Object.assign(g.result,{shipIndex:g.shipIndex,damage:{...g.damage},part:escape?part:'hull',roll:g.roll,
       direction:g.scar?.direction.toArray()||[0,0,1],speed:hit?.speed??g.speed,
       velocity:hit?.velocity??g.v.toArray(),normal:hit?.normal??[0,1,0]});
   }
+  if(escape)g.flock?.stop();
   if(!escape||!g.result.win)g.cockpit=false;
   g.shot=0;g.boost=false;
 }
@@ -182,6 +185,7 @@ export function raceTick(g,keys,dt){
   intercept(g,keys,dt);
   environment(g,dt);
   if(escape&&!g.wreck)g.tickZones?.(dt);
+  if(escape&&!g.wreck)g.flock?.step(dt);
   if(!g.wreck) rocks(g);
   if(!g.wreck) g.structureContact?.();
   if(g.wreck) return end(g,'wreck');

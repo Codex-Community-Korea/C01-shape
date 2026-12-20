@@ -60,7 +60,7 @@
 #hud.touchField #hotbar .slot img { max-width:74%; max-height:74% }
 #hud.touchField #selname { display:none }
 #hud.touchField.driving #hotbar { display:none }
-@media(max-width:499px) {
+@media(width < 500px) and (height >= 460px) {
   #fieldControls .fieldPause { left:auto; right:var(--field-right); transform:none }
   #hud.touchField:not(.driving) #hotbar {
     left:50%!important; max-width:calc(100% - 18px);
@@ -72,4 +72,7 @@
   #fieldControls .fieldStick { width:124px; height:124px }
   #fieldControls button { font-size:15px }
   #hud.touchField:not(.driving) #hotbar { max-width:calc(100% - 406px) }
+}
+@media (width < 500px) and (height < 460px) {
+  body:has(#testBar) #fieldControls .fieldPause { top:54px }
 }

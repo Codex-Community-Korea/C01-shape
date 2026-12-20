@@ -21,7 +21,7 @@
 #hud.touchField ~ #tierbar .tname b { font-size:12px }
 #hud.touchField ~ #tierbar .tname span { display:none }
 #hud.touchField:not(.racing):has(~ #tierbar) { --note-top:80px }
-@media(width < 500px) {
+@media(width < 500px) and (height >= 460px) {
   #hud.touchField ~ #tierbar { top:10px; width:min(254px,100vw - 75px) }
   #hud.touchField:not(.racing):has(~ #tierbar) { --note-top:194px }
 }
@@ -98,7 +98,7 @@
 #hud.touchField #feed .it:not(:last-child), #hud.touchField:has(#prompt:not(.hidden),#toasts:not(:empty)) #feed { display:none }
 #hud.touchField:has(#surveyJob:not([hidden]),#clock.raidHit,#cd:not(.hidden)) #toasts { top:auto!important; bottom:var(--pickup-bottom)!important }
 
-@media (width < 500px) {
+@media (width < 500px) and (height >= 460px) {
   #hud.touchField {
     --field-pane:calc(100vw - 16px); --suit-top:54px; --goal-top:93px; --note-top:194px;
     --focus-top:calc(50% + 25px); --pickup-bottom:173px;
@@ -127,12 +127,62 @@ body:has(#testBar) #hud.touchField ~ .dialog { top:93px }
 #hud.touchField:has(~ .dialog:not(.off)) #toasts {
   top:auto!important; bottom:var(--pickup-bottom)!important;
 }
-@media(width >= 500px) {
+@media(width >= 500px), (height < 460px) {
   #hud.touchField:has(#surveyJob:not([hidden]),~ .dialog:not(.off)):has(#digFocus:not([hidden])) {
     #digFocus { top:calc(var(--focus-top) - 22px)!important }
     #prompt { left:auto!important; right:8px!important; top:calc(var(--focus-top) + 29px)!important }
   }
 }
-@media(width < 500px) {
+@media(width < 500px) and (height >= 460px) {
   #hud.touchField ~ .dialog { top:194px!important; width:calc(100vw - 16px) }
 }
+
+/* Short windows have room for two columns but not for stacked status rows. */
+@media (width < 444px) and (height < 460px) {
+  #hud.touchField .vitals { gap:4px; padding-inline:5px }
+  #hud.touchField .vrow { display:flex; flex-direction:column; gap:1px; align-items:center }
+  #hud.touchField .vrow .vbar { display:none }
+  #hud.touchField .vrow .lab { font-size:10px; line-height:12px }
+  #hud.touchField .vrow .num { font-size:13px }
+  #hud.touchField #tf { width:62px; right:calc(var(--field-pane) - 54px); padding-inline:3px }
+  #hud.touchField #tf .head { flex-direction:column; font-size:10px }
+  #hud.touchField #tf:not(.hidden) + #colony:not(:has(time)) { max-width:calc(var(--field-pane) - 66px) }
+}
+@media (width < 408px) and (height < 460px) {
+  body:has(#testBar) #hud.touchField { --goal-top:54px }
+  body:has(#testBar) #hud.touchField.racing #colony { inset:99px auto auto 8px!important }
+}
+/* The chapter HUD, dialogue and touch controls must stay above world labels. */
+#hud.touchField ~ div .float { z-index:-1 }
+
+/* Show the unlock in the existing stage slot. The list gives way to dialogue. */
+#hud.touchField ~ #tierbar:has(~ #tierban:not(.hidden)) { visibility:hidden }
+#hud.touchField ~ #tierban:not(.hidden) {
+  inset:46px auto auto 8px; transform:none; animation:fieldTier 5s ease-out;
+  display:flex; align-items:center; width:min(270px,50vw - 34px); gap:6px;
+  padding:4px 7px; border-radius:9px; background:#0c171ff2;
+  box-shadow:inset 3px 0 var(--k-amber);
+}
+#hud.touchField ~ #tierban .tk { font-size:11px; line-height:13px; letter-spacing:.3px }
+#hud.touchField ~ #tierban .tn { font-size:15px; margin:0; line-height:20px; white-space:nowrap }
+#hud.touchField ~ #tierban .ti { display:flex; margin-left:auto }
+#hud.touchField ~ #tierban .ti img { width:20px; height:20px; margin:0 1px }
+#hud.touchField ~ #tierban .to {
+  position:absolute; left:0; top:34px; margin:0; width:100%; padding:4px 8px;
+  background:#0c171fed; text-align:left; border-radius:9px;
+  font-size:12px; line-height:15px; word-break:keep-all;
+}
+#hud.touchField:has(#surveyJob:not([hidden]),#toasts:not(:empty),#clock.raidHit,#cd:not(.hidden),~ .dialog:not(.off)) ~ #tierban .to,
+#hud.touchField:has(~ .overlay,~ .death,~ .ending) ~ #tierban:not(.hidden),
+#hud.touchField:has(~ #tierban:not(.hidden)) :is(#region,#recipePin) { display:none }
+@media (width < 500px) and (height >= 460px) {
+  #hud.touchField ~ #tierban:not(.hidden) { top:10px; width:min(254px,100vw - 75px) }
+  #hud.touchField ~ #tierban .to { top:184px; width:calc(100vw - 16px) }
+}
+@media (width < 520px) and (height < 460px) {
+  #hud.touchField ~ #tierban .ti { display:none }
+}
+@media (width < 500px) and (height < 510px) {
+  #hud.touchField ~ #tierban .to { display:none }
+}
+@keyframes fieldTier { from { color:var(--k-amber); background:#5b391d } 15% { color:var(--k-bone) } }

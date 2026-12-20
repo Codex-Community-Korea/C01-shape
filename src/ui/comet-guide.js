@@ -9,7 +9,7 @@ const forward = new Vector3();
 
 // The event has already placed the nearest copy for the pilot. Rewrapping it
 // around the shoulder camera can pick the opposite copy at a world seam.
-export function cometCue(camera, position, width, height, banner, digging = false) {
+export function cometCue(camera, position, width, height, banner, digging = false, touch = false) {
   const { x, z } = camera.position;
   point.copy(position);
   point.y -= curveU.uCurve.value * ((point.x - x) ** 2 + (point.z - z) ** 2);
@@ -36,7 +36,6 @@ export function cometCue(camera, position, width, height, banner, digging = fals
     const left = Math.min(right, -Math.min(230, width * .26));
     const shift = (radius + 98) * Math.sqrt(Math.max(0, 1 - ((sy - cy) / gap) ** 2));
     cx = clamp(sx + (sx < (left + right) / 2 ? shift : -shift), left, right);
-    angle = Math.atan2(sy - cy, sx - cx);
   } else {
     // Perspective divides by a negative depth behind the lens. Use actual
     // turn and tilt here, so a high target behind us never sends us over
@@ -49,6 +48,22 @@ export function cometCue(camera, position, width, height, banner, digging = fals
     cx = Math.min(right, Math.cos(angle) * side);
     cy = top + (1 + Math.sin(angle)) * (-56 - top) / 2;
   }
+  // Short phones have a clear lane above the hotbar, between both thumbs.
+  // In portrait share the status row with Lumi instead of covering her text.
+  if (touch && height < 460) {
+    cx = width >= 428 ? clamp(cx, 196 - width / 2, width / 2 - 232) : -18;
+    cy = width >= 400 ? Math.min(62, height / 2 - 102) : height / 2 - 138;
+  } else if (touch && width < 500) {
+    if (height < 700) {
+      cx = width / 2 - 80;
+      cy = 233 - height / 2;
+    } else {
+      cx = Math.max(cx, 80 - width / 2);
+      cy = Math.max(cy, 290 - height / 2);
+    }
+  }
+  // Aim from the final label position. Off-screen turns still use camera yaw.
+  if (visible) angle = Math.atan2(-point.y * height / 2 - cy, point.x * width / 2 - cx);
   // Slide the pointer around the outside of the label, on the exact sightline.
   const u = Math.cos(angle), v = Math.sin(angle);
   const offset = 1 / Math.max(Math.abs(u) / 65, Math.abs(v) / 29);
@@ -80,7 +95,7 @@ export function updateCometGuide(ui) {
   const banner = !!G.fate?.crisis || !ui.alertEl.classList.contains('hidden') || !ui.q('#cd').classList.contains('hidden')
     || ui.q('#toasts').childElementCount > 0;
   const { cx, cy, ax, ay, angle } = cometCue(G.camera, comet.mesh.position, innerWidth, innerHeight,
-    banner, !ui.q('#digFocus').hidden);
+    banner, !ui.q('#digFocus').hidden, ui.hudEl.classList.contains('touchField'));
   if (el.hidden) el.hidden = false;
   el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
   arrow.style.transform = `translate(${ax}px, ${ay}px) rotate(${angle}rad)`;

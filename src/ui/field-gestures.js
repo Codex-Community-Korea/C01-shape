@@ -3,6 +3,7 @@ const direct = e => e.pointerType === 'touch' || e.pointerType === 'pen';
 
 export function bindFieldGestures({ input, stick, pad, canvas, active }) {
   const knob = stick.querySelector('.knob');
+  const aux = pad.querySelector('.fieldAux');
   const pointers = new Map();
   let held = new Set();
   stick.style.touchAction = canvas.style.touchAction = 'none';
@@ -32,7 +33,8 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
       const edge = distance * .383; // Eight directions.
       if (Math.abs(dx) > edge) p.codes.push(dx < 0 ? 'KeyA' : 'KeyD');
       if (Math.abs(dy) > edge) p.codes.push(dy < 0 ? 'KeyW' : 'KeyS');
-      if (dy < -p.radius * .84 && Math.abs(dx) <= edge) p.codes.push('ShiftLeft');
+      // In placement mode only the explicit repeat button should keep building.
+      if (dy < -p.radius * .84 && Math.abs(dx) <= edge && aux?.dataset.key !== 'ShiftLeft') p.codes.push('ShiftLeft');
     }
     sync();
   }
@@ -45,7 +47,7 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     const el = e.currentTarget === pad ? e.target.closest(control) : e.currentTarget;
     if (!el || el.disabled || !active()) return;
     e.preventDefault();
-    if (el === stick || el === canvas) {
+    if (el === stick) {
       for (const p of pointers.values()) if (p.el === el) return;
     }
     const p = { el, x: e.clientX, y: e.clientY, codes: [] };
@@ -76,7 +78,13 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX;
       p.y = e.clientY;
-      input.touchAim(dx * 2.6, dy * 2.6);
+      // Track overlapping swipes but aim with the oldest finger only. The next
+      // finger can take over at its current position without a camera jump.
+      for (const first of pointers.values()) {
+        if (first.el !== canvas) continue;
+        if (first === p) input.touchAim(dx * 2.6, dy * 2.6);
+        break;
+      }
     }
   }
 

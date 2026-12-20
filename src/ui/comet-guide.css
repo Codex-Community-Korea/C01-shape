@@ -18,3 +18,14 @@
   filter:drop-shadow(0 1px 2px #030f18a6) drop-shadow(0 0 4px #7be8ffad);
 }
 body:has(#testDeck[open]) .cometGuide, #hud:has(~ .death, ~ .overlay) .cometGuide { display:none }
+
+/* Lumi and the live countdown already announce the comet on compact screens. */
+@media (height < 700px), (width < 500px) {
+  #ui > #hud.touchField:has(.cometGuide:not([hidden])) ~ .alert.comet { display:none }
+}
+@media (width < 500px) and (460px <= height < 700px) {
+  #hud.touchField:has(.cometGuide:not([hidden])) ~ .dialog,
+  #hud.touchField:has(.cometGuide:not([hidden])) :is(#region,#recipePin,#surveyJob,#toasts,#clock.raidHit,#cd) {
+    max-width:calc(100vw - 168px)!important;
+  }
+}

@@ -4,6 +4,9 @@ import { W, wrapi, wdist, wdelta, near, rand } from '../core/constants.js';
 import { diagnosis, callsign } from './recovery.js';
 import { BUILDINGS, SHIP_PARTS, SHIP_FUEL, TITANIUM_GOAL } from '../data/content.js';
 import { B } from '../data/blocks.js';
+import { blueMars, settleBlueMars } from './blue-mars.js';
+import { ClimateEngine } from './climate-engine.js';
+import { stageSettlement } from './chapter-settlement.js';
 import { SITES, canyonCenter } from '../world/worldgen.js';
 
 const inv = () => G.inv;
@@ -225,7 +228,7 @@ export class Quests {
   constructor() {
     this.ci = 0; this.si = -1; this.c = {}; this.t = 0; this.cache = {}; this.hinted = false; this.active = false; this.waiting = false;
   }
-  get chapter() { return CHAPTERS[this.ci]; }
+  get chapter() { return G.noSave && this.ci===CHAPTERS.length ? blueMars : CHAPTERS[this.ci]; }
   get step() { return this.chapter && this.si >= 0 ? this.chapter.steps[this.si] : null; }
   cached(key, fn) {
     const c = this.cache[key];
@@ -296,6 +299,11 @@ export class Quests {
     }
     if (!this.active || this.waiting || G.player.dead) return;
     const st = this.step; if (!st) return;
+    if (this.chapter===blueMars) {
+      this.climate ??= new ClimateEngine(G.scene);
+      this.climate.update(dt);
+      return;
+    }
     this.t += dt;
     let done = false;
     if (st.check) done = st.check(this);
@@ -362,6 +370,7 @@ export class Quests {
 
 // chapter select / presentation setup
 export function setupChapter(n) {
+  if (n===CHAPTERS.length+1 && G.noSave) return settleBlueMars();
   const I = G.inv, Bs = G.buildings, F = (f) => flag(f);
   const auto = (type, k = 1) => { for (let i = 0; i < k; i++) autoPlace(type); };
   if (n >= 2) { F('ch1'); F('thrusters'); F('geyser_ride'); F('tut_done'); auto('hab'); I.add('iron_ore', 4, { silent: true }); I.add('regolith', 20, { silent: true }); I.add('water', 6, { silent: true }); I.add('scrap', 10, { silent: true }); I.add('brick', 8, { silent: true }); }
@@ -391,10 +400,12 @@ export function setupChapter(n) {
   if (n >= 5) {
     F('ch4'); F('earth_contact'); F('lab'); F('ti_seen'); F('drill3');
     auto('comms'); auto('house', 3); auto('pad'); auto('lab'); auto('factory'); auto('reactor'); auto('shield');
-    G.entities.populateBase(12, Bs.get('hab'));
     I.add('alloy', 6, { silent: true }); I.add('ti_ore', 8, { silent: true }); I.add('cell', 4, { silent: true }); I.add('iron', 20, { silent: true }); I.add('fuel', 10, { silent: true }); I.add('brick', 30, { silent: true });
     F('drill3');
   }
+  stageSettlement(G.world, Bs.list, n);
+  if (n===5) G.entities.populateBase(12, Bs.get('hab'));
+  G.dayTime = [.045, .21, .43, .24, .36][n-1];
 }
 export function autoPlace(type) {
   const Bs = G.buildings; const [w, d] = Bs.dims(type, 0);

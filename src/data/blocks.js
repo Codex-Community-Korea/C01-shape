@@ -186,9 +186,9 @@ export const PAINTERS = {
   glass(p) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const edge = x === 0 || y === 0 || x === 15 || y === 15;
-      if (edge) p(x, y, 210, 236, 255, 255);
-      else if (x - y === 4 || x - y === 6 || x - y === 5) p(x, y, 230, 245, 255, 150);
-      else p(x, y, 150, 205, 250, 55);
+      // Smoked pressure glass with a slim gasket and a soft sky gradient.
+      if (edge) p(x, y, 40, 70, 80, 115);
+      else p(x, y, 54+y*2, 133+y*3, 170+y*3, 87);
     }
   },
   panel(p) {

@@ -3,9 +3,9 @@
 // Solid props are merged into the chunk's terrain mesh (same triplanar PBR material, layers 13-15);
 // glowing / swaying ones go into one "deco" mesh per chunk.
 import * as THREE from 'three';
+import { moduleShape } from './construction.js';
 import { G } from '../core/state.js';
 import { ContactGrid } from '../game/contact-grid.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { W, H, CS, wrapi } from '../core/constants.js';
 import { B, BLOCKS } from '../data/blocks.js';
@@ -30,7 +30,7 @@ for (const id of [B.BRICK, B.PANEL, B.LAMP, B.CRYSTAL_LAMP, B.SCRAP, B.LOG, B.LE
 // Skip ordinary terrain and air in one lookup. Each tree already emits
 // its entire crown at the base of the trunk.
 const DECORATED = PROPS.map((prop, id) => !isLeaf(id) && (prop || OUTCROP[id] || id === B.CRYSTAL));
-const L_BRICK = 13, L_METAL = 14, L_ROCK = 15;
+const L_METAL = 14, L_ROCK = 15;
 // Most neighbouring cells stay on the same side of the world seam.
 const wrap = (v) => v >= 0 && v < W ? v : wrapi(v);
 const hash = (x, y, z, s = 0) => { let h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -73,14 +73,19 @@ let T = null;
 function templates() {
   if (T) return T;
   T = {};
-  T.block = flat(new RoundedBoxGeometry(1, 1, 1, 2, 0.07));
   T.boulder = [0, 1, 2, 3].map((i) => flat(rockGeometry(101 + i * 13, 2)));
   T.pebble = [0, 1].map((i) => flat(rockGeometry(301 + i * 7, 1)));
   T.debris = salvageParts().map(g=>flat(g));
   // Build each flowering form only once, when a seeder first creates it.
   T.plants = [];
-  // lamp block: dark frame with a warm glowing core; crystal lamp: a single big glowing prism
-  T.lamp = flat(mergeGeometries([paint(new RoundedBoxGeometry(0.98, 0.98, 0.98, 2, 0.06), '#2a2d33', 0), paint(new THREE.BoxGeometry(1.0, 0.55, 0.55), '#ffd9a0', 3.2), paint(new THREE.BoxGeometry(0.55, 1.0, 0.55), '#ffd9a0', 3.2), paint(new THREE.BoxGeometry(0.55, 0.55, 1.0), '#ffd9a0', 3.2)]));
+  // Round work lights with a flared foot, ceramic shoulder and diffuser.
+  T.lamp = flat(mergeGeometries([
+    paint(at(new THREE.CylinderGeometry(.34,.47,.20,16),0,-.40,0),'#263947'),
+    paint(at(new THREE.CylinderGeometry(.31,.345,.60,16),0,0,0),'#ffcd85',1.9),
+    paint(at(new THREE.CylinderGeometry(.405,.335,.10,16),0,.33,0),'#203847'),
+    paint(at(new THREE.CylinderGeometry(.26,.405,.10,16),0,.43,0),'#e4dfd0'),
+    paint(at(new THREE.CylinderGeometry(.22,.23,.02,16),0,.49,0),'#ffdca8',2)
+  ]));
   T.clamp = flat(mergeGeometries([paint(at(new THREE.CylinderGeometry(0.2, 0.26, 0.7, 6), 0, -0.05, 0), '#7a48d8', 1.4), paint(at(new THREE.ConeGeometry(0.2, 0.4, 6), 0, 0.5, 0), '#e2ccff', 3)]));
   T.tree = new Array(6);
   T.stump = timber(true);
@@ -255,10 +260,16 @@ export function buildProps(world, cx, cz, ground = null, merge = false) {
       const shape = b===B.SCRAP ? SOLID : b===B.LAMP || b===B.CRYSTAL_LAMP ? DECO : null;
       const first = shape?.n;
       switch (b) {
-        case B.BRICK: emit(SOLID, t.block, x + 0.5, y + 0.5, z + 0.5, 0, 1, 1, 1, { layer: L_BRICK, ...L }); break;
-        case B.PANEL: emit(SOLID, t.block, x + 0.5, y + 0.5, z + 0.5, 0, 1, 1, 1, { layer: L_METAL, ...L }); break;
-        case B.LAMP: emit(DECO, t.lamp, x + 0.5, y + 0.5, z + 0.5, 0, 1, 1, 1, L); break;
-        case B.CRYSTAL_LAMP: emit(DECO, t.clamp, x + 0.5, y + 0.4, z + 0.5, hash(wx, y, wz) * 6, 1, 1, 1, L); break;
+        case B.BRICK:
+        case B.PANEL:
+        case B.LAMP:
+        case B.CRYSTAL_LAMP: {
+          const skin=moduleShape(id,wx,y,wz,b);
+          if(skin) emit(DECO,skin,x+.5,y+.5,z+.5,0,1,1,1,L);
+          else if(b===B.LAMP) emit(DECO,t.lamp,x+.5,y+.5,z+.5,0,1,1,1,L);
+          else emit(DECO,t.clamp,x+.5,y+.4,z+.5,hash(wx,y,wz)*6,1,1,1,L);
+          break;
+        }
         case B.SCRAP: {
           const cell = { x: wx, y, z: wz, key: world.idx(wx, y, wz) };
           const fragment = (...args) => {

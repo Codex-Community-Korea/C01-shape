@@ -2,6 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeLumi } from './lumi-flight.js';
 import { orbitPass } from './orbit-pass.js';
+import { entryTime } from './earth-arrival-time.js';
 import { createEarthArrival, ARRIVAL_TIME, arrivalAltitude } from './earth-arrival.js';
 import { ships } from './ships.js';
 
@@ -150,8 +151,10 @@ function cabin(pilot,ix,signals){
 // physical heights, independent of the compact geometry of the coastal port.
 const landing=[
   [0,'열권 · 동아시아','지구 관제','재진입 궤도 확인. 동아시아 상공으로 진입합니다.'],
-  [4,'중간권 · 한반도','루미','선장님, 저 불길 너머로 한반도가 보여요!'],
-  [6,'성층권 · 대한민국','지구 관제','열 차폐 정상. 서해안을 따라 남쪽으로 선회하세요.'],
+  [1.55,'열권 · 동아시아','루미','수평선을 따라갈게요. 기체 앞쪽이 달아오르고 있어요.'],
+  [3.16,'열권 · 한반도 상공','루미','지상 신호가 끊겼어요. 제가 항로를 지킬게요.'],
+  [4,'중간권 · 한반도','루미','선장님, 불빛 너머로 한반도가 보여요!'],
+  [6,'성층권 · 대한민국','지구 관제','교신이 돌아왔습니다. 서해안 항로를 따라오세요.'],
   [8.1,'성층권 · 수도권','루미','한강을 찾았어요. 강 끝에 불빛이 보여요.'],
   [9.4,'대류권 · 인천','인천 관제','귀환선 확인. 구름 아래 영종도가 보일 겁니다.'],
   [12,'인천 · 영종도','루미','바다 위 다리 너머예요. 착륙 유도등이 켜졌어요!'],
@@ -162,7 +165,8 @@ const landing=[
   [29,'지구 · 무사 귀환','지상 지원팀','선장님, 루미! 집에 온 걸 환영해요.']
 ];
 export function arrivalCaption(t){
-  const [,phase,who,text]=landing.findLast(row=>t>=row[0]);
+  const phaseTime=entryTime(t);
+  const [,phase,who,text]=landing.findLast(row=>phaseTime>=row[0]);
   const height=Math.max(0,arrivalAltitude(t));
   const altitude=height>=10000?(height/1000).toFixed(1)+' km':Math.round(height).toLocaleString('ko-KR')+' m';
   return {who,text,info:phase+'　·　고도 '+altitude};

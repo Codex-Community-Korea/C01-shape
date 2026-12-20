@@ -25,7 +25,7 @@ const skyFragment=air+`
    vec3 north=vec3(0.,cos(tilt),-sin(tilt));
    vec3 ahead=vec3(0.,-sin(tilt),-cos(tilt));
    vec2 q=vec2(d.x,dot(d,north))/max(dot(d,ahead),.1);
-   float down=smoothstep(.65,6.4,entry);
+   float down=smoothstep(1.5,7.1,entry);
    float h=q.y-.095-.79*down+.31*q.x*q.x*(1.-down);
    float edge=abs(h);
    vec3 ink=vec3(.0007,.002,.013);
@@ -39,9 +39,9 @@ const skyFragment=air+`
      float band=exp(-abs(h-.034-.009*sin(d.x*13.))*105.);
      ink+=vec3(.024,.24,.12)*band*(.42+.72*cloud(d.xy*.19));
    }else{
-     float zone=exp2(-.522*entry-.008*entry*entry);
+     float zone=exp2(-.434*entry-.0153*entry*entry);
      float km=2880.*zone;
-     vec2 geo=(q-vec2(.04,.06))*km/max(.52,1.-q.y*(1.-down)*1.3);
+     vec2 geo=(q-vec2(.064+.09*(1.-down),.06))*km/max(.52,1.-q.y*(1.-down)*1.3);
      float inside=max(abs(geo.x),abs(geo.y));
      float detail=(1.-smoothstep(112.,156.,inside))*smoothstep(4.7,7.2,entry);
      vec3 land=texture2D(continent,.5+geo/6000.).rgb;
@@ -80,7 +80,7 @@ const skyFragment=air+`
  }
  void main(){
    vec3 d=normalize(ray);
-   float arc=smoothstep(.2,6.2,clock);
+   float arc=smoothstep(.2,6.2,entry);
    vec3 sun=normalize(vec3(-.36,.033+.147*arc,-1.));
    float r=length(d-sun);
    vec3 col=vec3(0.);
@@ -160,6 +160,18 @@ function cumulus(root,random,uniforms){
 function plasma(root,uniforms,random){
  const wake=new T.Group()
  root.add(wake)
+ // Window footage from Orion EFT-1 shows a pale leading glow, a hot
+ // yellow-white front, violet and magenta filaments, then a fading veil.
+ // Recreate that progression procedurally around the player's own hull.
+ const spectrum=`
+   uniform float entry;
+   vec3 plasmaTint(float edge){
+     vec3 col=mix(vec3(.83,.93,1.),vec3(1.,.62,.13),smoothstep(1.1,2.15,entry));
+     col=mix(col,vec3(.62,.36,1.),smoothstep(2.24,3.25,entry));
+     col=mix(col,vec3(1.,.045,.35),smoothstep(3.4,4.36,entry));
+     col=mix(col,vec3(1.,.56,.086),smoothstep(5.,6.25,entry));
+     return mix(col,vec3(1.,.95,.89),edge);
+   }`
  const fire={uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending}
  const shell=new T.Mesh(new T.PlaneGeometry(1,1,60,30),new T.ShaderMaterial({
    ...fire,side:T.DoubleSide,forceSinglePass:true,
@@ -177,7 +189,7 @@ function plasma(root,uniforms,random){
        vec3 p=vec3(cos(a)*w*2.52,sin(a)*w*.99-.16,z);
        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
      }`,
-   fragmentShader:air+`
+   fragmentShader:air+spectrum+`
      varying vec2 st;
      uniform float heat;
      void main(){
@@ -187,8 +199,8 @@ function plasma(root,uniforms,random){
        float tail=1.-smoothstep(.24,.92,f+.37*(.55-jitter));
        float stream=smoothstep(.34,.8,jitter);
        float lip=exp(-abs(f-.21)*28.);
-       float glow=tail*(.075+.54*edge+.23*lip)*(.44+stream*1.5);
-       vec3 col=mix(vec3(1.,.047,.008),vec3(1.,.63,.16),clamp(lip+.4*stream-.36*f,0.,1.));
+       float glow=tail*(.098+.71*edge+.32*lip)*(.5+stream*1.7);
+       vec3 col=plasmaTint(clamp(.87*lip+.51*stream-.37*f,0.,1.));
        gl_FragColor=vec4(col,heat*glow*smoothstep(0.,.12,f));
        #include <colorspace_fragment>
      }`
@@ -218,11 +230,11 @@ function plasma(root,uniforms,random){
                    -.65+f*(8.+seed.y*12.));
        fade=(1.-position.x*.96)*smoothstep(0.,.08,age)*(1.-age);
        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-     }`,fragmentShader:`
+     }`,fragmentShader:spectrum+`
        varying float fade;
        uniform float heat;
        void main(){
-         gl_FragColor=vec4(1.,.26+.44*fade,.052,fade*heat);
+         gl_FragColor=vec4(plasmaTint(.53*fade),fade*heat);
          #include <colorspace_fragment>
        }`
  }))
@@ -275,11 +287,11 @@ export function makeEarthEntry(scene){
  const clouds=cumulus(root,random,uniforms)
  const wake=plasma(root,uniforms,random)
  return {
-   update(t,ship,camera,seconds){
+   update(t,ship,camera,seconds,elapsed){
      uniforms.entry.value=seconds
      uniforms.tilt.value=-camera.rotation.x
-     uniforms.clock.value=t
-     uniforms.heat.value=smoothstep(seconds,.8,3.8)*(1-smoothstep(seconds,5.2,8.25))
+     uniforms.clock.value=elapsed
+     uniforms.heat.value=smoothstep(seconds,1.05,3.2)*(1-smoothstep(seconds,5.15,7.13))
      uniforms.descent.value=smoothstep(seconds,11.82,12.39)
      uniforms.cover.value=smoothstep(seconds,11.8,12.25)
      uniforms.mist.value=smoothstep(seconds,10.95,11.96)*(1-smoothstep(seconds,12.09,13.65))

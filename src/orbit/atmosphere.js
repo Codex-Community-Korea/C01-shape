@@ -72,6 +72,19 @@ void main(){
  float b=fbm(uv*3.1+vec2(a*3.2,.015*t));
  float cloud=smoothstep(.39,.8,a*.6+b*.52);
  col=mix(col,col*.29+shine*.17,cloud*.84);
+ #ifdef FLIGHT_SCATTER
+ // Reuse the two cloud fields for a thin sunward rim and a cooler
+ // upper deck. The edge follows the wind without another noise pass.
+ float altitude=smoothstep(.02,.82,d.y);
+ float veil=smoothstep(.36,.71,b)*smoothstep(.23,.72,a);
+ float rim=4.*cloud*(1.-cloud);
+ float glow=pow(mu,8.);
+ vec3 twilight=mix(high,vec3(.034,.086,.22),.32);
+ col=mix(col,twilight,.31*altitude*(1.-cloud));
+ col+=shine*(rim*(.036+.23*glow)+veil*.047*altitude);
+ col+=mix(high,shine,.42)*exp(-abs(d.y-.018)*24.)*(.067+.17*mu);
+ col+=shine*.68*pow(mu,270.)*(1.-cloud*.88);
+ #endif
  col+=shine*(.1*horizon+.28*pow(mu,5.)+.51*pow(mu,45.)+10.*pow(mu,2600.))*(1.-cloud*.63);
  col+=vec3(.38,.57,1.)*flash*(.35+b)*cloud;
  gl_FragColor=vec4(col,1.);
@@ -88,7 +101,9 @@ export function skyline(scene,g,tex){
  if(k===8)return
  const [base,high,shine]=palette.map(c=>({value:new T.Color(c)}))
  const uniforms={t:{value:0},flash:{value:0},sun:{value:g.light},base,high,shine,centre:{value:hole},stars:{value:black?tex('8k_stars_milky_way.jpg'):null}}
- const sky=new T.Mesh(new T.SphereGeometry(49000,56,34),new T.ShaderMaterial({uniforms,side:T.BackSide,vertexShader:skyVS,fragmentShader:noise+(black?blackHole:atmosphere),depthWrite:false}))
+ // Keep the original low-altitude Mars canyon and black-hole passes.
+ const defines=k!==2&&!black&&!scene.userData.lowPower&&!g.cover?{FLIGHT_SCATTER:1}:{}
+ const sky=new T.Mesh(new T.SphereGeometry(49000,56,34),new T.ShaderMaterial({defines,uniforms,side:T.BackSide,vertexShader:skyVS,fragmentShader:noise+(black?blackHole:atmosphere),depthWrite:false}))
  sky.renderOrder=-20;shell.add(sky)
  g.animate.push(()=>{uniforms.t.value=g.time;uniforms.flash.value=g.lightning||0})
 }

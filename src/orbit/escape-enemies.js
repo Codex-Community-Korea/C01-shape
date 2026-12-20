@@ -3,7 +3,11 @@ import {makeFlyer} from './escape-creatures.js'
 import {strike} from './damage.mjs'
 import {chargeBarrier} from './kite-barrier.mjs'
 
-const {sin,cos,max,hypot}=Math
+import {createGun} from './escape-gun.js'
+import {createSalvo} from './escape-salvo.js'
+
+const {sin,cos,max}=Math
+const idle=new Set()
 const {clamp,smoothstep}=MathUtils
 // Reference poses measure 2.01493 and 1.81511 model units across. Scale
 // the artwork once and leave the moving wings out of the K targeting radius.
@@ -15,9 +19,9 @@ const bosses={
 // Each pair peels away after one pass. Bosses can attack again, but no
 // encounter can stop an unarmed pilot passing the end of its sector.
 const waves=[
- {kind:'dart',name:'침날개',from:260,to:1490,rad:12,hp:1,windup:1.15,radius:14,power:45,color:0xff662e},
+ {kind:'dart',name:'침날개',from:260,to:1490,rad:12,hp:1,windup:1.15,radius:14,power:31,color:0xff662e},
  {kind:'sky',name:'폭풍날개',from:1640,to:3210,rad:35,hp:3,windup:1.55,radius:26,power:72,color:0x77eaff},
- {kind:'mantis',name:'낫날개',from:3320,to:4010,rad:15,hp:1,windup:1.05,radius:18,power:52,color:0x57ffb5},
+ {kind:'mantis',name:'낫날개',from:3320,to:4010,rad:15,hp:1,windup:1.05,radius:18,power:35,color:0x57ffb5},
  {kind:'space',name:'성운포식자',from:4020,to:5110,rad:39,hp:4,windup:1.45,radius:31,power:85,color:0xdf85ff}
 ]
 const hurtTime=.19,flashTime=.15
@@ -37,51 +41,115 @@ export function createEscapeEnemies(scene,g){
    // A stable slot in the existing target list lets K, lasers, scatter fire
    // and in-flight missile replay all use the same target identity.
    const m={...wave,maxHp:wave.hp,side,isFlyer:true,i:g.zoneTargets.length,root,animate,beam,
-    pos:root.position,velocity:new Vector3(),mark:new Vector3(),aim:null}
+    pos:root.position,velocity:new Vector3(),core:new Vector3(),mark:new Vector3(),aim:null}
+   m.salvo=createSalvo(scene,g,m)
    enemies.push(m)
    g.zoneTargets.push(m)
   }
  }
+ const gun=createGun(scene,g,hit)
+ // Four reusable fighter slots keep missile and replay identities stable.
+ // Spawn on elapsed time in a sector even when the pilot stops accelerating.
+ const wings=['dart','mantis'].map(kind=>enemies.filter(m=>m.kind===kind))
+ let sector=null,elapsed=0,number=0,next=0
  function retire(m){
-  m.active=m.root.visible=m.beam.visible=false
-  if(m.aim)m.delay=.34
-  m.flash=0
+  m.active=m.root.visible=m.beam.visible=m.weak=false
+  m.flash=m.warning=0
   m.aim=null
-  m.warning=0
+  m.salvo.clear()
   if(g.escapeTarget===m)g.escapeTarget=null
+  if(g.gun.target===m)g.gun.target=null
+ }
+ function prepare(m){
+  Object.assign(m,{hp:m.maxHp,age:0,hurt:0,destroyed:false,attacks:0,
+   delay:m.side>0?1.01:.34,lockX:0,lockY:0,stagger:0,guard:0,formation:0})
+  m.pos.set(0,0,0)
+  m.velocity.set(0,0,0)
  }
  function stop(){
   g.escapeTarget=null
+  sector=null
   for(const m of enemies)retire(m)
+  gun.stop()
  }
  function reset(){
   stop()
-  for(const m of enemies){
-   Object.assign(m,{hp:m.maxHp,age:0,hurt:0,destroyed:false,attacks:0,flash:0,
-    delay:m.side>0?1.12:.34,lockX:0,lockY:0})
-   m.pos.set(0,0,0)
-   m.velocity.set(0,0,0)
-  }
+  number=elapsed=next=0
+  for(const m of enemies)prepare(m)
+  gun.reset()
  }
- function hit(m){
-  if(!m.active||m.destroyed||m.hurt>0)return
-  m.hurt=1
-  if(--m.hp===0){
+ function deploy(s,dt){
+  const zone=waves.find(w=>s>=w.from&&s<w.to)
+  if(sector!==zone){
+   for(const m of enemies)if(m.active)retire(m)
+   sector=zone
+   number=elapsed=0
+   next=zone?.hp>1?3.3:0
+   if(zone?.hp>1){
+    const boss=enemies.find(m=>m.kind===zone.kind)
+    if(!boss.destroyed){
+     boss.active=true
+     boss.delay=.34
+    }
+   }
+  }
+  if(!sector)return
+  elapsed+=dt
+  if(elapsed<next||s>sector.to-70)return
+  const wing=wings[(number+(sector.from>=3320?1:0))%2]
+  for(const m of wing){
+   prepare(m)
+   m.active=true
+   m.formation=number%3
+  }
+  number++
+  next=elapsed+(sector.hp>1?2.85:2.05)
+ }
+ function hit(m,amount=1,mode=null){
+  if(!m.active||m.destroyed)return
+  const weak=m.weak
+  m.hurt=mode ? .46 : 1
+  if(mode)g.gun.critical=weak
+  if(weak){
+   m.guard=max(0,m.guard-(mode==='counter'?4:mode==='laser'||!mode?2:1))
+   if(!m.guard){
+    m.weak=false
+    m.stagger=1.05
+    m.delay=1.4
+    m.aim=null
+    m.warning=0
+    m.salvo.clear()
+    g.gun.interrupt=1
+    g.combatAudio?.('interrupt')
+   }
+  }
+  m.hp=max(0,m.hp-amount*(weak&&mode?1.2:1))
+  if(!m.hp){
    m.destroyed=true
    g.kills++
    retire(m)
+   if(m.side&&enemies.every(e=>e.kind!==m.kind||e.destroyed))gun.supply()
   }
-  g.onBurst?.(m)
-  g.msg=m.name+(m.destroyed?' 격추':' 명중')
-  g.flash=.72
+  g.combatAudio?.(m.destroyed?'kill':weak?'critical':'hit')
+  if(!mode||m.destroyed){
+   g.onBurst?.(m)
+   g.msg=m.name+(m.destroyed?' 격추':' 명중')
+   g.flash=.72
+  }
  }
  function fire(m){
+  const gap=m.salvo.clearance()
   m.attacks++
   m.flash=flashTime
-  m.delay=1.05
+  m.delay=m.side?1.05:1.78
   m.warning=0
+  m.weak=false
   m.aim=null
-  if(g.protection>0||hypot(m.lockX-g.p.x,m.lockY-g.p.y)>m.radius)return
+  if(g.protection>0)return
+  if(gap>0){
+   if(gap<=6+m.radius*.23)gun.counter()
+   return
+  }
   const normal=new Vector3().subVectors(g.p,m.pos).normalize()
   if(g.shields>0){
    // A reflected pulse hits its source once. The hull never collides
@@ -107,6 +175,9 @@ export function createEscapeEnemies(scene,g){
   m.root.visible=m.active&&!m.destroyed
   m.beam.visible=m.root.visible&&m.flash>0
   if(!m.root.visible)return
+  m.core.copy(m.pos)
+  if(!m.side)m.core.lerp(g.p,(m.kind==='space'?.48:.36)*m.root.scale.x/max(1,m.pos.distanceTo(g.p)))
+  m.salvo.render()
   m.root.lookAt(g.p)
   m.root.rotateZ((m.side ? .28 : .14)*sin(m.age*2.1+m.side))
   m.animate(g.time+m.side*.27,m.warning,m.hurt)
@@ -121,32 +192,35 @@ export function createEscapeEnemies(scene,g){
    beam.material.opacity=r
   }
  }
- function step(dt){
+ const prior=new Vector3()
+ function step(dt,keys=idle){
   const s=-g.p.z
+  deploy(s,dt)
   for(const m of enemies){
-   if(m.destroyed||s<m.from||s>=m.to){
-    if(m.active)retire(m)
-    continue
-   }
-   m.active=true
+   if(!m.active)continue
+   if(m.side&&m.age>=2.74){retire(m);continue}
+   prior.copy(m.pos)
+   m.stagger=max(0,m.stagger-dt)
    m.age+=dt
    m.hurt=max(0,m.hurt-dt/hurtTime)
    m.flash=max(0,m.flash-dt)
    // Commit to the current flight vector once. Changing course during the
    // warning moves the ship out of the blast without needing ammunition.
    m.delay-=dt
-   if(m.attacks<(m.side?1:3)&&m.delay<=0){
+   if((!m.side||!m.attacks)&&m.delay<=0){
     if(!m.aim){
      m.lockX=g.p.x+g.v.x*m.windup
      m.lockY=g.p.y+g.v.y*m.windup
      m.aim=m.mark
+     m.weak=!m.side
+     m.guard=m.side?0:m.maxHp
     }
     m.warning=clamp(-m.delay/m.windup,0,1)
     m.aim.set(m.lockX,m.lockY,g.p.z-85)
     if(m.warning===1)fire(m)
    }
    const sweep=sin(m.age*(m.side?2.3:1.45))
-   const flyby=smoothstep(s,m.to-120,m.to)
+   const flyby=m.side?smoothstep(m.age,2.2,2.74):smoothstep(s,m.to-120,m.to)
    const approach=1-smoothstep(m.age,0,.86)
    const dive=m.attacks&&m.delay>0?smoothstep(m.delay,.44,1.05):m.warning
    // Keep the route visible below the bosses. During a charge the core
@@ -157,29 +231,40 @@ export function createEscapeEnemies(scene,g){
    // A lab start may be nearly stationary and already pointed along
    // a turn. Follow the velocity direction even at low forward speed.
    const ahead=lead/max(1,-g.v.z)
-   const x=boss?sweep*22:m.side*(39+13*sweep+115*flyby)
-   const y=boss?boss.height+7*cos(m.age*1.6)-boss.dip*dive:m.side*14+9*cos(m.age*2.4)
+   const entry=m.formation===1?1-2*smoothstep(m.age,.22,1.68):1
+   const x=boss?sweep*22:m.side*((34+10*sweep)*entry+38*approach+115*flyby)
+   const y=boss?boss.height+7*cos(m.age*1.6)-boss.dip*dive:m.side*(m.formation===2?30:14)+9*cos(m.age*2.4)
    const maxX=boss?lead*.62:108,maxY=boss?lead*.53:95
    m.pos.set(g.p.x+clamp(g.v.x*ahead,-maxX,maxX)+x,
     g.p.y+clamp(g.v.y*ahead,-maxY,maxY)+y+130*flyby,g.p.z-lead)
-   m.velocity.copy(g.v)
+   if(m.age===dt)m.velocity.copy(g.v)
+   else m.velocity.subVectors(m.pos,prior).multiplyScalar(1/dt)
    render(m)
    if(g.wreck)return
   }
+  gun.step(dt,keys)
  }
  // The recorder already stores position, velocity, destruction, and shots
  // through zoneTargets. Store the state that drives only this encounter.
  function snapshot(){
-  return enemies.map(({age,hurt,hp,attacks,flash,delay,lockX,lockY,warning})=>
-   ({age,hurt,hp,attacks,flash,delay,lockX,lockY,warning}))
+  const members=enemies.map(({age,hurt,hp,attacks,flash,delay,lockX,lockY,warning,guard,weak,stagger,formation})=>
+   ({age,hurt,hp,attacks,flash,delay,lockX,lockY,warning,guard,weak,stagger,formation}))
+  return {members,sector:sector?.kind,elapsed,number,next,gun:gun.snapshot()}
  }
  function restore(data){
   g.escapeTarget=null
+  const legacy=Array.isArray(data)
+  sector=legacy?waves.find(w=>-g.p.z>=w.from&&-g.p.z<w.to):waves.find(w=>w.kind===data.sector)
+  elapsed=data.elapsed??0
+  number=data.number??1
+  next=data.next??2.8
   enemies.forEach((m,i)=>{
-   Object.assign(m,data[i])
+   Object.assign(m,(legacy?data:data.members)[i])
    m.aim=m.warning>0?m.mark.set(m.lockX,m.lockY,g.p.z-85):null
+   if(!m.active)m.salvo.clear()
    render(m)
   })
+  gun.restore(data.gun)
  }
  return {step,reset,stop,hit,snapshot,restore}
 }

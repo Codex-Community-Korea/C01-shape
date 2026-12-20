@@ -39,6 +39,7 @@ import {beginApproach, approachTick, flightPlan, drawApproach, FALL_SECONDS} fro
 import {approachSpec,ENTRY_OUTPUT} from './powertrain.mjs'
 import {armRace,raceTick,targetRock} from './breakout.mjs'
 import {createEscapeEnemies} from './escape-enemies.js'
+import {createCombatAudio} from './escape-audio.js'
 import {drawEscapeEnemies} from './escape-hud.js'
 import {raceBrief,raceEffects,raceHUD} from './race-view.js'
 import {PHYSICS_STEP} from '../core/constants.js'
@@ -89,7 +90,7 @@ el('sound').onclick=()=>{
  if(!audio){audio=G.audio.ctx;hum=audio.createOscillator();gain=audio.createGain();gain.gain.value=0;hum.type='triangle';hum.connect(gain).connect(G.audio.sfxBus);hum.start()}
  if(mods.sound&&!engine)engine=engineLayers(audio,gain)
  sound=!sound;if(!sound)gain.gain.setTargetAtTime(0,audio.currentTime,.04);beep();el('sound').textContent=sound?'사운드 끄기':'사운드 켜기'
- if(!sound)game?.motion?.mute()
+ if(!sound){game?.motion?.mute();game?.combatAudio?.stop()}
 }
 function modal(title,text,fn){
  dialog.innerHTML='<h2>'+title+'</h2><p>'+text+'</p><div class="row">'+(fn?'<button style="width:50%">취소</button>':'')+'<button class="primary">확인</button></div>'
@@ -572,7 +573,32 @@ function bridge(){
 }
 // A key pressed and released between two frames still gets one simulation tick.
 const controls=pilotInput()
-const {held,press,clear:releaseAll}=controls
+const {held,press}=controls
+// Use the same physical key in the recorder for a mouse, a touch or a key.
+// Releasing one source never cuts off a burst still held by another source.
+const weaponKeys=new Set(['KeyJ','KeyK','KeyR','Digit1','Digit2','Digit3'])
+const weaponInputs=new Map()
+let escapeMouse=null
+function holdWeapon(code,source){
+ if(game?.mission!=='escape'||game.impact||game.result||game.wreck||
+    (game.state!=='run'&&game.state!=='ready')||globalThis.__sfLab?.record?.playing)return
+ weaponInputs.set(source,code)
+ press(code)
+}
+function releaseWeapon(source,cancelled=false){
+ const code=weaponInputs.get(source)
+ if(!code)return
+ weaponInputs.delete(source)
+ for(const other of weaponInputs.values())if(other===code)return
+ if(cancelled)controls.cancel(code)
+ else controls.release(code)
+}
+function releaseAll(){
+ escapeMouse=null
+ weaponInputs.clear()
+ controls.clear()
+ game?.combatAudio?.stop()
+}
 // A launch, a turn in the simulator or a checkpoint can reset the ship
 // while a real key remains down. Reapply only movement, never toggle actions.
 const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD'])
@@ -585,7 +611,10 @@ function suspend(){
  forgetInput()
  if(game)game.joystick=null
 }
-function releaseKey(code){downKeys.delete(code);controls.release(code)}
+function releaseKey(code){
+ if(game?.mission==='escape'&&weaponKeys.has(code))return releaseWeapon(code)
+ downKeys.delete(code);controls.release(code)
+}
 let accum=0
 function disposeMission(){
  // The lamp is a sibling of the pilot on the persistent camera. Leaving it
@@ -596,6 +625,7 @@ function disposeMission(){
   lamp.dispose()
  }
  game?.motion?.dispose()
+ game?.combatAudio?.stop()
  game?.lumi?.dispose()
  game?.entryAir?.dispose()
  game?.expedition?.dispose()
@@ -644,7 +674,10 @@ function makeGame(){
  if(game.mission){
   game.lumi=makeLumi(scene,game,pilot)
   game.expedition=createExpedition(scene,game,tex)
-  if(game.mission==='escape')game.flock=createEscapeEnemies(scene,game)
+  if(game.mission==='escape'){
+   game.combatAudio=createCombatAudio(G,()=>sound&&!!audio&&game?.state==='run')
+   game.flock=createEscapeEnemies(scene,game)
+  }
  }
  reset()
 }
@@ -674,6 +707,9 @@ function status(s){
  g.state=s;g.joystick=null;if(s!=='run')releaseAll();p.hidden=s==='run'||((g.free||g.minimal)&&s==='done');el('pause').textContent=s==='run'?'Ⅱ　일시정지':'▶　비행'
  el('touch').hidden=s!=='run'
  el('lesson').hidden=!g.lesson||s!=='run'
+ const combat=g.mission==='escape'&&s==='run'
+ el('escapeControls').hidden=!combat
+ el('touch').classList.toggle('combat',combat)
  if(gain&&s!=='run')gain.gain.setTargetAtTime(0,audio.currentTime,.04)
  if(s!=='run')g.motion?.mute()
  if(s==='pause'||s==='done')downKeys.clear()
@@ -758,7 +794,7 @@ addEventListener('keydown',e=>{
  if(e.repeat&&(c==='Enter'||c==='Space')){e.preventDefault();return}
  if(live||loading){
   if(!loading&&game&&game.state!=='run'){
-   const actions='#tools button:enabled,#prompt button:enabled'
+   const actions='#tools button:enabled,#prompt button:enabled,#prompt summary[data-lumi-guide]'
    const prompt=el('prompt')
    if(!prompt.hidden&&['PageDown','PageUp','Home','End','ArrowDown','ArrowUp'].includes(c)){
     const body=prompt.querySelector(':scope > div:not(.launchButtons)')
@@ -794,6 +830,7 @@ addEventListener('keydown',e=>{
   // Repeats can restore held steering if focus changed during loading.
   // press() is idempotent, so OS repeat rates never change the impulse.
   if(e.repeat&&(!drive||game.state!=='run'))return
+  if(game.mission==='escape'&&weaponKeys.has(c))return holdWeapon(c,c)
   if(c==='Escape'&&game.state!=='run')abort()
   else if(c==='Escape'||c==='KeyP')toggle()
   else if(game.lesson?.complete&&game.state==='run'&&c==='Enter')depart()
@@ -847,24 +884,59 @@ for(let b of root.querySelectorAll('#touch button')){
   const code=b.dataset.code
   if(code==='Space'&&game?.sortie?.active&&game.state==='run'){game.sortie.skip();return}
   b.setPointerCapture(e.pointerId)
+  if(weaponKeys.has(code))return holdWeapon(code,e.pointerId)
   if(movementKeys.has(code))downKeys.add(code)
   press(code)
  }
- b.onlostpointercapture=()=>releaseKey(b.dataset.code)
+ if(!weaponKeys.has(b.dataset.code))b.onlostpointercapture=()=>releaseKey(b.dataset.code)
 }
-flight.addEventListener('pointerdown',e=>{
- if(!game||game.state!=='run'||e.target.tagName!=='CANVAS'||e.button!==0)return
- e.target.setPointerCapture(e.pointerId)
+function startStick(e){
  const mouse=e.pointerType==='mouse'
  game.joystick={id:e.pointerId,x:0,y:0,ox:e.clientX,oy:e.clientY,
   fine:mouse&&!!game.mission,returnMouse:mouse&&game.mission==='escape'&&!!game.trial}
+}
+function endFlightPointer(id,cancelled){
+ if(escapeMouse===id)escapeMouse=null
+ releaseWeapon(id,cancelled)
+ if(game?.joystick?.id===id)game.joystick=null
+}
+flight.addEventListener('contextmenu',e=>{
+ if(game?.mission==='escape'&&game.state==='run'&&e.target.tagName==='CANVAS')e.preventDefault()
+})
+flight.addEventListener('pointerdown',e=>{
+ if(!game||game.state!=='run'||e.target.tagName!=='CANVAS')return
+ const combatMouse=e.pointerType==='mouse'&&game.mission==='escape'
+ if(e.button!==0&&!(combatMouse&&e.button===2))return
+ e.target.setPointerCapture(e.pointerId)
+ if(combatMouse)escapeMouse=e.pointerId
+ if(e.button===2)return holdWeapon('KeyJ',e.pointerId)
+ startStick(e)
 })
 flight.addEventListener('pointermove',e=>{
+ // Pointer Events reports intermediate button presses and releases as moves.
+ if(e.pointerId===escapeMouse){
+  if(e.clientX<0||e.clientY<0||e.clientX>=innerWidth||e.clientY>=innerHeight||!e.buttons)
+   return endFlightPointer(e.pointerId,true)
+  if(e.buttons&2){
+   if(!weaponInputs.has(e.pointerId))holdWeapon('KeyJ',e.pointerId)
+  }else releaseWeapon(e.pointerId)
+  if(!(e.buttons&1)){
+   if(game.joystick?.id===e.pointerId)game.joystick=null
+   return
+  }
+  if(game.joystick?.id!==e.pointerId)startStick(e)
+ }
  const j=game?.joystick;if(!j||j.id!==e.pointerId)return
  const r=Math.min(118,H*.18)
  dragStick(j,e.clientX-j.ox,j.oy-e.clientY,r,G.settings)
 })
 flight.addEventListener('lostpointercapture',e=>{if(game?.joystick?.id===e.pointerId)game.joystick=null})
+for(const type of ['pointerup','pointercancel','lostpointercapture'])flight.addEventListener(type,e=>{
+ endFlightPointer(e.pointerId,type!=='pointerup')
+})
+document.addEventListener('mouseleave',()=>{
+ if(escapeMouse!==null)endFlightPointer(escapeMouse,true)
+})
 function recoverPilot(g){
  restoreCheckpoint(g);initPilot(g);g.contact.reset();g.fracture.reset();g.actuate(g,1)
  if(!g.free)g.attitude.setFromUnitVectors(V(0,0,-1),g.gates[g.next].position.clone().sub(g.p).normalize())
@@ -883,6 +955,7 @@ function tick(dt){
  if(g.trial&&!g.story){
   raceTick(g,controls,dt)
   if(g.result&&!g.result.sounded){
+   if(g.mission==='escape')releaseAll()
    g.result.sounded=true
    if(g.result.win)G.audio.play('chapter_complete')
    else if(sound&&audio)rupture(audio,G.audio.sfxBus)
@@ -1066,6 +1139,7 @@ function view(dt,t){
   const lock=g.ammo&&targetRock(g)
   g.escapeTarget=lock?.isFlyer?lock:null
   drawEscapeEnemies(g,ctx,camera,W,H,G.testMode && !G.filmMode)
+  g.lumi?.drawGuide?.(ctx,W,H)
  }
 }
 function loop(ms){

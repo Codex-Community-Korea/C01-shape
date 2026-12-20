@@ -267,9 +267,17 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
   const survey=atlas.survey;
   const stops=atlas.stops;
   const points=atlas.points.filter(p=>p.id!=='pin'||p===atlas.target);
-  let gesture,focus;
+  let gesture,focus,pinchFrame=null;
   const contacts=new Map();
+  function paintPinch(){
+    pinchFrame=null;
+    if(canvas.isConnected)draw(focus);
+  }
   function draw(site) {
+    if(pinchFrame!==null){
+      cancelAnimationFrame(pinchFrame);
+      pinchFrame=null;
+    }
     focus=site;
     const task=brief(site);
     if(site&&!cache.has(site))cache.set(site,atlas.routeTo(player.p,site));
@@ -382,7 +390,11 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
   function release(e){
     if(!contacts.delete(e.pointerId))return;
     if(contacts.size)anchor();
-    else gesture=null;
+    else {
+      gesture=null;
+      // Keep label hit areas in sync for a tap before the next frame.
+      if(pinchFrame!==null)draw(focus);
+    }
   }
   const hit=([x,y])=>labels.find(l=>Math.abs(x-l.u)<=l.w/2&&Math.abs(y-l.v)<=10)?.p||
     points.find(s=>{
@@ -411,7 +423,10 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
       cam.scale=clamp(gesture.scale*span/gesture.span,512/W,512/128);
       cam.x=gesture.x-(u-256)/cam.scale;
       cam.z=gesture.z-(v-256)/cam.scale;
-      draw(focus);return;
+      // Both fingers can move before one paint. Keep each transform for re-anchoring.
+      if(contacts.size>1)pinchFrame??=requestAnimationFrame(paintPinch);
+      else draw(focus);
+      return;
     }
     const p=hit(pos);
     canvas.style.cursor=p?'pointer':survey?'crosshair':'grab';

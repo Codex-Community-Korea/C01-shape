@@ -1,8 +1,12 @@
 import * as T from 'three'
-import {delta} from '../planet/terrain.mjs'
+import {delta,distance} from '../planet/terrain.mjs'
+import {deposits} from '../surface/economy.mjs'
+import {drillSpacing,reach} from '../surface/work.mjs'
 
-const sides=160, radius=18, rate=13, echo=.29, oreLimit=24
+const sides=160, radius=14, rate=13, echo=.29
+const gridSegments=12, haloSegments=24
 const mint=new T.Color(0x70ffef), gold=new T.Color(0xffce63)
+const gridColour=new T.Color(0xe0f5ff)
 const circle=Array.from({length:sides},(_,i)=>{
   const a=i*2*Math.PI/sides
   return [Math.cos(a),Math.sin(a)]
@@ -10,7 +14,8 @@ const circle=Array.from({length:sides},(_,i)=>{
 
 // Pulse, ore glints and the guidance trail share a single depth-tested batch.
 export function createScanner(scene,ground){
-  const quads=sides*4+oreLimit*2+10
+  // Eight grid lines, up to nine quartered cells and eight additional veins.
+  const quads=sides*4+deposits.length*2+10+8*gridSegments+9*4+8*haloSegments
   const geo=new T.BufferGeometry()
   const positions=new T.BufferAttribute(new Float32Array(quads*12),3).setUsage(T.DynamicDrawUsage)
   const colours=new T.BufferAttribute(new Float32Array(quads*16),4).setUsage(T.DynamicDrawUsage)
@@ -53,7 +58,7 @@ export function createScanner(scene,ground){
     const tail=Math.min(r*.7,.44+r*.02)
     for(let i=0;i<sides;i++){
       const [a,b]=circle[i], [u,v]=circle[(i+1)%sides]
-      for(const w of [-tail,.072]){
+      for(const w of [-tail,Math.min(.072,radius-r)]){
         surface(x+a*r,z+b*r,mint,power)
         surface(x+u*r,z+v*r,mint,power)
         surface(x+u*(r+w),z+v*(r+w),mint,0)
@@ -97,6 +102,54 @@ export function createScanner(scene,ground){
       }
     }
   }
+  function tile(x,z,w,d,col,alpha){
+    surface(x,z,col,alpha)
+    surface(x+w,z,col,alpha)
+    surface(x+w,z+d,col,alpha)
+    surface(x,z+d,col,alpha)
+  }
+  function halo(x,z,time){
+    const a=.83+.14*Math.cos(time*5)
+    const r=.71+.034*Math.sin(time*4)
+    for(let i=0;i<haloSegments;i++){
+      const start=i*Math.PI*2/haloSegments, end=(i+1)*Math.PI*2/haloSegments
+      const c=Math.cos(start),s=Math.sin(start),u=Math.cos(end),v=Math.sin(end)
+      surface(x+r*c,z+r*s,mint,a)
+      surface(x+r*u,z+r*v,mint,a)
+      surface(x+(r+.085)*u,z+(r+.085)*v,mint,.25)
+      surface(x+(r+.085)*c,z+(r+.085)*s,mint,.25)
+    }
+  }
+  // Only a wide, unlocked drill supplies area. Empty cells show the footprint,
+  // but it is the live harvest list, not proximity, that lights the other veins.
+  function footprint(time,p,target,items){
+    const ids=target?.area
+    if(!ids?.length||ids[0]!==target.id||target.near===false||distance(p,target)>reach)return
+    const x=p.x+delta(target.x-p.x),z=p.z+delta(target.z-p.z)
+    const half=drillSpacing*1.5, segment=2*half/gridSegments
+    for(let i=0;i<=3;i++){
+      const edge=i===0||i===3
+      const width=edge ? .037 : .024, alpha=edge ? .52 : .3
+      const line=i*drillSpacing-half-width/2
+      for(let s=0;s<gridSegments;s++){
+        const start=s*segment-half
+        tile(x+line,z+start,width,segment,gridColour,alpha)
+        tile(x+start,z+line,segment,width,gridColour,alpha)
+      }
+    }
+    for(let i=0;i<Math.min(9,ids.length);i++){
+      const vein=items.find(item=>item.id===ids[i])
+      if(!vein)continue
+      const dx=delta(vein.x-x),dz=delta(vein.z-z)
+      const cx=x+Math.round(dx/drillSpacing)*drillSpacing
+      const cz=z+Math.round(dz/drillSpacing)*drillSpacing
+      const size=drillSpacing*.47
+      for(let q=0;q<4;q++){
+        tile(cx-(q&1)*size,cz-(q>>1)*size,size,size,i===0?gold:mint,.14)
+      }
+      if(i!==0)halo(x+dx,z+dz,time)
+    }
+  }
   function update({time,player,lumi,target,items=[],visible}){
     if(!visible||time<start)reset()
     if(!visible)return
@@ -113,14 +166,15 @@ export function createScanner(scene,ground){
       const x=player.x+delta(ox-player.x),z=player.z+delta(oz-player.z)
       ring(x,z,age*rate,.91)
       ring(x,z,(age-echo)*rate,.42)
-      for(let i=0;i<Math.min(items.length,oreLimit);i++){
+      for(let i=0;i<Math.min(items.length,deposits.length);i++){
         const item=items[i]
         // The selected node already has a mint halo and the HUD label.
-        if(target?.id===item.id)continue
+        if(target?.id===item.id||target?.area?.includes(item.id))continue
         const dx=delta(item.x-x),dz=delta(item.z-z),d=Math.hypot(dx,dz)
         if(d<=radius)glint(x+dx,z+dz,age-d/rate,item.kind==='quartz'||item.kind==='ice')
       }
     }
+    footprint(time,player,target,items)
     if(target&&lumi)guide(time,player,lumi,target)
     batch.visible=count>0
     geo.setDrawRange(0,count/4*6)

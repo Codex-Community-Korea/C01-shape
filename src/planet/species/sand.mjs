@@ -102,15 +102,18 @@ export function makeSand(){
   root.add(dust)
   for(let i=0;i<dust.count;i++)dust.setColorAt(i,new T.Color(i%3?0xfaba67:0xbb682f))
   dust.frustumCulled=false
-  function animate(time,mode='idle',amount=0){
+  function animate(time,mode='idle',amount=0,reply=0){
     const speed=mode==='flee'?14:mode==='walk'?8:0
     const guard=mode==='alert'?1:mode==='flee'?.62:0
     const open=mode==='reveal'?T.MathUtils.clamp(amount,0,1):0
     const bite=mode==='attack'?Math.max(0,sin(8*time))**2:0
     const breath=sin(time*2.8), stride=sin(speed*time)
-    const h=.96+.034*breath+.026*stride-.133*guard+.04*open
-    head.position.set(.05*sin(time*1.9)+.09*stride,h,.07+.35*bite)
-    head.rotation.set(-.152+.033*breath+.17*bite,.136*sin(time*1.46),.073*sin(time*2.1)+.08*stride)
+    // Cinch the valves before shaking the sand out of the filter bed.
+    const close=T.MathUtils.smoothstep(reply,.03,.33)*(1-T.MathUtils.smoothstep(reply,.58,.96))
+    const shake=close*T.MathUtils.smoothstep(reply,.22,.4)*sin((reply-.22)*tau*4)
+    const h=.96+.034*breath+.026*stride-.133*guard+.04*open+.075*close
+    head.position.set(.05*sin(time*1.9)+.09*stride+.065*shake,h,.07+.35*bite)
+    head.rotation.set(-.152+.033*breath+.17*bite-.11*close,.136*sin(time*1.46)+.26*shake,.073*sin(time*2.1)+.08*stride+.16*shake)
     folds.forEach((f,i)=>{
       const u=i/5
       f.position.set(head.position.x*u+.043*(speed?sin(time*speed-i):0),.14+(h-.1)*u,-.34+(.23+.34*bite)*u)
@@ -118,19 +121,21 @@ export function makeSand(){
       f.scale.y=i===0?.714:1
     })
     jaws.forEach((j,i)=>{
-      j.rotation.x=.365+.052*sin(3*time+i*PI/3)+.76*guard-.51*open-.48*bite+.046*(i%2)
+      j.position.y=.485-.12*close
+      const spread=.365+.052*sin(3*time+i*PI/3)+.76*guard-.51*open-.48*bite+.046*(i%2)
+      j.rotation.x=T.MathUtils.lerp(spread,1.56+.078*(i%2),close)
     })
     filters.forEach((g,i)=>{
       g.rotation.x=-.31-.086*sin(time*5+i*PI/6)-.44*guard+.22*open
-      g.position.y=.322+.017*sin(time*4+i*PI/3)+.041*open
+      g.position.y=.322+.017*sin(time*4+i*PI/3)+.041*open-.087*close
     })
-    throat.scale.setScalar(.95+.077*sin(4*time)+.31*open+.21*bite)
+    throat.scale.setScalar(.95+.077*sin(4*time)+.31*open+.21*bite-.69*close)
     ember.emissiveIntensity=1+.39*breath+open
     for(let i=0;i<dust.count;i++){
       const phase=T.MathUtils.euclideanModulo(time*(.7+.21*sin(i))+i*.618034,1)
       const angle=i*2.39996+.18*phase
       const r=.702+phase*(.35+.137*cos(i))
-      const lift=(.107+.28*bite+.22*open+(speed?.17:0))*(1+.31*sin(3*i))
+      const lift=(.107+.28*bite+.22*open+.48*close+(speed?.17:0))*(1+.31*sin(3*i))
       particle.position.set(r*cos(angle),.018+4*phase*(1-phase)*lift,r*sin(angle)-.105)
       particle.scale.setScalar((.021+.009*cos(i))*sin(PI*phase)**.42)
       particle.updateMatrix()

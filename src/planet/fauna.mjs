@@ -35,7 +35,7 @@ export function createGrazer(scene,ground,key='red'){
     pivot.rotation.y=visible?pivot.rotation.y+Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-6*dt)):facing
     unfold=T.MathUtils.damp(unfold,Number(state.pose==='reveal'),7,dt)
     const mode=state.pose==='shelter'?'alert':unfold>.01?'reveal':'idle'
-    animal.animate(time,mode,unfold)
+    animal.animate(time,mode,unfold,state.reply)
   }
   function dispose(){
     pivot.removeFromParent()

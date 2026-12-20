@@ -150,21 +150,23 @@ export function makeRed(){
     m.scale.y=.55*axis.length()+.083
     m.quaternion.setFromUnitVectors(up,axis.normalize())
   }
-  function animate(time=0,mode='idle',amount=0){
+  function animate(time=0,mode='idle',amount=0,reply=0){
     const moving=mode==='walk'||mode==='flee'
     const pace=time*(mode==='flee'?12.8:6.5)
     const open=mode==='reveal'?T.MathUtils.smoothstep(amount,0,1):0
+    const liftFeelers=T.MathUtils.smoothstep(reply,0,.18)*(1-T.MathUtils.smoothstep(reply,.44,.88))
+    const shut=T.MathUtils.smoothstep(reply,.19,.37)*(1-T.MathUtils.smoothstep(reply,.5,1))
     const alarm=Number(mode==='alert'), charge=mode==='attack'?(.5+.5*sin(time*6.2))**3:0
     const rise=sin(time*2.43)
     trunk.position.set(moving?.032*sin(pace):0,.812+.024*rise-.16*alarm-.03*open+(moving?.032*cos(2*pace):0),.18*charge)
     trunk.rotation.z=moving?.041*sin(pace):0
     trunk.scale.y=1+.012*rise-.078*alarm
     neck.position.z=.74-.43*alarm+open*.074
-    neck.rotation.set(.082+.078*sin(2.02*time)-open*.205+.18*charge,.125*sin(time*1.44),.042*sin(time*.95))
+    neck.rotation.set(.082+.078*sin(2.02*time)-open*.205+.18*charge-.24*liftFeelers+.18*shut,.125*sin(time*1.44),.042*sin(time*.95))
     for(const lens of lenses)lens.scale.y=alarm?.2:1-.95*Math.max(0,cos(time*1.51+2.57))**180
-    for(const {stem,s} of feelers)stem.rotation.set(-.23+.134*sin(time*2.94+s),0,-s*(.52+alarm*.56+.12*sin(time*2.37+s)))
+    for(const {stem,s} of feelers)stem.rotation.set(-.23+.134*sin(time*2.94+s)+.48*liftFeelers,0,-s*(.52+alarm*.56+.12*sin(time*2.37+s)-.47*liftFeelers))
     for(const {s,i,joint} of plates){
-      const unfold=T.MathUtils.smoothstep(open,.07*i,.71+.07*i)
+      const unfold=T.MathUtils.smoothstep(open,.07*i,.71+.07*i)*(1-shut)
       joint.rotation.set([.33,.087,-.089,-.32,-.4][i],0,s*(.868*unfold-.19*alarm+.013*sin(time*2.43-.59*i)))
     }
     for(const {s,i,thigh,shin,knee,foot} of legs){

@@ -83,12 +83,17 @@ export function makeWhisker(){
     }
     blades.push([blade,side])
   }
-  function frame(t,stride,alert,show,lunge){
+  function frame(t,stride,alert,show,lunge,reply){
     const march=stride>0
     body.position.set(.032*sin(t*2),.69+.029*sin(t*3)+.095*show-.14*alert,.22*lunge)
     head.rotation.x=.06*sin(t*2.9)-.085*show+.17*alert
     head.rotation.y=.24*sin(t*1.4)*(1-alert)
-    for(const [part,s] of feelers)part.rotation.z=s*(.09*sin(t*3+s*.6)+.25*show-.53*alert)
+    for(const [part,s] of feelers){
+      const phase=reply-(s>0?.38:0)
+      const flick=T.MathUtils.smoothstep(phase,0,.2)*(1-T.MathUtils.smoothstep(phase,.2,.49))
+      part.rotation.z=s*(.09*sin(t*3+s*.6)+.25*show-.53*alert-.83*flick)
+      part.rotation.x=.28*flick
+    }
     for(const [part,s] of blades)part.rotation.z=-s*(.09+.067*sin(t*2)+.92*show+.45*alert)
     for(const leg of legs){
       const {a,b,c,side,z,reach,femur,tibia,knee,offset}=leg
@@ -103,12 +108,12 @@ export function makeWhisker(){
     }
     glow.emissiveIntensity=.85+.24*sin(4*t)+show
   }
-  function animate(time,mode='idle',amount=0){
+  function animate(time,mode='idle',amount=0,reply=0){
     const stride=mode==='walk'?8:mode==='flee'?15:0
     const alert=mode==='alert'?1:mode==='flee'?.62:0
     const show=mode==='reveal'?T.MathUtils.clamp(amount,0,1):0
     const lunge=mode==='attack'?Math.max(0,sin(time*8)):0
-    frame(time,stride,alert,show,lunge)
+    frame(time,stride,alert,show,lunge,reply)
   }
   animate(0)
   return {root,animate}

@@ -96,7 +96,8 @@ function transfer(s,dt) {
 function walk(s,input,dt,heading) {
   const {pilot:p,lumi,ship} = s
   const x = input.x||0, z = input.z||0
-  const speed = (input.boost?6.4:3.8)/Math.max(1,Math.hypot(x,z))
+  const pace = input.boost ? 6.4*(input.region?.speed ?? 1) : 3.8
+  const speed = pace/Math.max(1,Math.hypot(x,z))
   const dx = (x*Math.cos(heading) + z*Math.sin(heading))*speed*dt
   const dz = (x*Math.sin(heading) - z*Math.cos(heading))*speed*dt
   const oldX = p.x, oldZ = p.z
@@ -114,7 +115,7 @@ function walk(s,input,dt,heading) {
   const below = support(s,p.x,p.z)
   if (p.grounded && p.y-below>.24) p.grounded=false
   if (!p.grounded) {
-    p.vy -= 9.2*dt
+    p.vy -= 9.2*(input.region?.gravity ?? 1)*dt
     p.y += p.vy*dt
     if (p.y<=below) p.grounded = true
   }

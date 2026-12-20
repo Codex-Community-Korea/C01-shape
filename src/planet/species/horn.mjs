@@ -119,18 +119,22 @@ export function makeHorn() {
     link.scale.y=v.length()*.67
     link.quaternion.setFromUnitVectors(up,v.normalize())
   }
-  function animate(time=0,mode='idle',amount=0){
+  function animate(time=0,mode='idle',amount=0,reply=0){
     const moving=mode==='walk'||mode==='flee'
     const open=mode==='reveal'?T.MathUtils.clamp(amount,0,1):0
     const tuck=mode==='alert'?1:0
     const lunge=mode==='attack'?Math.pow(.5+.5*Math.sin(time*7.8),3):0
     const pace=time*(mode==='flee'?13:7.2)
     const breath=Math.sin(time*2.6)
+    const windup=T.MathUtils.smoothstep(reply,0,.23)*(1-T.MathUtils.smoothstep(reply,.23,.42))
+    const tap=T.MathUtils.smoothstep(reply,.24,.46)*(1-T.MathUtils.smoothstep(reply,.46,.91))
     chest.position.y=.84+breath*.025-tuck*.16-.117*open+(moving?.034*Math.cos(2*pace):0)
     chest.position.z=lunge*.19
     chest.rotation.z=moving?.049*Math.sin(pace):0
-    head.position.z=.65-.52*tuck+.1*open
-    head.rotation.x=.092+.093*Math.sin(time*2.8)-.23*open+.39*lunge
+    // Lift the neck as the horn rolls down, so its tip reaches the rock first.
+    head.position.y=T.MathUtils.lerp(-.08,.991-chest.position.y,tap)
+    head.position.z=.65-.52*tuck+.1*open+.18*tap
+    head.rotation.x=T.MathUtils.lerp(.092+.093*Math.sin(time*2.8)-.23*open+.39*lunge-.34*windup,1.85,tap)
     head.rotation.y=Math.sin(time*1.67)*(moving?.05:.148)
     for(const eye of eyes)eye.scale.y=tuck?.21:1-.9*Math.pow(Math.max(0,Math.cos(time*1.46)),150)
     for(const {s,feeler} of feelers){

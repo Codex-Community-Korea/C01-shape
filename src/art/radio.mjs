@@ -213,5 +213,7 @@ export function createRadio() {
     last.clear()
   }
 
-  return { unlock, toggle, get muted() { return muted }, update, play, dispose }
+  return { unlock, toggle, get muted() { return muted }, update, play, dispose,
+    get effectsOutput() { return active() ? master : null }
+  }
 }

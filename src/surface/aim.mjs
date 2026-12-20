@@ -11,6 +11,11 @@ export function createAim(canvas,camera,ground,deposits){
   outline.style.cssText='position:fixed;pointer-events:none;box-sizing:border-box;transform:translate(-50%,-50%);'+
     'border-radius:50%;border:1px solid #a5fff2;box-shadow:0 0 3px #07101b'
   outline.hidden=true
+  const range=document.createElement('span')
+  range.style.cssText='position:absolute;white-space:nowrap;transform:translate(-50%,-50%);'+
+    'font:650 12px system-ui;padding:3px 7px;border-radius:3px;color:#a5fff2;background:#081625ed'
+  range.hidden=true
+  outline.append(range)
   canvas.after(outline)
 
   const cleanup=new AbortController()
@@ -20,6 +25,7 @@ export function createAim(canvas,camera,ground,deposits){
   function clear(){
     cursor=press=null
     outline.hidden=true
+    range.hidden=true
   }
   on(canvas,'pointerdown',e=>{
     if(!primary(e)||e.button!==0)return
@@ -86,10 +92,24 @@ export function createAim(canvas,camera,ground,deposits){
       else press.id=hit.id
     }
     outline.hidden=!hit
+    range.hidden=true
     if(!hit)return {id:null,held:false}
     const {id,cx,cy,rx,ry}=hit
     Object.assign(outline.style,{left:cx+'px',top:cy+'px',width:2*rx+'px',height:2*ry+'px',
       borderColor:press?'#fff2bf':'#a5fff2'})
+    // read() precedes work.step(), so the previous target may still point
+    // to another pile. Preview the same ID as the new pointer hit.
+    if(work.wide&&(!work.job||work.job.id===id)){
+      const total=work.preview(id).length
+      if(total){
+        const label='3×3 · 총 '+total+'곳'
+        if(range.textContent!==label)range.textContent=label
+        const side=cx<window.innerWidth/2?1:-1
+        range.style.left=rx+side*(rx+53)+'px'
+        range.style.top=ry+'px'
+        range.hidden=false
+      }
+    }
     return {id,held:!!press}
   }
   function dispose(){

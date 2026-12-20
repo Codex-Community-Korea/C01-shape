@@ -18,7 +18,7 @@ const sites={
 
 // Flatten the sculpted pieces only once. Static faces and luminous inlays use
 // two shared programs, with a view cutaway for the existing free-roam camera.
-function batch(source,target,eye){
+function batch(source,target,eye,subject){
   source.updateMatrixWorld(true)
   const sets=[{p:[],c:[]},{p:[],c:[]}]
   const v=new T.Vector3(),discard=new Set()
@@ -44,12 +44,19 @@ function batch(source,target,eye){
     const mat=i?new T.MeshBasicMaterial(attrs):new T.MeshStandardMaterial({...attrs,flatShading:true})
     mat.onBeforeCompile=shader=>{
       shader.uniforms.focus=eye
+      shader.uniforms.subject=subject
       shader.vertexShader='varying vec3 fieldPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfieldPos=(modelMatrix*vec4(position,1.)).xyz;')
-      shader.fragmentShader='uniform vec3 focus; varying vec3 fieldPos;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+      shader.fragmentShader='uniform vec3 focus; uniform vec4 subject; varying vec3 fieldPos;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
         #include <clipping_planes_fragment>
         vec3 ray=focus-cameraPosition;
         float f=clamp(dot(fieldPos-cameraPosition,ray)/max(dot(ray,ray),.0001),0.,1.);
         float dist=distance(fieldPos,cameraPosition+ray*f);
+        if(subject.w>0.){
+          vec3 lane=subject.xyz-cameraPosition;
+          float t=clamp(dot(fieldPos-cameraPosition,lane)/max(dot(lane,lane),.0001),0.,1.);
+          float sight=distance(fieldPos,cameraPosition+lane*t);
+          dist=min(dist,sight+1.6*(1.-subject.w));
+        }
         if(dist<1.6){
           float screenNoise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
           if(smoothstep(.85,1.6,dist)<screenNoise)discard;
@@ -81,7 +88,7 @@ function motes(key,rng,clock){
   return points
 }
 export function createHabitats(scene,ground){
-  const clock={value:0},eye={value:new T.Vector3()}
+  const clock={value:0},eye={value:new T.Vector3()},subject={value:new T.Vector4(0,0,0,0)}
   const root=new T.Group()
   root.name='habitats'
   scene.add(root)
@@ -92,7 +99,7 @@ export function createHabitats(scene,ground){
     const y=(dx,dz)=>ground.height(x+dx,z+dz)-y0
     const [build,haze,sky]=sites[key]
     build({key,group,y,rng})
-    batch(group,landmark,eye)
+    batch(group,landmark,eye,subject)
     const floor=soil(key,y,clock),dust=motes(key,rng,clock)
     zone.name=key
     zone.add(landmark,floor,dust)
@@ -100,7 +107,7 @@ export function createHabitats(scene,ground){
     return {zone,landmark,floor,dust,x,z,y0,haze:new T.Color(haze),sky:new T.Color(sky)}
   })
   const haze=new T.Color(),sky=new T.Color()
-  function update(camera,player,time,light){
+  function update(camera,player,time,light,anchor){
     clock.value=time
     const center=eye.value
     if(player)center.set(player.x,ground.height(player.x,player.z)+1,player.z)
@@ -108,6 +115,12 @@ export function createHabitats(scene,ground){
       camera.getWorldDirection(center)
       center.multiplyScalar(5.5).add(camera.position)
       center.y=ground.height(center.x,center.z)+1
+    }
+    subject.value.w=0
+    if(anchor&&player){
+      const dx=delta(anchor.x-player.x),dz=delta(anchor.z-player.z)
+      const weight=1-T.MathUtils.smoothstep(Math.hypot(dx,dz),5.5,6.6)
+      subject.value.set(player.x+dx,ground.height(anchor.x,anchor.z)+.84,player.z+dz,weight)
     }
     let blend=0,total=0
     for(const site of zones){

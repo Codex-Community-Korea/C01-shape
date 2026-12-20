@@ -2,6 +2,7 @@ import {delta,distance,wrap,SIZE} from '../planet/terrain.mjs'
 import {createSurvey,changeRide} from '../planet/survey.mjs'
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const roverRadius=1.08
+const boostSpeed=18
 const depot={x:134.55,z:142.4}
 const home={x:144,z:144}
 export const sites=[
@@ -121,11 +122,14 @@ export function createExpedition(ground,notify){
   function drive(board,e,input,dt){
     const p=board.pilot
     const brake=input.held.has('Space')||input.pressed.has('Space')
-    const thrust=charge>0?(input.z>0?(input.boost?18:13):6)*input.z:0
+    const limit=input.z>0?(input.boost?boostSpeed:13):6
+    // Wind changes the target, so crossing a boundary still respects acceleration.
+    const thrust=charge>0?limit*input.z*(input.region?.speed??1):0
     const rate=(brake?40:input.z===0?12:10)*dt
     speed+=clamp((brake?0:thrust)-speed,-rate,rate)
     steer=input.x
-    yaw+=steer*dt*(1.55-.039*Math.abs(speed))
+    // Keep at least the normal full-boost steering authority at higher speeds.
+    yaw+=steer*dt*(1.55-.039*Math.min(Math.abs(speed),boostSpeed))
     const x=coordinate(p.x+Math.sin(yaw)*speed*dt),z=coordinate(p.z-Math.cos(yaw)*speed*dt)
     const y=ground.height(x,z)
     if(!free({x,z},board,e,roverRadius,p)||Math.abs(y-p.y)>Math.abs(speed)*dt*1.2+.02)speed=0
@@ -136,7 +140,7 @@ export function createExpedition(ground,notify){
     p.speed=Math.abs(speed)
     p.heading=yaw
     const charging=survey.active(p)||distance(p,depot)<9
-    const rateIn=charging?14:Math.abs(speed)<.15?(returned.length===3?3:1):0
+    const rateIn=(charging?14:Math.abs(speed)<.15?(returned.length===3?3:1):0)+(input.region?.charge??0)
     charge=clamp(charge+dt*(rateIn-Math.abs(speed)*.115),0,100)
 
     survey.sample(p,true)

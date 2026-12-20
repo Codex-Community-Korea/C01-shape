@@ -4,6 +4,9 @@ import {createRadio} from './art/radio.mjs'
 import {createWorld} from './surface/world.mjs'
 import {createTitle} from './art/title.mjs'
 import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
+import {createHotbar} from './interface/hotbar.mjs'
+import {lumi} from './interface/lumi.mjs'
+import {workbench} from './interface/workbench.mjs'
 import {maintenance} from './interface/maintenance.mjs'
 import {createJourney} from './campaign/journey.mjs'
 import {createReturn} from './campaign/return.mjs'
@@ -18,12 +21,14 @@ import {slots} from './interface/slots.mjs'
 import {createTouch} from './interface/touch.mjs'
 import './interface/game.css'
 import './interface/hud.css'
+import './interface/suit.css'
+import './interface/chart.css'
 
 const canvas=el('universe'), radio=createRadio(), touch=createTouch()
-const codes=[...bindings,'KeyE','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
+const codes=[...bindings,'KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
 const tune={response:8}
 const title=createTitle()
-let world, storage
+let world, hotbar, storage
 try{storage=window.localStorage}catch{}
 const journey=createJourney(storage)
 const hud=createFlightHud(), training=createTraining()
@@ -59,6 +64,7 @@ function enter(mode){
   practice=fromResult=false
   selected=voyage.link.summary().last?.index??0
   world??=createWorld({radio,tune,open,canvas})
+  hotbar??=createHotbar(world.work,world.suit,act)
   saveWarning=''
   if(saved){
     change('surface',world)
@@ -159,10 +165,12 @@ function open(name){
   }
   if(name==='slots')slots(journey)
   if(name==='new'||name==='quick')slots(journey,name)
+  if(name==='lumi')lumi(world.work,world.snapshot())
+  if(name==='workbench')workbench(world.work,world.suit)
   if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['목표 보기 · 채취와 수리','Q · E'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J / M · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['로버 승하차 · 시추','R · E'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 추진팩 · 승하선','Space 길게 · F'],['루미 · 제작과 가방','V · I'],['목표 · 수리 · 탐사 채취','Q · F · E'],['비상 산소 · 응급 키트 · 물','2 / O · 3 / H · 4'],['정밀 · 범위 채굴 전환','C'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['로버 승하차 · 시추 · 원정','R · E · Q'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
     (stage==='surface'?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
@@ -228,7 +236,12 @@ function act(action){
     case 'retry':voyage.link.retry();fly();break
     case 'abort':finishFlight(voyage.link.abort());break
     case 'surface':returnToMars();break
-    case 'base':case 'maintenance':open(action);break
+    case 'point':case 'scan':close();world.point(action==='point');break
+    case 'tool-1':world.work.toggleDrill();break
+    case 'tool-2':case 'tool-3':case 'tool-4':
+      toast(world.suit.use(['oxygen','kit','water'][Number(action.at(-1))-2]).message)
+      break
+    case 'chart':case 'lumi':case 'workbench':case 'base':case 'maintenance':open(action);break
     case 'recover':close();world.recover();break
     case 'record':world.trip.survey.toggle();world.chart();break
     case 'settings':case 'guide':case 'pause':open(action);break
@@ -300,6 +313,7 @@ function tick(dt){
       world.descent(elapsed-2)
     }
   }else if(stage==='surface'){
+    f.story=journey.mode!=='explore'
     world.step(f,dt)
     if(stage==='surface'&&(lastStamp!==world.stamp()||time-lastSave>=12))checkpoint()
   }else if(stage==='flight'){
@@ -323,7 +337,7 @@ function render(){
     hud.update(voyage.link,practice,arrival)
     cockpit.update(voyage.link.race,!!modal,aligned)
   }
-  else world.render(time)
+  else {world.render(time,low);hotbar?.update(stage==='surface'&&world.onFoot)}
   renderer.render(screen.scene,screen.camera)
   radio.update({stage:stage==='flight'||stage==='approach'?'orbit':stage,time,paused:!!modal,
     thrust:stage==='descent'?1:stage==='approach'?Math.min(approach.snapshot().speed/190,1):0,

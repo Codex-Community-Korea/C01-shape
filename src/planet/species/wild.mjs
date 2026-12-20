@@ -107,20 +107,32 @@ export function makeWild(id){
     }
     limb(body,hide,[0,0,-.56],[.708,-.24,-1.63],.343,cone)
   }
-  function animate(time,mode='idle',amount=0){
+  // Cosine-shaped taps give the beak a stationary contact at each peak.
+  const tap=(u,peak)=>Math.abs(u-peak)<.176?cos((u-peak)*Math.PI/.352)**2:0
+  function animate(time,mode='idle',amount=0,reply=0){
     const tired=mode==='alert', attack=mode==='attack', reveal=mode==='reveal'
     const run=mode==='flee'||attack, move=mode==='walk'||run
     const open=reveal?T.MathUtils.clamp(amount,0,1):0
     const t=time*(run?13:7), breathe=sin(time*2.8)
+    const peck=bird?tap(reply,.30)+tap(reply,.67):0
+    const puff=bird?0:T.MathUtils.smoothstep(reply,0,.45)*(1-T.MathUtils.smoothstep(reply,.56,.97))
     body.position.y=base+(move?.026*cos(2*t):.018*breathe)+(open*.056)-(tired?.04:0)
+    body.position.y=T.MathUtils.lerp(body.position.y,.698,peck)+(tired?.12:.064)*puff
+    body.rotation.x=.75*peck
     body.position.z=attack?.23*Math.max(0,sin(t)):0
-    face.rotation.y=.136*sin(time*1.67)
+    face.position.z=bird?.32+.08*peck:.68
+    face.rotation.y=.136*sin(time*1.67)*(1-peck)
     face.rotation.x=tired?.27:attack?-.23:open*-.168+.076*sin(time*2)
-    if(throat)throat.scale.set(.367+.061*open,.282+.022*breathe+.07*open,.283+.057*open)
+    face.rotation.x=T.MathUtils.lerp(face.rotation.x,.635,peck)-.12*puff
+    if(throat){
+      throat.position.y=-.236-.11*puff
+      throat.scale.set(.367+.061*open+.19*puff,.282+.022*breathe+.07*open+.076*puff,.283+.057*open+.072*puff)
+      throat.material.emissiveIntensity=.46+1.55*puff
+    }
     for(const [o,s] of crests)o.rotation.z=-s*(open*.46+.071*sin(time*3))
     for(const [o,s] of wings){
       const rest=bird?-.56:0
-      o.rotation.z=s*(rest+.064*breathe+open*(bird?.89:.23)+(move?.17*sin(t):0))
+      o.rotation.z=s*(rest+.064*breathe+open*(bird?.89:.23)+(move?.17*sin(t):0)+.38*peck+.17*puff)
       o.rotation.y=s*(tired?1:bird?.47*(1-open):.93*(1-open)*(attack?0:1))
     }
     for(const {hip,z,s,k,foot,upper,lower} of feet){

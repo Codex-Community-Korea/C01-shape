@@ -110,30 +110,34 @@ export function makeTide(){
       curls.push({curl,j,s})
     }
   }
-  function animate(time,mode='idle',amount=0){
+  // A single wave runs from the left paddle to the right.
+  const wave=(u,peak)=>Math.abs(u-peak)<.30?cos((u-peak)*PI/.6)**2:0
+  function animate(time,mode='idle',amount=0,reply=0){
     const open=mode==='reveal'?T.MathUtils.clamp(amount,0,1):0
     const danger=mode==='alert', rush=mode==='flee'||mode==='attack'
     const swim=rush||mode==='walk', beat=time*(rush?11:swim?6:2.4)
     const lunge=mode==='attack'?Math.max(0,sin(beat)):0
+    const left=wave(reply,.32), right=wave(reply,.68)
     mantle.position.y=.43+.019*sin(beat)+.043*open-(danger?.036:0)
     mantle.position.z=.16*lunge
-    shell.rotation.z=.038*sin(beat-.73)
+    shell.rotation.z=.038*sin(beat-.73)+.18*(left-right)
     face.rotation.x=.06*cos(beat)+.19*danger-.19*open-.22*lunge
     face.rotation.y=.085*sin(time*1.77)
     for(const {paddle,s} of limbs){
-      paddle.rotation.z=s*(.025+.24*open+(swim?.236:.078)*sin(beat+s*.5))
-      paddle.rotation.y=s*(danger?.84:.085+.104*cos(beat))
-      paddle.rotation.x=.16*cos(beat+s*.5)
+      const lift=s<0?left:right
+      paddle.rotation.z=s*(.8*lift+.025+.24*open+(swim?.236:.078)*sin(beat+s*.5))
+      paddle.rotation.y=s*((danger?.84:.085+.104*cos(beat))-.41*lift)
+      paddle.rotation.x=.16*cos(beat+s*.5)+.21*lift
     }
     for(const {stalk,s} of feelers){
-      stalk.rotation.z=s*(.088*sin(beat+s*.4)-.32*open+.29*danger)
+      stalk.rotation.z=s*(.088*sin(beat+s*.4)-.32*open+.29*danger+.35*(s<0?left:right))
       stalk.rotation.x=.10*sin(beat-.45)-(rush?.51:0)
     }
     for(const {curl,j,s} of curls){
       curl.rotation.x=.16*sin(beat-j*.6+s*.28)-.32*lunge
       curl.rotation.y=s*(.25*open+.094*cos(beat+j))
     }
-    glow.emissiveIntensity=.35+.12*sin(beat)+open*.55
+    glow.emissiveIntensity=.35+.12*sin(beat)+open*.55+.92*(left+right)
   }
   animate(0)
   return {root,animate}

@@ -61,8 +61,8 @@ export function bindMenu(act,radio){
       }else if(['ArrowDown','ArrowUp','Tab'].includes(e.code)){
         const d=e.code==='ArrowUp'||e.shiftKey?-1:1
         buttons[(buttons.indexOf(document.activeElement)+d+buttons.length)%buttons.length]?.focus()
-      }else if((e.code==='Enter'||e.code==='Space')&&!e.repeat){
-        if(e.code==='Enter'&&buttons.includes(document.activeElement))document.activeElement.click()
+      }else if(e.code==='Enter'||e.code==='Space'){
+        if(!e.repeat&&e.code==='Enter'&&buttons.includes(document.activeElement))document.activeElement.click()
       }else return
     }else if(!el('intro').hidden){
       const items=choices()

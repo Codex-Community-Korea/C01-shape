@@ -151,7 +151,7 @@ export function createScenery(scene, ground) {
   root.add(...tiles,rubble)
   const tint = (out,a,b,t)=>out.set(a).lerp(color.set(b),t)
   const habitats=createHabitats(scene,ground)
-  function update(camera,hour,density=.016,player,time=hour*60) {
+  function update(camera,hour,density=.016,player,time=hour*60,anchor) {
     const {x,z}=camera.position
     updateRocks(x,z)
     const cx=x+delta(SIZE/2-x)-SIZE/2, cz=z+delta(SIZE/2-z)-SIZE/2
@@ -176,7 +176,7 @@ export function createScenery(scene, ground) {
     tint(uniforms.zenith.value,0x080e2a,0x486397,day)
     fog.color.copy(horizon).lerp(color.set(0x925187),.27*day)
     fog.density=density
-    habitats.update(camera,player,time,{day,horizon,zenith:uniforms.zenith.value,fill,fog})
+    habitats.update(camera,player,time,{day,horizon,zenith:uniforms.zenith.value,fill,fog},anchor)
   }
   return {update, dispose(){
     habitats.dispose()

@@ -7,6 +7,10 @@ export function createEncounter(ground, home={x:144,z:134}, saved, animal=specie
   let observed=saved?.id===id && saved.observed===true
   let anchor={...home}, lastWater
   let calm=0, pose='forage'
+  // Only a real departure after being near counts. Loading a save or
+  // moving a flooded anchor must not queue a greeting.
+  let nearby=false, returned=false, replyTime=0
+  const duration=1.2
   function relocate(water) {
     lastWater=water
     anchor=null
@@ -26,7 +30,10 @@ export function createEncounter(ground, home={x:144,z:134}, saved, animal=specie
     if(lastWater!==water) {
       const prior=anchor
       relocate(water)
-      if(!anchor || !prior || distance(prior,anchor)>.001) calm=0
+      if(!anchor || !prior || distance(prior,anchor)>.001){
+        calm=replyTime=0
+        nearby=returned=false
+      }
     }
     const range=anchor?distance(anchor,p):Infinity
     if(!anchor) pose='submerged'
@@ -36,12 +43,29 @@ export function createEncounter(ground, home={x:144,z:134}, saved, animal=specie
     else pose='listen'
     calm=pose==='listen'?Math.min(.8,calm+dt):0
     if(calm>=.8-1e-9) {calm=.8;pose='reveal'}
-    return {anchor,pose,range,calm,observed}
+    if(observed&&anchor&&dt>0){
+      replyTime=Math.max(0,replyTime-dt)
+      if(range<=5.5)nearby=true
+      if(nearby&&range>7){
+        returned=true
+        nearby=false
+        replyTime=0
+      }
+    }
+    const canGreet=returned&&pose==='reveal'
+    const reply=replyTime>0?1-replyTime/duration:0
+    return {anchor,pose,range,calm,observed,canGreet,reply}
+  }
+  function greet(){
+    if(!returned||pose!=='reveal')return false
+    returned=false
+    replyTime=duration
+    return true
   }
   function examine() {
     if(pose!=='reveal'||observed) return null
-    observed=true
+    nearby=observed=true
     return {id,type:animal.key==='red'?'shell-observed':'species-observed',clue:animal.clue,source:animal.source,detail:animal.detail}
   }
-  return {update,examine,save:()=>({id,observed})}
+  return {update,examine,greet,save:()=>({id,observed})}
 }

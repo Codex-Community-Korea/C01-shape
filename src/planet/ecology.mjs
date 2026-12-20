@@ -1,8 +1,10 @@
 import {createEncounter} from './encounter.mjs'
 import {createGrazer} from './fauna.mjs'
+import {createReplySound} from './reply-sound.mjs'
 import {species} from './fieldguide.mjs'
 
 function hint(s,riding,grounded){
+  if(s.canGreet)return 'L로 다시 인사하세요.'
   if(s.observed)return s.clue+' · '+s.detail
   if(!s.anchor)return s.name+'의 흔적이 잠시 사라졌습니다.'
   if(s.range>7)return 'N 지도에서 생물의 위치를 확인하세요.'
@@ -19,8 +21,10 @@ export function createWildlife(scene,ground,radio){
   const views=species.map(a=>createGrazer(scene,ground,a.key))
   const chime=typeof Audio==='function'
     ?new Audio(new URL('./audio/shell.wav',import.meta.url).href.replace('data:audio/wave;','data:audio/wav;')):null
+  const replySound=createReplySound(radio)
   let encounters,state
   function reset(saved,trip,player){
+    replySound.stop()
     chime?.pause()
     // Old saves contain just the original shell encounter. Only restore known IDs.
     const records=Array.isArray(saved?.records)?saved.records:[]
@@ -58,6 +62,11 @@ export function createWildlife(scene,ground,radio){
   }
   function observe(player,riding=false,water=-Infinity){
     step(player,0,riding,water)
+    if(state.canGreet&&encounters[state.nearest].greet()){
+      step(player,0,false,water)
+      replySound.play(state.key)
+      return {ok:true,greeted:true,message:state.name+' · 인사에 답했어요.'}
+    }
     if(state.observed)return {ok:false,message:'이미 기록한 흔적입니다.'}
     if(riding||player.grounded===false)return {ok:false,message:state.hint}
     const event=encounters[state.nearest].examine()
@@ -75,5 +84,5 @@ export function createWildlife(scene,ground,radio){
     return {...shell,records:rest.filter(r=>r.observed)}
   }
   reset()
-  return {reset,step,render,observe,save,get state(){return state},dispose(){chime?.pause();views.forEach(v=>v.dispose())}}
+  return {reset,step,render,observe,save,get state(){return state},dispose(){replySound.dispose();chime?.pause();views.forEach(v=>v.dispose())}}
 }

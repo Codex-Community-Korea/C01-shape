@@ -43,8 +43,8 @@ export function makeAnimal(id){
     mesh.castShadow=mesh.receiveShadow=true
     root.add(mesh)
   }
-  function animate(time=0,mode='idle',amount=0){
-    rig.animate(time,mode,amount)
+  function animate(time=0,mode='idle',amount=0,reply=0){
+    rig.animate(time,mode,amount,reply)
     rig.root.updateMatrixWorld(true)
     for(const mesh of singles)mesh.matrixWorldNeedsUpdate=true
     for(const {mesh,nodes} of batches){

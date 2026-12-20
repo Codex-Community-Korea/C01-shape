@@ -1,4 +1,6 @@
 import {delta,distance,wrap,SIZE} from '../planet/terrain.mjs'
+import {createRelays} from '../planet/relay.mjs'
+import {findTowSite,emergencySpeed} from '../planet/tow.mjs'
 import {createSurvey,changeRide} from '../planet/survey.mjs'
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const roverRadius=1.08
@@ -22,9 +24,13 @@ function clearOfShip(p,margin){
   return (x>=1.5+margin||z>=4+margin)&&(x>=3.12+margin||z>=2.5+margin)
 }
 export function createExpedition(ground,notify){
-  let survey,park,riding,yaw,speed,charge,carried,returned,steer,travel,animal
+  const relays=createRelays(ground)
+  let revision=0
+  let survey,park,riding,yaw,speed,charge,carried,returned,steer,travel,animal,campSites
   function reset(saved){
     survey=createSurvey(ground,saved?.survey)
+    relays.reset(saved?.relays)
+    revision=0
     park=validPoint(saved?.park)?{x:coordinate(saved.park.x),z:coordinate(saved.park.z)}:{...depot}
     riding=saved?.riding===true
     yaw=Number.isFinite(saved?.yaw)?saved.yaw:0
@@ -33,9 +39,10 @@ export function createExpedition(ground,notify){
     carried=checkSites(saved?.carried).filter(i=>!returned.includes(i))
     speed=steer=travel=0
     animal=null
+    campSites=[]
   }
   function save(){
-    return {survey:survey.save(),park:{...park},riding,yaw,charge,carried:[...carried],returned:[...returned]}
+    return {survey:survey.save(),relays:relays.save(),park:{...park},riding,yaw,charge,carried:[...carried],returned:[...returned]}
   }
   function free(p,board,e,m=0,from){
     const ramp=board.ramp
@@ -49,8 +56,10 @@ export function createExpedition(ground,notify){
     return clearOfShip(p,m)&&
       (depth<=0||from&&depth<rampDepth(from))&&
       !e.buildings.some(b=>hits(b,1.72))&&
+      !campSites.some(b=>hits(b,b.radius+.1))&&
       !(animal&&hits(animal,1.6))&&
-      !survey.state.posts.some(post=>hits(post,.63))
+      !survey.state.posts.some(post=>hits(post,.63))&&
+      !relays.state.relays.some(node=>hits(node,.38))
   }
   function place(board,p){
     const x=coordinate(p.x),z=coordinate(p.z),y=ground.height(x,z)
@@ -64,6 +73,7 @@ export function createExpedition(ground,notify){
     for(let attempt=0;attempt<4;attempt++){
       const r=changeRide({ground,player,park,yaw:yaw+attempt*Math.PI/2,speed,riding,animal,posts:survey.state.posts})
       if(r.reason)return notify(r.reason)
+      if(riding&&!free(r.park,board,e,roverRadius))return notify('시설에서 조금 더 떨어져 주차하세요.')
       if(riding&&!free(r.player,board,e))continue
       riding=r.riding
       park=r.park
@@ -87,6 +97,31 @@ export function createExpedition(ground,notify){
     park={...(spots.find(p=>free(p,board,e,roverRadius))??depot)}
     place(board,board.ramp.end)
     notify('조종사와 로버가 착륙지로 복귀했습니다.')
+  }
+  function service(action,board,e){
+    const p=board.pilot
+    if(riding||board.phase!=='walking'||!p.grounded)return notify('내려서 평지에 발을 디딘 뒤 다시 시도하세요.')
+    if(action==='tow'){
+      const site=findTowSite(ground,p,q=>!free(q,board,e))
+      if(!site)return notify('가까운 평지가 없습니다. 조금 이동한 뒤 다시 시도하세요.')
+      park=site
+      yaw=p.heading
+      speed=steer=travel=0
+      revision++
+      return notify('로버 회수 완료 · '+Math.ceil(distance(p,park))+' m · R 탑승')
+    }
+    if(action!=='relay')return
+    if(relays.remove(p)){
+      revision++
+      const isolated=relays.state.relays.filter(r=>!r.connected).length
+      return notify('중계기 회수'+(isolated?' · 공급 중단 '+isolated+'곳':''))
+    }
+    const site={x:coordinate(p.x+Math.cos(p.heading)*1.15),z:coordinate(p.z+Math.sin(p.heading)*1.15)}
+    if(!free(site,board,e)||distance(site,park)<1.85)return notify('로버와 시설에서 떨어진 곳에 설치하세요.')
+    if(relays.state.relays.length>=8)return notify('중계기 8개 사용 중 · 기존 장치 옆에서 X로 회수')
+    if(!relays.place(site))return notify('회수 기지나 연결된 중계기에서 4~19m 간격으로 설치하세요.')
+    revision++
+    notify('산소 중계기 '+relays.state.relays.length+'/8 · 반경 10m 공급')
   }
   function next(p){
     if(carried.length&&distance(p,depot)<9)return {...depot,name:'표본 반납',home:true}
@@ -124,7 +159,7 @@ export function createExpedition(ground,notify){
     const brake=input.held.has('Space')||input.pressed.has('Space')
     const limit=input.z>0?(input.boost?boostSpeed:13):6
     // Wind changes the target, so crossing a boundary still respects acceleration.
-    const thrust=charge>0?limit*input.z*(input.region?.speed??1):0
+    const thrust=emergencySpeed(charge,input.z)??limit*input.z*(input.region?.speed??1)
     const rate=(brake?40:input.z===0?12:10)*dt
     speed+=clamp((brake?0:thrust)-speed,-rate,rate)
     steer=input.x
@@ -147,7 +182,8 @@ export function createExpedition(ground,notify){
   }
   function roll(){const d=travel;travel=0;return d}
   reset()
-  return {reset,save,commands,toggle,drive,next,roll,recover,setAnimal(pos){animal=pos},
+  return {reset,save,service,relays,get revision(){return revision},commands,toggle,drive,next,roll,recover,setAnimal(pos){animal=pos},
+    setSites(sites){campSites=sites??[]},
     get survey(){return survey},get park(){return park},get riding(){return riding},
     get speed(){return speed},get yaw(){return yaw},get charge(){return charge},get steer(){return steer},
     get cargo(){return carried.length},get samples(){return returned.length},get collected(){return carried.length+returned.length}}

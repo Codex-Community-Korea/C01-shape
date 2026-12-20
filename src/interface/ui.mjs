@@ -15,7 +15,7 @@ export function button(action,label,detail='',cls=''){
 export function dialog(kicker,title,body,actions,wide=false){
   el('sheet').innerHTML='<div class="dialog '+(wide?'wide':'')+'" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="eyebrow">'+kicker+'</div><h2 id="modalTitle">'+title+'</h2>'+body+'<div class="actions">'+actions+'</div></div>'
   show('sheet')
-  el('sheet').querySelector('button:not(:disabled)')?.focus({preventScroll:true})
+  el('sheet').querySelector(el('chart')?'.actions button:not(:disabled)':'button:not(:disabled)')?.focus({preventScroll:true})
 }
 let dismiss
 export function toast(message){
@@ -42,6 +42,9 @@ export function bindMenu(act,radio){
     if(!btn || btn.disabled) return
     btn.blur()
     act(btn.dataset.act)
+    if(btn.matches('.chart-stop button')&&!el('sheet').hidden){
+      el('sheet').querySelector('[data-act="'+btn.dataset.act+'"]')?.focus()
+    }
   })
   document.addEventListener('keydown',e=>{
     if(e.target.closest?.('input,textarea,select,[data-debug]')||e.metaKey||e.ctrlKey||e.altKey)return
@@ -51,14 +54,22 @@ export function bindMenu(act,radio){
         if(!e.repeat)act('retry')
       }else if(/^Digit[1-6]$/.test(e.code)&&el('sheet').querySelector('.hangar')){
         if(!e.repeat)act('ship-'+(Number(e.code.slice(-1))-1))
+      }else if(el('chart')&&/^Digit[1-3]$/.test(e.code)){
+        if(!e.repeat)el('sheet').querySelector('[data-hotkey="'+e.code+'"]')?.click()
       }else if(e.code==='KeyY'&&el('chart')){
         if(!e.repeat)act('record')
-      }else if(el('chart')&&['KeyB','KeyM'].includes(e.code)){
-        const command=e.code==='KeyB'?'base':'maintenance'
+      }else if(el('chart')&&['KeyB','KeyM','KeyX','KeyZ'].includes(e.code)){
+        const command={KeyB:'base',KeyM:'maintenance',KeyX:'relay',KeyZ:'tow'}[e.code]
         if(!e.repeat&&el('sheet').querySelector('[data-act="'+command+'"]'))act(command)
       }else if(e.code==='Escape'||(e.code==='KeyN'&&el('chart'))){
         if(!e.repeat)act('close')
+      }else if(el('chart')&&e.code==='Tab'){
+        const order=Array.from(el('sheet').querySelectorAll('button:not(:disabled),[tabindex="0"]'))
+          .filter(item=>item.matches('button')||item.scrollHeight>item.clientHeight+1)
+        const d=e.shiftKey?-1:1
+        order[(order.indexOf(document.activeElement)+d+order.length)%order.length]?.focus()
       }else if(['ArrowDown','ArrowUp','Tab'].includes(e.code)){
+        if(el('chart')&&document.activeElement.matches('[tabindex="0"]'))return
         const d=e.code==='ArrowUp'||e.shiftKey?-1:1
         buttons[(buttons.indexOf(document.activeElement)+d+buttons.length)%buttons.length]?.focus()
       }else if(e.code==='Enter'||e.code==='Space'){
@@ -66,7 +77,15 @@ export function bindMenu(act,radio){
       }else return
     }else if(!el('intro').hidden){
       const items=choices()
-      if(['ArrowDown','ArrowUp','KeyW','KeyS'].includes(e.code)){
+      if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
+        const d=e.code==='ArrowRight'||e.code==='KeyD'?1:-1
+        const next=items[items.indexOf(selected)+d]
+        // A lone full-width first button has no horizontal neighbour.
+        if(next&&next.offsetTop===selected.offsetTop){
+          select(next)
+          if(el('menu').contains(document.activeElement))selected.focus()
+        }
+      }else if(['ArrowDown','ArrowUp','KeyW','KeyS'].includes(e.code)){
         const d=e.code==='ArrowDown'||e.code==='KeyS'?1:-1
         select(items[(items.indexOf(selected)+d+items.length)%items.length])
         if(el('menu').contains(document.activeElement))selected.focus()

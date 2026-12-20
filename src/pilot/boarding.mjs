@@ -41,12 +41,14 @@ export function createBoarding({floor,ship}) {
   }
 }
 
-function support(s,x,z) {
-  const {start,end,width}=s.ramp
-  let y = s.floor(x,z)
+function deckHeight({start,end,width},x,z) {
+  if (Math.abs(z-start.z)>width/2) return -Infinity
   const t = (x-start.x)/(end.x-start.x)
-  if (Math.abs(z-start.z)<=width/2 && t>=0 && t<=1) y = Math.max(y,lerp(start.y,end.y,t))
-  return y
+  return t>=0 && t<=1 ? lerp(start.y,end.y,t) : -Infinity
+}
+
+function support(s,x,z) {
+  return Math.max(s.floor(x,z),deckHeight(s.ramp,x,z))
 }
 
 function insideHull(s,x,z) {
@@ -94,22 +96,28 @@ function transfer(s,dt) {
 }
 
 function walk(s,input,dt,heading) {
-  const {pilot:p,lumi,ship} = s
+  const {pilot:p,lumi,ship,ramp} = s
   const x = input.x||0, z = input.z||0
   const pace = input.boost ? 6.4*(input.region?.speed ?? 1) : 3.8
   const speed = pace/Math.max(1,Math.hypot(x,z))
   const dx = (x*Math.cos(heading) + z*Math.sin(heading))*speed*dt
   const dz = (x*Math.sin(heading) - z*Math.cos(heading))*speed*dt
-  const oldX = p.x, oldZ = p.z
+  const oldX = p.x, oldZ = p.z, stepHeight = p.y+.21
   function move(x,z) {
     if (insideHull(s,x,z)) return
     const y = support(s,x,z)
-    if (!Number.isFinite(y) || y>p.y+.21) return
+    if (!Number.isFinite(y) || y>stepHeight) return
     p.x=x
     p.z=z
   }
   move(p.x+dx,p.z)
-  move(p.x,p.z+dz)
+  // Deflect a head-on approach down the high edge until it is low enough
+  // to step over. Preserve deliberate tangential movement and jumps.
+  if (p.grounded && Math.abs(dz)>=.8*Math.abs(dx) && Math.abs(p.z-ramp.start.z)>ramp.width/2 &&
+      deckHeight(ramp,p.x,p.z+dz)>stepHeight) {
+    const slide = Math.max(dx*ramp.side,Math.abs(dz)*.8)
+    move(oldX+ramp.side*slide,p.z)
+  } else move(p.x,p.z+dz)
   p.speed = Math.hypot(p.x-oldX,p.z-oldZ)/dt
   if (p.speed>0) p.heading = Math.atan2(p.x-oldX,oldZ-p.z)
   const below = support(s,p.x,p.z)

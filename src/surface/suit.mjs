@@ -73,6 +73,7 @@ export function createSuit(notify=()=>{}){
     if(board.phase!=='walking'||distance(p,board.ship)<=10)return '기체'
     if(trip.survey.active(p))return '보급소'
     if(trip.riding||distance(p,trip.park)<=7)return '로버'
+    if(trip.relays?.active(p))return '중계기'
     return ''
   }
   function checkWarnings(){

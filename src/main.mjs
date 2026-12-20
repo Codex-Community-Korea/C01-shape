@@ -28,7 +28,7 @@ import './interface/suit.css'
 import './interface/chart.css'
 
 const canvas=el('universe'), radio=createRadio(), touch=createTouch()
-const codes=[...bindings,'Backspace','KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
+const codes=[...bindings,'Backspace','KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','KeyZ','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
 const tune={response:8}
 const title=createTitle()
 let world, hotbar, storage
@@ -185,7 +185,7 @@ function open(name){
   if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 추진팩 · 승하선','Space 길게 · F'],['루미 · 제작과 가방','V · I'],['목표 · 수리 · 탐사 채취','Q · F · E'],['비상 산소 · 응급 키트 · 물','2 / O · 3 / H · 4'],['정밀 · 범위 채굴 전환','C'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['연습 직전 게이트로 복귀','Backspace'],['자유비행 고도 · 추격 시작','↑ ↓ · J'],['로버 승하차 · 시추 · 원정','R · E · Q'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 추진팩 · 승하선','Space 길게 · F'],['루미 · 제작과 가방','V · I'],['목표 · 수리 · 탐사 채취','Q · F · E'],['비상 산소 · 응급 키트 · 물','2 / O · 3 / H · 4'],['정밀 · 범위 채굴 전환','C'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['연습 직전 게이트로 복귀','Backspace'],['자유비행 고도 · 추격 시작','↑ ↓ · J'],['로버 승하차 · 시추 · 원정','R · E · Q'],['로버 현장 회수 · 산소 중계기','Z · X'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
     (stage==='pursuit'?button('end-pursuit','훈련 중단','C'):'')+
@@ -243,6 +243,7 @@ function returnToMars(){
 function act(action){
   radio.unlock()
   radio.play('select')
+  if(action.startsWith('route-')){close();world.route(action.slice(6));checkpoint();return}
   if(action.startsWith('ship-')){selected=Number(action.slice(-1));open('hangar');return}
   if(action.startsWith('distance-')){training.prepare(Number(action.slice(9)));open('hangar');return}
   if(action.startsWith('gate-')){training.move(action==='gate-prev'?-1:1);open('hangar');return}
@@ -290,7 +291,8 @@ function act(action){
       toast(world.suit.use(['oxygen','kit','water'][Number(action.at(-1))-2]).message)
       break
     case 'chart':case 'lumi':case 'workbench':case 'base':case 'maintenance':open(action);break
-    case 'recover':close();world.recover();break
+    case 'relay':case 'tow':close();world.service(action);checkpoint();break
+    case 'recover':close();world.recover();checkpoint();break
     case 'record':world.trip.survey.toggle();world.chart();break
     case 'settings':case 'guide':case 'pause':open(action);break
     case 'close':

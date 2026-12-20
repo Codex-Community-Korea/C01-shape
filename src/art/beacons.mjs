@@ -1,5 +1,5 @@
 import {
-  BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,MathUtils,Mesh,MeshBasicMaterial,Vector3
+  BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,MathUtils,Mesh,MeshBasicMaterial,Vector2,Vector3
 } from 'three'
 import {delta,wrap} from '../planet/terrain.mjs'
 
@@ -81,16 +81,27 @@ function pennant({kind,id,step,total}){
     stroke([x-.1,1.24],[x+.1,1.24],.11,i===step-1?white:color,i<step?1:.32)
   }
   const flag=mesh('Survey pennant',true)
-  // A ridge behind the rover can pitch the camera past the horizon. Adjust
-  // only the icon in view space, keeping its horizontal bearing off the HUD.
-  const view=new Vector3()
+  // A ridge behind the rover can pitch the camera past the horizon. Keep
+  // the icon between the HUD margins without changing its horizontal bearing.
+  const view=new Vector3(),viewport=new Vector2()
+  let above=false
   flag.frustumCulled=false
-  flag.onBeforeRender=(_renderer,_scene,camera)=>{
+  flag.onBeforeRender=(renderer,_scene,camera)=>{
+    const height=renderer?.getSize(viewport).y||720
+    view.setFromMatrixPosition(flag.parent.matrixWorld)
+    view.y+=1
+    const pin=(1-view.project(camera).y)*height*.5
     view.setFromMatrixPosition(flag.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
     if(view.z>=0)return
-    const half=-view.z/camera.projectionMatrix.elements[5]
-    const size=Math.min(flag.scale.x,half*.052)
-    view.y=MathUtils.clamp(view.y,-.22*half,.62*half)
+    const pixel=-2*view.z/(height*camera.projectionMatrix.elements[5])
+    const r=MathUtils.clamp(flag.scale.x/pixel,10,18),size=r*pixel
+    // Allow for the navigation pin and its distance caption. Hysteresis
+    // prevents alternating sides as the suspension moves over a crest.
+    if(pin>height*.49)above=true
+    if(pin<height*.44)above=false
+    const y=above ? Math.min(height*.58,pin)-46-1.22*r
+                  : Math.max(Math.min(140,height*.33),pin)+15+1.32*r
+    view.y=(height*.5-y)*pixel
     flag.matrixWorld.makeScale(size,size,size).setPosition(view).premultiply(camera.matrixWorld)
   }
   flag.onAfterRender=()=>flag.matrixWorld.multiplyMatrices(flag.parent.matrixWorld,flag.matrix)
@@ -159,6 +170,11 @@ function arch(art,pulse,point){
   for(const s of [-1,1]){
     const foot=point(s*radius,0,-.1)
     const rail=[foot,[s*radius,top-1.65],[s*4.4,top-.68],[s*3.2,top],[0,top]]
+    // Give the open frame a luminous edge even when seen side-on.
+    for(let i=1;i<rail.length;i++){
+      const [x,y]=rail[i-1],[u,v]=rail[i]
+      art.strip([x,y,-.21],[x,y,.21],[u,v,-.21],[u,v,.21],color,.58)
+    }
     for(const [w,c,a] of [[.36,ink,.66],[.23,color,.87],[.064,white,1]]){
       for(let i=1;i<rail.length;i++)art.stroke(rail[i-1],rail[i],w,c,a)
     }
@@ -184,7 +200,7 @@ function sample(art,pulse,point,drill){
     const y=point(x,z)[1]+(drill?-.19:.24)
     const edge=(i,f)=>{
       const a=i*PI/3
-      const width=drill?r:r*(i%2?.83:1.12)
+      const width=drill?r:r*(i%2 ? .83 : 1.12)
       return [x+lean*f+width*sin(a),y+h*f,z+width*cos(a)]
     }
     const tip=[x+lean,y+h,z-.1],base=[x,y,z]
@@ -283,12 +299,16 @@ export function createBeacons(scene,ground){
     // The surface fog follows daylight. Keep the unlit marks softer at night.
     const fog=scene.fog?.color
     const light=fog?.isColor ? .76+.24*smoothstep(fog.r+fog.g,.1,1) : 1
+    let eye=player.y
     for(const target of targets){
       const {id,name,kind,x,z,step,total}=target
       const dx=delta(x-player.x),dz=delta(z-player.z),range=Math.hypot(dx,dz)
-      if(!riding&&range>=18)continue
-      const yaw=Number.isFinite(target.yaw)?target.yaw:undefined
       let m=markers.get(id)
+      if(!riding&&range>=18){
+        if(m?.base)m.base.visible=false
+        continue
+      }
+      const yaw=Number.isFinite(target.yaw)?target.yaw:undefined
       if(!m||m.x!==x||m.z!==z||m.yaw!==yaw||m.kind!==kind||m.step!==step||m.total!==total){
         if(m)release(m.group)
         const group=new Group(),flag=pennant(target)
@@ -307,7 +327,7 @@ export function createBeacons(scene,ground){
         // The map diagonal extends beyond the camera far plane. Keep just
         // the pennant on a shorter ray, with the same bearing and angular size.
         const k=Math.min(1,120/range),scale=.48+.014*range
-        const eye=player.y??ground.height(player.x,player.z)
+        eye??=ground.height(wrap(player.x),wrap(player.z))
         const h=MathUtils.clamp(m.y-eye+4+scale,2,4+range*.026)
         m.flag.position.set(dx*(k-1),eye-m.y+h*k,dz*(k-1))
         m.flag.rotation.y=Math.atan2(-dx,-dz)
@@ -315,7 +335,15 @@ export function createBeacons(scene,ground){
         m.flag.material.opacity=far*beat*light
       }
       const near=riding?1-smoothstep(range,22,low?30:40):.32*(1-smoothstep(range,9,18))
-      if(near>0&&!m.base)field(m,ground,Math.atan2(dx,-dz))
+      // Reacquire a different approach only while the old arch is faded out.
+      const returning=kind==='pass'&&yaw===undefined&&!m.base?.visible
+      if(near>0&&(!m.base||returning)){
+        const bearing=range>.01?Math.atan2(dx,-dz):player.heading??0
+        if(!m.base||Math.abs(cos(bearing+m.base.rotation.y))<.8){
+          if(m.base)release(m.base)
+          field(m,ground,bearing)
+        }
+      }
       if(!m.base)continue
       m.base.visible=near>0
       if(!m.base.visible)continue

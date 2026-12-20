@@ -186,3 +186,49 @@ body:has(#testBar) #hud.touchField ~ .dialog { top:93px }
   #hud.touchField ~ #tierban .to { display:none }
 }
 @keyframes fieldTier { from { color:var(--k-amber); background:#5b391d } 15% { color:var(--k-bone) } }
+
+/* Use the stage slot for urgent field information. Keep the reticle, the
+   response buttons and the objective free even while Lumi is speaking. */
+#ui:has(> #hud.touchField) {
+  --warning-y:46px;
+  --warning-width:min(270px,50vw - 34px);
+  &:has(#hud :is(#boss:not(.hidden),#cd:not(.hidden),#clock.raidHit),> .alert:not(.hidden,.comet,.rock)) {
+    > :is(#tierbar,#tierban) { visibility:hidden }
+  }
+  #hud :is(#boss,#cd,#clock.raidHit),
+  > .alert:not(.hidden,.comet,.rock) {
+    inset:var(--warning-y) auto auto 8px!important; transform:none;
+    width:var(--warning-width); max-width:var(--warning-width)!important;
+    margin:0; padding:4px 7px; text-align:center;
+    background:#21191bf5; color:#ffcf83; border-radius:9px;
+    white-space:normal; word-break:keep-all;
+  }
+  #hud #boss .name { font-size:12px; line-height:14px; letter-spacing:0 }
+  #hud #boss .vbar { margin-top:3px; height:6px }
+  #hud #cd:not(.hidden) { font-size:17px; line-height:20px; letter-spacing:0 }
+  #hud #clock.raidHit { justify-content:center; font-size:12px; line-height:14px; color:#ffb4ae }
+  /* A live meter already gives the name and status. Keep flare cover advice. */
+  #hud:has(#boss:not(.hidden)) ~ .alert.boss,
+  #hud:has(#cd:not(.hidden)) ~ .alert.siege,
+  #hud:has(#clock.raidHit) ~ .alert.wave { display:none }
+  > .alert:not(.comet,.rock) .t { font:800 13px/15px var(--font); letter-spacing:0; color:#ffcf83 }
+  > .alert:not(.comet,.rock) .s { font-size:12px; line-height:13px; margin:0 }
+  &:has(> .alert.flare:not(.hidden)) #hud #cd:not(.hidden) { padding-block:2px; border-radius:9px 9px 0 0 }
+  &:has(#cd:not(.hidden)) > .alert.flare {
+    top:calc(var(--warning-y) + 24px)!important; padding-block:1px; border-radius:0 0 9px 9px;
+    .t { display:none }
+    .s { line-height:12px }
+  }
+  @media (width < 500px) and (height >= 460px) {
+    --warning-y:3px;
+    --warning-width:min(300px,100vw - 68px);
+    #hud :is(#boss,#cd,#clock.raidHit) { padding-block:7px }
+  }
+  @media (width >= 500px), (height < 460px) {
+    &:has(> .alert:not(.hidden,.comet,.rock,.boss,.siege)) {
+      #hud { --note-top:102px }
+      #hud ~ .dialog { top:102px }
+      #hud:has(~ .dialog:not(.off)) #toasts .toast:not(:last-child) { display:none }
+    }
+  }
+}

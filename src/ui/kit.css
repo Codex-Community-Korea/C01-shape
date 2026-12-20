@@ -741,3 +741,33 @@
   > .alert .t { font-size:15px; letter-spacing:0; flex:none }
   > .alert .s { font-size:14px; margin-top:0 }
 }
+
+/* Keep the live combat signal between the compass and the reticle. */
+@media (width > 600px) {
+  #ui:has(> #hud:not(.touchField)) {
+    #boss { width:min(560px,40vw - 46px); top:108px }
+    #cd { font-size:clamp(24px,3.2vw,40px); line-height:1.2 }
+    /* The objective and live indicator already identify this encounter. */
+    &:has(#cd:not(.hidden)) > .alert.siege,
+    &:has(#boss:not(.hidden)) > .alert.boss { display:none }
+
+    > .alert:is(.storm,.flare,.quake) {
+      top:max(106px,19%); width:max-content; max-width:calc(40vw - 46px);
+      padding:6px 10px; border-radius:var(--card-corner); background:var(--k-hud);
+    }
+    > .alert:is(.storm,.flare,.quake) .t { font-size:clamp(18px,2vw,28px) }
+    > .alert:is(.storm,.flare,.quake) .s { font-size:14px; margin-top:2px }
+    &:has(:is(#cd,#boss):not(.hidden)) > .alert:is(.storm,.flare,.quake) { top:158px }
+
+    &:has(:is(#cd,#boss,.alert.storm,.alert.flare,.alert.quake):not(.hidden)) {
+      #region { anchor-name:--alert-region }
+      #toasts {
+        left:var(--edge); transform:none; max-width:29vw; align-items:flex-start;
+        top:56px; top:max(56px,anchor(--alert-region bottom,0px) + 6px);
+        anchor-name:--alerts;
+      }
+      #toasts .toast { font-size:14px; padding:5px 10px; border-radius:var(--card-corner) }
+      > #fate { top:max(150px,anchor(--alerts bottom,0px) + 6px) }
+    }
+  }
+}

@@ -10,7 +10,8 @@ export function connect(canvas, onPause, codes = bindings) {
   const held = new Set(), queue = new Set()
   let drag = null, dx = 0, dy = 0, paused = false
   const on = (el, name, fn) => el.addEventListener(name, fn, {signal:cleanup.signal})
-  const typing = el => el?.closest?.('input,select,textarea,button,[contenteditable=true]')
+  const typing = el => el?.isContentEditable || el?.closest?.('input,select,textarea,[contenteditable=true]')
+  const button = el => el?.closest?.('button')
   function clear() {
     held.clear()
     queue.clear()
@@ -26,7 +27,10 @@ export function connect(canvas, onPause, codes = bindings) {
     }
   }
   on(window,'keydown', e => {
-    if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target) || !codes.includes(e.code)) return
+    // macOS can omit keyup for keys released while Command is held.
+    if (e.metaKey) { held.clear(); queue.clear(); return }
+    if (e.ctrlKey || e.altKey || typing(e.target) || !codes.includes(e.code)) return
+    if (button(e.target) && (paused || e.code !== 'Escape')) return
     e.preventDefault()
     if (e.repeat) return
     if (e.code === 'Escape') return pause(!paused)
@@ -36,11 +40,12 @@ export function connect(canvas, onPause, codes = bindings) {
     }
   })
   on(window,'keyup', e => held.delete(e.code))
-  on(window,'focusin', e => { if (typing(e.target)) clear() })
+  on(window,'focusin', e => { if (typing(e.target) || button(e.target)) clear() })
   on(window,'blur', () => pause(true))
   on(document,'visibilitychange', () => { if (document.hidden) pause(true) })
   on(canvas,'pointerdown', e => {
-    if (paused || !e.isPrimary || e.button !== 0) return
+    // The first finger may already be on the stick. One canvas drag owns the camera.
+    if (paused || drag || e.button !== 0 || (!e.isPrimary && e.pointerType !== 'touch')) return
     canvas.setPointerCapture(e.pointerId)
     drag = e
   })

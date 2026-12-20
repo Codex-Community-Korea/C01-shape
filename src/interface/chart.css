@@ -26,12 +26,15 @@
   border-radius:50%;pointer-events:none;
 }
 .chart-pin-info{display:flex;gap:8px;justify-content:center;align-items:center;min-height:36px;color:#b3cee5;font-size:.9em;margin-top:4px}
-.chart-pin-info span{color:#fff19a;font-weight:700}
+.chart-pin-info span:not(.chart-help){color:#fff19a;font-weight:700}
+.chart-cursor{display:none}
+.chart-map:has(.chart-plot:focus-visible) .chart-cursor{display:block}
+.chart-map:has(.chart-plot:focus-visible) .chart-cursor+span{display:none}
 .chart-pin-clear{background:#31475f;color:white;padding:4px 10px;min-height:36px;white-space:nowrap;font-weight:700}
 .chart-pin-clear:is(:hover,:focus-visible){background:#496881}
 .chart-guidance{fill:none;stroke:#fff19a;stroke-width:2.5;stroke-linecap:round}
 .chart-pin{fill:none;stroke:#fff19a;stroke-width:2.4;filter:drop-shadow(0 1px 1px #000)}
-.chart-plot :is(.survey-pin,.chart-target,.chart-field-point){cursor:pointer}
+.chart-field :is(.survey-pin,.chart-target,.chart-field-point){cursor:pointer}
 .chart-field-point path{stroke:#cbf6ff;stroke-width:1.4;fill:none}
 .chart-info .chart-sites{margin-top:6px}
 .chart-sites button{
@@ -58,8 +61,10 @@
   font-size:clamp(10px,3.3cqw,13px);font-weight:750;letter-spacing:-.025em;
   text-shadow:0 1px 3px #07101e,0 0 4px #030d18,0 0 7px #030d18;
 }
+.chart-tag[data-route]{pointer-events:auto;cursor:pointer;touch-action:pan-y}
+.chart-tag[data-route]:hover{text-decoration:underline;text-underline-offset:2px}
 @container (max-width:225px){.chart-tag{display:none}}
-.chart-info,.chart-clues{
+.chart-info{
   min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
   touch-action:pan-y;scrollbar-color:#65849b77 transparent;
 }
@@ -103,7 +108,7 @@
 .chart-species span{white-space:nowrap;color:#ffdf94}
 .chart-species .observed{color:#8dfbd3}
 .dialog .chart-info p{font-size:.92em;line-height:1.45;color:#b9cee0;margin:6px 0 0}
-.chart-clues{max-height:4.5em;margin-top:6px;color:#c9daea;font-size:.94em}
+.chart-clues{margin-top:6px;color:#c9daea;font-size:.94em}
 .chart-clues strong{color:var(--aqua)}
 @container (max-width:264px){
   .chart-info li{flex-wrap:wrap}

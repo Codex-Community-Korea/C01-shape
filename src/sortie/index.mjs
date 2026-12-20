@@ -68,6 +68,13 @@ export function mountSortie(root,team,options={}){
   on(window,'keydown',input)
   on(window,'keyup',input)
   function move(e){
+    // While a mouse button is held, Pointer Events report other button
+    // changes as pointermove. Release fire as soon as the left button lifts.
+    if(e.pointerType==='mouse'&&g.mode==='play'){
+      if(!(e.buttons&1)&&pointers.delete(e.pointerId))sync()
+      if(e.buttons===3&&(e.button===0||e.button===2))down(e)
+      return
+    }
     if(e.pointerId!==g.stick?.id)return
     const dx=e.clientX-g.stick.x,dy=e.clientY-g.stick.y
     const magnitude=Math.max(1,Math.hypot(dx,dy))
@@ -80,7 +87,7 @@ export function mountSortie(root,team,options={}){
     sync()
   }
   on(root,'pointermove',move)
-  on(root,'pointerdown',e=>{
+  function down(e){
     if(e.button===2){command('KeyX');return}
     if(e.button!==0)return
     const key=view.actionAt(e)
@@ -97,7 +104,8 @@ export function mountSortie(root,team,options={}){
       sync()
     }
     if(root.hasPointerCapture(e.pointerId)===false&&e.isTrusted)root.setPointerCapture(e.pointerId)
-  })
+  }
+  on(root,'pointerdown',down)
   on(root,'contextmenu',e=>e.preventDefault())
   for(const type of ['pointerup','pointercancel','lostpointercapture'])on(window,type,e=>{
     if(g.stick?.id===e.pointerId)g.stick=null

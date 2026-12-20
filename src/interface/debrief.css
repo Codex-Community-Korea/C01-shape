@@ -3,6 +3,7 @@
 .dialog:has(.db-win) .eyebrow{color:var(--aqua)}
 .dialog:has(.debrief) h2{margin-bottom:12px}
 .debrief{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y;font-size:14px;line-height:1.55;color:#d0e0eb;font-variant-numeric:tabular-nums}
+.debrief:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
 .debrief .db-track,.debrief .db-log,.debrief .db-best{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center}
 .db-track b{font:700 16px var(--mono);color:#fff}
 .db-rail{display:flex;gap:4px;margin:10px 2px 0;transform:skewX(-18deg)}

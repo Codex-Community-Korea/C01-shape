@@ -12,7 +12,7 @@ export function createHUD(root,g,camera){
   root.append(cv)
   const ctx=cv.getContext('2d')
   const pt=new Vector3()
-  let w,h,m,cx,cy,thin
+  let w,h,m,cx,cy,thin,drawnMode
   const buttons=[]
   function button(key,name,x,y,width,height=64,accent=white,fill='#07192ee5'){
     buttons.push({key,x,y,width,height})
@@ -21,6 +21,7 @@ export function createHUD(root,g,camera){
     text(name,x+width/2,y+height/2,18,accent,'center',800,width-10)
   }
   function actionAt(e){
+    if(g.mode!==drawnMode)return null
     const bounds=cv.getBoundingClientRect()
     const px=(e.clientX-bounds.left)*w/bounds.width,py=(e.clientY-bounds.top)*h/bounds.height
     for(const b of buttons){
@@ -65,7 +66,8 @@ export function createHUD(root,g,camera){
   }
   function title(time){
     const stacked=w<h||w<760
-    const x=w*.068,y=stacked?min(h*.29,285):min(h*.41,h-284)
+    const compact=stacked&&h<550
+    const x=w*.068,y=compact?min(h*.37,h-260):stacked?min(h*.29,285):min(h*.41,h-284)
     box(0,0,w,h,fade(0,0,thin?0:w,thin?h:0,'#03101ff5','#03101f00'))
     box(0,h-185,w,185,fade(0,h,0,h-185,'#020b16ea','#020b1600'))
     box(x,40,32,5,amber)
@@ -74,20 +76,23 @@ export function createHUD(root,g,camera){
     if(y>157)text('M A R S    /    E S C A P E',x,y-85,15,amber)
     text('BREAKOUT',x-6,y-20,100,white,'left',1000,w*(stacked?.86:.5),true)
     text('화성 돌파전',x,y+50,34,white)
-    const width=min(stacked?w-x*2:w*.44,435),row=h-97
-    button('Enter',g.touch?'출격하기   ↗':'출격하기     ENTER  ↗',x,min(y+95,row-100),225,66,ink,amber)
-    const selX=stacked?cx:w*.74,selY=stacked?row-112:row-16
+    const width=compact?w-x*2:min(stacked?w-x*2:w*.44,435),row=h-97
+    // Short windows need one shared row. Keep the launch and ship hit areas disjoint.
+    const selector=compact?min(318,width*.54):318
+    const launchY=compact?row-80:min(y+95,row-100)
+    button('Enter',g.touch?'출격하기   ↗':'출격하기     ENTER  ↗',x,launchY,compact?min(225,width-selector-12):225,66,ink,amber)
+    const selX=compact?w-x-selector/2:stacked?cx:w*.74,selY=compact?launchY:stacked?row-112:row-16
     if(g.selectable){
-      button('ArrowLeft','◀',selX-159,selY,65,64,cyan)
-      button('ArrowRight','▶',selX+94,selY,65,64,cyan)
+      button('ArrowLeft','◀',selX-selector/2,selY,65,64,cyan)
+      button('ArrowRight','▶',selX+selector/2-65,selY,65,64,cyan)
     }
-    text(g.shipName,selX,selY+32,22,white,'center',800,180)
+    text(g.shipName,selX,selY+32,22,white,'center',800,selector-138)
     for(const [i,name] of ['여왕전','소행성대','붕괴 핵'].entries()){
       button('Digit'+(i+2),(g.touch?'':i+2+'   ')+name,x+i*width/3,row,width/3-6,64,cyan)
     }
     if(!stacked&&!g.touch)text('WASD  이동     SPACE  연사     K  유도탄     SHIFT  대시',selX,selY-26,14,white,'center',700,w*.38)
   }
-  function touchPad(){
+  function touchPad(compact){
     const sx=110,sy=h-117
     ctx.fillStyle='#081426b8'
     ctx.beginPath();ctx.arc(sx,sy,82,0,2*PI);ctx.fill()
@@ -103,7 +108,7 @@ export function createHUD(root,g,camera){
     button('KeyP','정지',x,y,91)
     button('KeyE','무기',x+98,y,91)
     button('ShiftLeft','대시',x,y+70,91,64,g.dashCd?dim:cyan)
-    button('KeyX','노바',x+98,y+70,91,64,g.flux===100?cyan:dim)
+    button('KeyX',compact?'노바 '+(g.flux===100?'준비':g.flux+'%'):'노바',x+98,y+70,91,64,g.flux===100?cyan:dim)
     button('KeyK','유도탄',x,y+140,91,70,g.ship.ammo?amber:dim)
     button('Mouse0','연사',x+98,y+140,91,70,ink,amber)
   }
@@ -131,7 +136,7 @@ export function createHUD(root,g,camera){
           const a=PI/2*i+PI*.25
           ring(x,y,r,amber,2,a-.29,a+.29)
         }
-        text('K',x+r+8,y-3,12,amber,'center',900)
+        if(!g.touch)text('K',x+r+8,y-3,12,amber,'center',900)
       }
       if(o.z>-17 && o.vz>0 && o.hp>0 && Math.hypot(o.x-g.ship.x,o.y-g.ship.y)<o.radius+1.4)
         ring(x,y,24+o.radius*3,red,2)
@@ -160,11 +165,12 @@ export function createHUD(root,g,camera){
     box(0,h-144,w,144,fade(0,h,0,h-144,'#02091af5','#02091a00'))
     const r=w-m,part=g.chapter
     const [name,duration,tip]=route[part]
-    text('0'+(part+1)+'  /  07',m,28,14,amber)
-    text(name,m,55,22,white,'left',800,thin?cx-m-3:206)
-    text(score(g.points),r,32,30,white,'right',900)
-    text('×'+g.mult+'   COMBO',r,59,14,g.mult===8?amber:cyan,'right')
-    const length=thin?w-2*m:min(460,w*.42),y=thin?95:31
+    const compact=g.touch&&w<800&&h<690
+    text('0'+(part+1)+'  /  07',m,compact?24:28,14,amber)
+    text(name,m,compact?49:55,22,white,'left',800,thin?cx-m-3:206)
+    text(score(g.points),r,compact?24:32,30,white,'right',900)
+    text('×'+g.mult+'   COMBO',r,compact?49:59,14,g.mult===8?amber:cyan,'right')
+    const length=thin?w-2*m:min(460,w*.42),y=compact?73:thin?95:31
     if(g.boss){
       const q=part===3
       const count=g.enemies.filter(o=>o.kind==='pod')
@@ -182,29 +188,41 @@ export function createHUD(root,g,camera){
     const narrow=g.touch&&w<800,above=narrow&&h<1150
     const split=g.touch&&w>=800&&w<1040
     const edge=g.touch&&!narrow?224:m,right=w-edge
-    const b=above?(g.boss?139:96):narrow?h-309:split?h-118:h-84
+    const b=above?(g.boss?(compact?108:139):96):narrow?h-309:split?h-118:h-84
+    const detail=b+(compact?31:36)
     const l=min(210,(w-edge*2-(thin||narrow||split?26:220))/2)
-    const msgY=above?b+123:thin?(g.boss?144:101):94
-    if(msg)label(g.touch?msg.replace('Space 연사','연사 버튼 누르기').replace('K 유도탄','유도탄'):msg,cx,msgY,g.t<g.noteUntil?amber:white)
-    if(above)box(0,b-20,w,124,fade(0,b-20,0,b+104,'#04111ecc','#04111e00'))
+    const msgY=compact?b+56:above?b+123:thin?(g.boss?144:101):94
+    if(above){
+      const top=b-(compact?12:20)
+      box(0,top,w,124,fade(0,top,0,b+104,'#04111ecc','#04111e00'))
+    }
     text('선체   '+ceil(g.hp*12.5)+'%',edge,b,16,g.hp<3?red:white)
     bar(edge,b+13,l,g.hp/8,g.hp<3?red:cyan,6,8)
-    text('방어막  '+g.ship.shield,edge,b+36,14,cyan)
-    text(g.dashCd?'대시  '+g.dashCd.toFixed(1):'대시 준비',edge+l,b+36,13,dim,'right')
+    text('방어막  '+g.ship.shield,edge,detail,14,cyan)
+    text(g.dashCd?'대시  '+g.dashCd.toFixed(1):'대시 준비',edge+l,detail,13,dim,'right')
     text((g.weapon+1)+'   '+weapons[g.weapon],right,b,17,white,'right')
     bar(right-l,b+13,l,g.energy/100,amber,6,10)
-    text(g.weapon===2&&!g.ship.ammo?'연사 전환':'에너지  '+floor(g.energy),right-l,b+36,13,amber)
-    text((g.touch?'유도탄':'K')+'   × '+g.ship.ammo,right,b+36,14,g.lock&&g.ship.ammo?amber:white,'right')
+    text(g.weapon===2&&!g.ship.ammo?(g.touch?'무기 전환':'1 · 2 전환'):'에너지  '+floor(g.energy),right-l,detail,13,amber)
+    text((g.touch?'유도탄':'K')+'   × '+g.ship.ammo,right,detail,14,g.lock&&g.ship.ammo?amber:white,'right')
     const nova=g.nova>0||g.flux>=100
     const paint=nova?cyan:'#a6bdff'
     const xbar=cx, ybar=above||split?b+79:thin||narrow?b-55:b+12,span=thin?134:182
-    box(xbar-span/2-8,ybar-20,span+16,43,'#091328ae')
-    text((g.touch?'':'X    ')+(nova?'노바 캐논   ◆':'노바    '+g.flux+'%'),xbar,ybar-4,15,paint,'center',850)
-    bar(xbar-span/2,ybar+11,span,g.nova?g.nova/1.15:g.flux/100,paint,5,5)
-    if(g.skim)text('GRAZE    +45 × '+g.mult,cx,ybar-36,17,cyan,'center',900)
-    if(g.touch)touchPad()
+    // The charge lives on the button on short screens. A collision alert takes
+    // precedence over a tip so neither covers the reticle or the touch controls.
+    if(!compact){
+      box(xbar-span/2-8,ybar-20,span+16,43,'#091328ae')
+      text((g.touch?'':'X    ')+(nova?'노바 캐논   ◆':'노바    '+g.flux+'%'),xbar,ybar-4,15,paint,'center',850)
+      bar(xbar-span/2,ybar+11,span,g.nova?g.nova/1.15:g.flux/100,paint,5,5)
+    }
+    const alert=drawWarning(ctx,g,w,h,compact?msgY:above?msgY+36:undefined)
+    if(msg&&(!compact||!alert))label(g.touch?msg.replace('Space 연사','연사 버튼 누르기').replace('K 유도탄','유도탄'):msg,cx,msgY,g.t<g.noteUntil?amber:white)
+    if(g.skim&&(!compact||(!msg&&!alert)))text('GRAZE    +45 × '+g.mult,cx,compact?msgY:ybar-36,17,cyan,'center',900)
+    if(g.touch)touchPad(compact)
+    else if(thin){
+      text('WASD 이동   SPACE 발사   K 유도탄   SHIFT 대시',cx,h-28,14,dim,'center',600,w-2*m)
+      text('Q E 무기   X 노바   P 정지   M '+(g.muted?'소리 켜기':'음소거')+'   ESC 복귀',cx,h-11,14,dim,'center',600,w-2*m)
+    }
     else text('WASD  이동     SPACE  발사     Q E / 1 2 3  무기     K  유도탄     X  노바     SHIFT  대시     P  정지     M  '+(g.muted?'소리 켜기':'음소거')+'     ESC  복귀',cx,h-17,13,dim,'center',600,w-2*m)
-    drawWarning(ctx,g,w,h,above?msgY+36:undefined)
   }
   function card(){
     const {mode,clock:t}=g
@@ -233,6 +251,7 @@ export function createHUD(root,g,camera){
   }
   function draw(time){
     buttons.length=0
+    drawnMode=g.mode
     const ww=root.clientWidth,hh=root.clientHeight
     const d=min(devicePixelRatio,1.75),scale=max(.68,min(ww/1260,hh/755,1.65))
     if(cv.width!==Math.round(ww*d)||cv.height!==Math.round(hh*d)){

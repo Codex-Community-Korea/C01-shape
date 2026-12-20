@@ -19,7 +19,7 @@ export function createSurveyHud(){
     <div class="sv-input"><kbd data-axis="left">A</kbd><kbd data-axis="right">D</kbd> 선회　
       <kbd data-axis="go">W</kbd> 가속　<kbd data-axis="stop">S</kbd> 제동　
       <kbd data-axis="boost">Shift</kbd> 부스트　<kbd data-axis="align">G</kbd> 정렬</div>
-    <button type="button" data-act="skip" class="sv-skip">건너뛰기 <kbd>Space</kbd></button>
+    <button type="button" data-act="skip" class="sv-skip" aria-keyshortcuts="Space" aria-label="건너뛰기 · 화성에 바로 착륙">건너뛰기 <kbd>Space</kbd></button>
     <div class="sv-keys sv-turn">${button('left','◁','왼쪽 선회')}${button('right','▷','오른쪽 선회')}</div>
     <div class="sv-keys sv-thrust">${button('stop','제동')}${button('boost','부스트')}${button('go','가속 + 정렬')}</div>
     <svg class="sv-crack" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
@@ -35,24 +35,26 @@ export function createSurveyHud(){
   const signal=new AbortController()
   function on(node,event,fn){node.addEventListener(event,fn,{signal:signal.signal})}
   function release(e){
-    const key=keys.get(e.pointerId)
-    if(!key)return
-    if(e.type!=='pointerup')taps.delete(key)
+    const press=keys.get(e.pointerId)
+    if(!press)return
+    if(e.type!=='pointerup')taps.delete(press)
     keys.delete(e.pointerId)
-    if(![...keys.values()].includes(key))key.classList.remove('down')
+    if(![...keys.values()].some(p=>p.key===press.key))press.key.classList.remove('down')
   }
   on(hud,'pointerdown',e=>{
     const key=e.target.closest('button[data-pilot]')
     if(!key||e.button!==0||hud.hidden)return
     e.preventDefault()
     key.setPointerCapture(e.pointerId)
-    keys.set(e.pointerId,key)
-    taps.add(key)
+    // Cancelling a second touch must not discard a completed tap on the same button.
+    const press={key,name:key.dataset.pilot}
+    keys.set(e.pointerId,press)
+    taps.add(press)
     key.classList.add('down')
   })
   for(const type of ['pointerup','pointercancel','lostpointercapture'])on(hud,type,release)
   function clear(){
-    for(const [id,key] of keys){
+    for(const [id,{key}] of keys){
       if(key.hasPointerCapture(id))key.releasePointerCapture(id)
       key.classList.remove('down')
     }
@@ -63,8 +65,8 @@ export function createSurveyHud(){
   on(document,'visibilitychange',()=>{if(document.hidden)clear()})
   function read(){
     const held=new Set()
-    for(const key of keys.values())held.add(key.dataset.pilot)
-    for(const key of taps)held.add(key.dataset.pilot)
+    for(const {name} of keys.values())held.add(name)
+    for(const {name} of taps)held.add(name)
     taps.clear()
     return {x:Number(held.has('right'))-Number(held.has('left')),
       z:held.has('stop')?-1:Number(held.has('go')),align:held.has('go'),boost:held.has('boost')}
@@ -82,20 +84,23 @@ export function createSurveyHud(){
     hud.classList.toggle('impacted',damage)
     flash.style.opacity=damage?String(.64+Math.exp(-age*4)*.36):'0'
     text('count',signals+' / 3')
-    text('clock',damage?'긴급 강하':alarm?'충돌 경보':'조사 가능 시간')
-    text('seconds',damage?'':Math.max(0,(alarm?warning:deadline)-(alarm?age:elapsed)).toFixed(1)+' s')
+    // Signal collection ends when the collision warning starts.
+    const complete=next>=bars.length
+    const remaining=alarm?warning-age:deadline-warning-elapsed
+    text('clock',damage?'긴급 강하':alarm?'충돌 경보':complete?'조사 종료':'조사 가능 시간')
+    text('seconds',damage||(complete&&!alarm)?'':Math.max(0,remaining).toFixed(1)+' s')
     for(let i=0;i<bars.length;i++){
       const mode=(mask&(1<<i))?'received':i===next?'current':i<next?'lost':''
       if(bars[i].className!==mode)bars[i].className=mode
     }
     const active={left:steer<0,right:steer>0,go:throttle>0,stop:throttle<0,align:assisted,boost:ship.boosting}
     for(const key of axes)key.classList.toggle('on',active[key.dataset.axis])
-    marker.hidden=damage||alarm||next>=3
+    marker.hidden=damage||alarm||complete
     if(!marker.hidden){
       const px=clamp(target.x*.5+.5,.15,.85)
       const py=clamp(.5-target.y*.5,.32,.57)
-      marker.style.left=(px*100).toFixed(2)+'%'
-      marker.style.top=(py*100).toFixed(2)+'%'
+      marker.style.setProperty('--sv-x',(px*100).toFixed(2)+'%')
+      marker.style.setProperty('--sv-y',(py*100).toFixed(2)+'%')
       marker.classList.toggle('close',range<180)
       const code='신호 0'+(next+1)+'　'+Math.round(range)+' m'
       text('range',target.x<-.7?'◀ '+code:target.x>.7?code+' ▶':code)
@@ -104,11 +109,11 @@ export function createSurveyHud(){
     if(damage)hint='추진기 손상! 비상 착륙합니다.'
     else if(alarm)hint='파편이 접근합니다. 충격에 대비하세요!'
     else if(phase==='ready'){
-      lead=touch?'가속 + 정렬':'W'
-      hint='길게 눌러 조사 비행을 시작하세요'
-    }else if(elapsed-last<1.33){
-      hint=received?'신호 '+signals+'개 수신 완료':next===3?'조사 구역을 벗어났어요.':'다음 신호로 이동하세요.'
-    }else if(ship.speed<28)hint=touch?'가속 + 정렬을 눌러 전진하세요.':'W로 가속하세요. S는 제동입니다.'
+      lead=touch?'가속 + 정렬':'W + G'
+      hint='길게 눌러 신호 3개를 모으세요.'
+    }else if(complete||elapsed-last<1.33){
+      hint=received?'신호 '+signals+'개 수신 완료':complete?'조사 구역을 벗어났어요.':'다음 신호로 이동하세요.'
+    }else if(ship.speed<28&&throttle<=0)hint=touch?'가속 + 정렬을 길게 누르세요.':'W로 가속하세요. S는 제동입니다.'
     else if(assisted)hint=touch?'정렬 중　·　누른 채로 전진하세요':'정렬 중　·　A, D로 직접 조종할 수 있어요'
     else if(Math.abs(target.x)>.052){
       lead=target.x<0?(touch?'◁':'A'):(touch?'▷':'D')

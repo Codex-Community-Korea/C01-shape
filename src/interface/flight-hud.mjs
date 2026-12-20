@@ -26,7 +26,7 @@ export function createFlightHud(){
   hud.innerHTML=`
     <div class="fh-route">
       <div class="fh-label"><i></i><span data-f="mode"></span></div>
-      <div class="fh-gates"><strong data-f="passed"></strong> / 20 <span data-f="zone"></span></div>
+      <div class="fh-gates"><strong data-f="passed"></strong> / <span data-f="total"></span> <span data-f="zone"></span></div>
       <div class="fh-rail" aria-hidden="true">${'<i></i>'.repeat(20)}</div>
     </div>
     <div class="fh-time"><span data-f="clock"></span><b data-f="seconds"></b> <em data-f="unit"></em></div>
@@ -122,8 +122,12 @@ export function createFlightHud(){
     if(race.next!==passed){
       passed=race.next
       for(const [i,mark] of marks.entries())mark.className=i<race.startGate?'skip':i<passed?'lit':i===passed?'next':''
-      text('passed',pad(passed))
-      text('zone',escape?'중심 '+race.centered+'회':passed===race.gates.length?'착수':'게이트')
+      // A late practice start skips earlier gates. Only count gates flown in this run.
+      const start=race.startGate??0
+      text('passed',pad(passed-start))
+      text('total',race.gates.length-start)
+      text('zone',escape?'중심 '+race.centered+'회':passed===race.gates.length?'착수':
+        start?(passed+1)+'번 게이트':'게이트')
       if(escape&&race.lastGate&&!race.lastGate.centered){
         text('points','중심 밖 +0')
         badgeUntil=race.elapsed+.65

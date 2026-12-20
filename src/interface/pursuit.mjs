@@ -8,8 +8,29 @@ const clamp=n=>Math.min(1,Math.max(0,n))
 const seconds=n=>Math.max(0,n).toFixed(1)+'초'
 const metres=n=>Math.round(n)+' m'
 
+// Ask the pilot to close the gap over roughly two seconds. A speed dead band
+// leaves time to release the controls before reversing the throttle. Braking
+// is stronger than acceleration, so recommend coasting first.
+function chaseHint(ship,t,touch){
+  const behind=(t.x-ship.x)*Math.sin(t.bearing)+(ship.z-t.z)*Math.cos(t.bearing)>0
+  if(!behind)return touch?'감속하고 목표 뒤로 돌아가세요':'S로 감속하고 목표 뒤로 돌아가세요'
+  const correction=t.speed+(t.distance-75)/2-ship.speed
+  const boost=t.distance>320&&ship.boost>0
+  const control=boost?(touch?'부스트':'Shift 부스트'):
+    correction>30?(touch?'가속':'W 가속'):
+    correction < -45?(touch?'감속':'S 감속'):
+    ship.boosting?(touch?'부스트와 가속 놓기':'Shift와 W 놓기'):
+    touch?'가속과 감속 놓기':'W와 S 놓기'
+  return (t.distance>500?'이탈 경고! ':'')+(touch?'정렬 유지':'G 유지')+'　·　'+control
+}
+
 function pursuitInput(hud){
   const held=new Map(),edges=new Set()
+  // Ending a run opens the results before the finger lifts. Suppress the
+  // compatibility click over the new buttons, but keep normal menu taps.
+  hud.addEventListener('touchstart',e=>{
+    if(e.cancelable&&e.target.closest('[data-chase]'))e.preventDefault()
+  },{passive:false})
   hud.addEventListener('pointerdown',e=>{
     const node=e.target.closest('button[data-chase]')
     if(!node||node.disabled||hud.hidden||e.button!==0)return
@@ -68,10 +89,10 @@ export function createPursuitHud(){
     <div class="pu-meter"><i data-pu="meter"></i></div>
     <div class="pu-rule" data-pu="rule"></div>
    </div>
-   <button type="button" data-act="skip-lessons" hidden>교습 건너뛰기</button>
+   <button type="button" data-act="skip-lessons" aria-keyshortcuts="Space" hidden>교습 건너뛰기 <kbd>Space</kbd></button>
    <div class="pu-guide">
      <div data-pu="hint"></div>
-     <div class="pu-help"><kbd>W S</kbd> 가감속　<kbd>A D</kbd> 선회　<kbd>↑ ↓</kbd> 고도　<kbd>G</kbd> 정렬　<kbd>Shift</kbd> 부스트　<kbd>R</kbd> 재시작　<kbd>C</kbd> 중단</div>
+     <div class="pu-help"><kbd>W S</kbd> 가감속　<kbd>A D</kbd> 선회　<kbd>↑ ↓</kbd> 고도　<span data-pu="align"><kbd>G</kbd> 정렬　</span><kbd>Shift</kbd> 부스트　<kbd>R</kbd> 재시작　<kbd>C</kbd> 중단</div>
    </div>
    <div class="pu-bank">${pad('align','정렬')}${pad('boost','부스트')}${pad('left','◁','왼쪽 선회')}${pad('right','▷','오른쪽 선회')}</div>
    <div class="pu-thrust">${pad('up','상승')}${pad('down','하강')}${pad('stop','감속')}${pad('go','가속')}</div>
@@ -126,39 +147,33 @@ export function createPursuitHud(){
       text('hint',hint)
       return
     }
-    text('range',t?'거리 '+metres(range):'추격 훈련')
+    // A ship just outside either limit must not appear to be in range.
+    const displayed=t&&range<t.min?Math.floor(range):t&&range>t.max?Math.ceil(range):Math.round(range)
+    text('range',t?'거리 '+displayed+' m':'추격 훈련')
     // Floor the displayed timer so 4.95s is never advertised as a win.
     text('hold',t?seconds(Math.floor(t.held*10)/10)+' / '+required+'초':'40 ~ 130 m')
     ui.meter.style.transform='scaleX('+(t?clamp(t.held/required):0)+')'
-    text('rule',t?t.min+'~'+t.max+' m 유지 · 700 m 이탈':'목표 뒤에서 '+required+'초간 거리를 유지하세요')
-    const behind=t&&(t.x-ship.x)*Math.sin(t.bearing)+(ship.z-t.z)*Math.cos(t.bearing)>0
-    let hint
-    if(!t)hint=touch?'자유롭게 날다가 추격 시작을 누르세요':'자유롭게 날다가 J로 추격 시작'
-    else if(!behind)hint=touch?'감속하고 목표 뒤로 돌아가세요':'S로 감속하고 목표 뒤로 돌아가세요'
-    else if(range>500)hint=touch?'이탈 경고! 정렬 + 가속':'이탈 경고! G + Shift로 추격'
-    else {
-      const control=range>90?(touch?'가속':'W 가속'):range<70?(touch?'감속':'S 감속'):(touch?'가속과 감속 놓기':'W와 S 놓기')
-      hint=(touch?'정렬 유지':'G 유지')+'　·　'+control
-    }
-    text('hint',hint)
+    text('rule',t?'목표 뒤 '+t.min+'~'+t.max+' m · 700 m 이탈':'목표 뒤에서 '+required+'초간 거리를 유지하세요')
+    text('hint',t?chaseHint(ship,t,touch):touch?'추격 시작을 누르세요':'자유롭게 날다가 J로 추격 시작')
   }
   return {show,update,read,clear}
 }
 
 export function pursuitDebrief(p){
   const {target:t,ship,result}=p
+  const learning=!t&&el('pursuitHud')?.classList.contains('is-learning')
   const success=result?.outcome==='success',aborted=result?.outcome==='abort'
   const title=success?'추격 성공':aborted||!t?'훈련 중단':'목표 이탈'
   const reason=success?'목표와 40 ~ 130 m 거리를 '+(t?.required??5)+'초 연속 유지했습니다.':
     aborted||!t?'훈련을 종료했습니다. 같은 기체로 다시 시작할 수 있습니다.':
-    '목표가 700 m 밖으로 벗어났습니다. 정렬을 유지하며 90 m 밖에서는 가속하고 70 m 안에서는 감속하세요.'
+    '목표와 700 m 넘게 멀어졌습니다. 정렬을 누른 채 화면 안내에 맞춰 가속과 감속을 조절하세요.'
   const stats=[['비행 시간',seconds(p.elapsed)],['점수',Math.round(p.score??0)+' PT']]
   if(t)stats.push(['마지막 거리',t.distance.toFixed(1)+' m'],['최장 유지',seconds(Math.floor(p.score/10)/10)])
-  const body=`<div class="pu-result"><b>${ships[ship.index].name}　·　${t?'추격 훈련':'자유비행'}</b>
+  const body=`<div class="pu-result"><b>${ships[ship.index].name}　·　${t?'추격 훈련':learning?'조종 교습':'자유비행'}</b>
     <p>${reason}</p>
     <div>${stats.map(([name,value])=>'<span>'+name+'<strong>'+value+'</strong></span>').join('')}</div>
     <small>훈련 결과는 여정과 탐사 기록에 반영되지 않습니다.</small></div>`
-  dialog('FLIGHT SCHOOL',title,body,button('pursuit-retry',t?'추격 재도전':'다시 비행','R','primary')+
+  dialog('FLIGHT SCHOOL',title,body,button('pursuit-retry',t?'추격 재도전':learning?'교습 재시작':'다시 비행','R','primary')+
     button('practice','훈련 선택')+button('home','제목 화면'),true)
   const retry=el('sheet').querySelector('[data-act="pursuit-retry"]')
   retry.closest('.dialog').addEventListener('keydown',e=>{

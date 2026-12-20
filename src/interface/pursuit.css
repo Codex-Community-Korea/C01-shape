@@ -38,6 +38,9 @@
 #pursuitHud [data-chase="go"],#pursuitHud [data-chase="align"]{background:#0b505bd9;border-color:#8af6edcc}
 #pursuitHud [data-chase="challenge"]{grid-column:1/-1;background:var(--orange);color:var(--ink);border:0}
 #pursuitHud.is-chasing [data-chase="challenge"]{display:none}
+#pursuitHud:not(.is-learning,.is-chasing) [data-pu="align"]{display:none}
+#pursuitHud:not(.is-learning,.is-chasing) [data-chase="align"]{display:none}
+#pursuitHud:not(.is-learning,.is-chasing) [data-chase="boost"]{grid-column:1/-1}
 #pursuitHud button.down{background:var(--aqua);color:var(--ink);border-color:var(--aqua)}
 .touch .pu-guide{bottom:calc(var(--bottom) + 2 * var(--btn) + 18px)}
 @media(max-width:800px),(max-height:475px){
@@ -49,7 +52,7 @@
  .pu-flight b{font-size:1.6em}
 }
 @media(max-width:590px) and (orientation:portrait){
- .pu-objective{top:calc(var(--top) + 78px);width:min(88vw,330px)}
+ .pu-objective{top:calc(var(--top) + 92px);width:min(88vw,330px)}
  .pu-help{white-space:normal;width:90vw;line-height:2}
  #pursuitHud{--btn:clamp(43px,12vw,57px);--gap:10px}
  .touch .pu-guide{bottom:calc(var(--bottom) + 2 * var(--btn) + 75px)}
@@ -96,11 +99,9 @@
  .pu-result strong{font-size:16px}
 }
 .pu-flight [data-pu="score"]{display:block;color:var(--aqua);font-size:.9em;margin-top:3px}
-@media(max-width:590px) and (orientation:portrait){
- .pu-objective{top:calc(var(--top) + 92px)}
-}
 @media(orientation:landscape) and (max-width:485px){
- .pu-objective{top:calc(var(--top) + 68px)}
+ .pu-objective{width:min(200px,100vw - 276px);padding-inline:4px}
+ .pu-course{gap:4px}
  .touch .pu-guide{bottom:calc(var(--bottom) + 94px)}
  .touch #pursuitHud.is-chasing .pu-guide{bottom:calc(var(--bottom) + 50px)}
 }
@@ -108,11 +109,24 @@
 #pursuitHud.is-learning [data-chase=challenge]{display:none}
 #pursuitHud [data-act=skip-lessons]{position:absolute;top:calc(var(--top) + 60px);right:var(--right);min-height:40px;padding:6px 12px;font-size:13px}
 #pursuitHud [data-act=skip-lessons]:hover{background:#205a6a}
+.touch #pursuitHud [data-act=skip-lessons] kbd{display:none}
+/* Use the former skip button's corner for the lesson completion notice.
+   The shared toast position obscures the next instruction and touch keys. */
+#pursuitHud:not([hidden])~#toast{
+ top:max(calc(3.5vh + 50px),calc(env(safe-area-inset-top) + 50px),56px);
+ right:max(14px,3vw,env(safe-area-inset-right));left:auto;bottom:auto;transform:none;
+ max-width:clamp(95px,50vw - 145px,270px);padding:6px 8px;font-size:12px;line-height:1.35
+}
 @media(max-width:590px) and (orientation:portrait){
  #pursuitHud [data-act=skip-lessons]{top:calc(var(--top) + 43px);min-height:38px}
  .touch #pursuitHud.is-learning .pu-guide{bottom:calc(var(--bottom) + 2 * var(--btn) + 26px)}
+ #pursuitHud:not([hidden])~#toast{top:max(54px,calc(env(safe-area-inset-top) + 40px));max-width:calc(100vw - 185px);padding:5px 6px;font-size:11px}
 }
 @media(orientation:landscape) and (max-height:470px){
  #pursuitHud [data-act=skip-lessons]{top:calc(var(--top) + 48px);font-size:12px}
  .touch #pursuitHud.is-learning .pu-guide{bottom:calc(var(--bottom) + 49px)}
+}
+@media(max-width:520px){
+ #pursuitHud [data-act=skip-lessons]{font-size:12px;padding-inline:8px}
+ #pursuitHud [data-act=skip-lessons] kbd{display:none}
 }

@@ -4,6 +4,7 @@ import {createRadio} from './art/radio.mjs'
 import {createWorld} from './surface/world.mjs'
 import {createTitle} from './art/title.mjs'
 import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
+import {manual} from './interface/manual.mjs'
 import {createHotbar} from './interface/hotbar.mjs'
 import {lumi} from './interface/lumi.mjs'
 import {workbench} from './interface/workbench.mjs'
@@ -181,9 +182,6 @@ function close(){
   approach?.clear()
   canvas.focus({preventScroll:true})
 }
-function rows(items){
-  return items.map(([k,v])=>'<div class="row"><span>'+k+'</span><strong>'+v+'</strong></div>').join('')
-}
 function open(name){
   world?.clearInput()
   modal=name
@@ -211,11 +209,16 @@ function open(name){
   if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 추진팩 · 승하선','Space 길게 · F'],['루미 · 제작과 가방','V · I'],['목표 · 수리 · 탐사 채취','Q · F · E'],['비상 산소 · 응급 키트 · 물','2 / O · 3 / H · 4'],['정밀 · 범위 채굴 전환','C'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['연습 직전 게이트로 복귀','Backspace'],['자유비행 고도 · 추격 시작','↑ ↓ · J'],['로버 승하차 · 시추 · 원정','R · E · Q'],['로버 현장 회수 · 산소 중계기','Z · X'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')manual(stage,stage==='surface'&&world.trip.riding)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
     (stage==='pursuit'?button('end-pursuit','훈련 중단','C'):'')+
     (stage==='surface'?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
+  if(name==='save-exit')dialog('CHECKPOINT','저장하지 못했습니다',
+    '<p>'+journey.status()+'<br>지금 나가면 마지막 저장 이후의 진행을 잃습니다.</p>',
+    button('home','다시 저장하고 나가기','','primary')+
+    button('close',voyage.link.race?.result&&stage==='flight'?'결과로 돌아가기':'게임으로 돌아가기','Esc')+
+    button('discard','저장 없이 나가기'))
   if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
 }
 function flightPractice(rewind=false){
@@ -372,7 +375,11 @@ function act(action){
       voyage=createReturn()
       open('hangar')
       break
-    case 'reselect':fromResult=true;open('hangar');break
+    case 'reselect':
+      fromResult={selected,restore:training.captureSelection()}
+      if(practice)training.restart()
+      open('hangar')
+      break
     case 'hangar':open('hangar');break
     case 'launch':
       if(practice){flightPractice();break}
@@ -401,12 +408,23 @@ function act(action){
     case 'close':
       if(modal==='pursuit-result'){home();break}
       if(modal==='result'){if(practice)home();else returnToMars()}
-      else if(modal==='hangar'&&fromResult)open('result')
+      else if(modal==='save-exit'&&stage==='flight'&&voyage.link.race?.result)open('result')
+      else if(modal==='hangar'&&fromResult){
+        selected=fromResult.selected
+        fromResult.restore()
+        fromResult=false
+        open('result')
+      }
       else if(modal==='hangar'&&practice)home()
       else close()
       break
     case 'save':close();checkpoint(true);break
-    case 'home':checkpoint();home();break
+    case 'home':
+      if(checkpoint()!==false)home()
+      // A tab conflict already sent us home with its own warning.
+      else if(stage!=='intro')open('save-exit')
+      break
+    case 'discard':if(modal==='save-exit')home();break
     case 'quality':low=!low;fit();open('settings');break
     case 'sound':
       icon('volume',radio.toggle()?'mute':'volume')
@@ -493,7 +511,7 @@ function tick(dt){
     if(pursuit.step(f,dt))open('pursuit-result')
     else if(learning&&lessons.step(f,pursuit.ship,dt).done){
       radio.play('scan')
-      toast('조종 훈련 종료 · 자유비행 · J 추격')
+      toast('조종 교습 완료')
     }
   }else if(stage==='surface'){
     f.story=journey.mode!=='explore'

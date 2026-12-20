@@ -24,75 +24,119 @@ export function toast(message){
   clearTimeout(dismiss)
   dismiss=setTimeout(()=>show('toast',false),2400)
 }
+
+const chartKeys={KeyY:'record',KeyB:'base',KeyM:'maintenance',KeyX:'relay',KeyZ:'tow',KeyN:'close'}
+const lumiKeys={KeyQ:'point',KeyJ:'maintenance',KeyN:'chart',KeyB:'base',KeyI:'workbench',KeyV:'close'}
+
+function moveFocus(sheet,code,shift){
+  const tab=code==='Tab'
+  const controls=tab?'button,input,select,textarea,[tabindex="0"]':'button'
+  const order=Array.from(sheet.querySelectorAll(controls)).filter(item=>
+    !item.disabled&&item.tabIndex>=0&&item.getClientRects().length&&
+    (item.matches('button,input,select,textarea')||item.scrollHeight>item.clientHeight+1))
+  const i=order.indexOf(document.activeElement)
+  const backwards=tab?shift:code==='ArrowUp'
+  const next=i<0?(backwards?order.length-1:0):(i+(backwards?-1:1)+order.length)%order.length
+  order[next]?.focus()
+}
+
 export function bindMenu(act,radio){
-  const choices=()=>Array.from(el('menu').querySelectorAll('button:not([hidden])'))
+  const menu=el('menu'), sheet=el('sheet')
+  const choices=()=>Array.from(menu.querySelectorAll('button:not([hidden]):enabled'))
+  const command=action=>sheet.querySelector('[data-act="'+action+'"]:enabled')
   let selected
   function select(next,sound=true){
-    if(!next || selected===next) return
+    if(!next||selected===next)return
     if(sound)radio.play('click')
     selected?.classList.remove('selected')
     selected=next
     next.classList.add('selected')
   }
-  for(const id of ['volume','gear','pause']) icon(id)
-  el('menu').addEventListener('pointerover',e=>select(e.target.closest('button')))
-  el('menu').addEventListener('focusin',e=>select(e.target.closest('button')))
+  function back(){
+    const parent=sheet.querySelector('.dialog')?.dataset.pausePage
+    act(parent?'pause':'close')
+    if(parent)command(parent)?.focus()
+  }
+  for(const id of ['volume','gear','pause'])icon(id)
+  el('volume').setAttribute('aria-pressed',String(!radio.muted))
+  menu.addEventListener('pointerover',e=>{
+    select(e.target.closest('button'))
+    if(menu.contains(document.activeElement))selected?.focus({preventScroll:true})
+  })
+  menu.addEventListener('focusin',e=>select(e.target.closest('button')))
   el('game').addEventListener('click',e=>{
     if(el('game').inert)return
     const btn=e.target.closest('button[data-act]')
-    if(!btn || btn.disabled) return
-    btn.blur()
-    act(btn.dataset.act)
-    if(btn.matches('.chart-stop button')&&!el('sheet').hidden){
-      el('sheet').querySelector('[data-act="'+btn.dataset.act+'"]')?.focus()
-    }
+    if(!btn||btn.disabled||(!sheet.hidden&&!sheet.contains(btn)))return
+    const action=btn.dataset.act
+    if(action==='close')return back()
+    const panel=btn.closest('.dialog')
+    const setting=action==='quality'||action==='sound'
+    const pausePage=setting?panel?.dataset.pausePage:
+      panel&&(action==='settings'||action==='guide')?action:null
+    if(!panel)btn.blur()
+    act(action)
+    if(!panel||sheet.hidden)return
+    // Settings are redrawn on each toggle. Preserve both the source menu and the edited control.
+    if(pausePage)sheet.querySelector('.dialog').dataset.pausePage=pausePage
+    if(setting||btn.matches('.chart-stop button'))command(action)?.focus()
   })
   document.addEventListener('keydown',e=>{
-    if(el('game').inert)return
-    if(e.target.closest?.('input,textarea,select,[data-debug]')||e.metaKey||e.ctrlKey||e.altKey)return
-    if(!el('sheet').hidden){
-      const buttons=Array.from(el('sheet').querySelectorAll('button:not(:disabled)'))
-      if(e.code==='KeyR'&&el('sheet').querySelector('[data-act="retry"]')){
-        if(!e.repeat)act('retry')
-      }else if(/^Digit[1-6]$/.test(e.code)&&el('sheet').querySelector('.hangar')){
-        if(!e.repeat)act('ship-'+(Number(e.code.slice(-1))-1))
-      }else if(el('chart')&&/^Digit[1-3]$/.test(e.code)){
-        if(!e.repeat)el('sheet').querySelector('[data-hotkey="'+e.code+'"]')?.click()
-      }else if(e.code==='KeyY'&&el('chart')){
-        if(!e.repeat)act('record')
-      }else if(el('chart')&&['KeyB','KeyM','KeyX','KeyZ'].includes(e.code)){
-        const command={KeyB:'base',KeyM:'maintenance',KeyX:'relay',KeyZ:'tow'}[e.code]
-        if(!e.repeat&&el('sheet').querySelector('[data-act="'+command+'"]'))act(command)
-      }else if(e.code==='Escape'||(e.code==='KeyN'&&el('chart'))){
-        if(!e.repeat)act('close')
-      }else if(el('chart')&&e.code==='Tab'){
-        const order=Array.from(el('sheet').querySelectorAll('button:not(:disabled),[tabindex="0"]'))
-          .filter(item=>item.matches('button')||item.scrollHeight>item.clientHeight+1)
-        const d=e.shiftKey?-1:1
-        order[(order.indexOf(document.activeElement)+d+order.length)%order.length]?.focus()
-      }else if(['ArrowDown','ArrowUp','Tab'].includes(e.code)){
-        if(el('chart')&&document.activeElement.matches('[tabindex="0"]'))return
-        const d=e.code==='ArrowUp'||e.shiftKey?-1:1
-        buttons[(buttons.indexOf(document.activeElement)+d+buttons.length)%buttons.length]?.focus()
-      }else if(e.code==='Enter'||e.code==='Space'){
-        if(!e.repeat&&e.code==='Enter'&&buttons.includes(document.activeElement))document.activeElement.click()
-      }else return
+    if(el('game').inert||e.defaultPrevented||e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return
+    const code=e.code==='NumpadEnter'?'Enter':e.code
+    if(e.target.closest?.('[data-debug],[contenteditable=true]'))return
+    if(!sheet.hidden){
+      const focused=document.activeElement
+      if(code==='Tab')moveFocus(sheet,code,e.shiftKey)
+      else if(code==='Escape'){
+        if(!e.repeat)back()
+      }else if(focused.matches('input,textarea,select'))return
+      else if(code==='Enter'||code==='Space'){
+        if(!e.repeat&&sheet.contains(focused)&&focused.matches('button:enabled'))focused.click()
+      }else if(['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(code)){
+        const manual=sheet.querySelector('.manual-list')
+        if(manual){
+          const jump={ArrowUp:-48,ArrowDown:48,PageUp:-manual.clientHeight,PageDown:manual.clientHeight,
+            Home:-manual.scrollHeight,End:manual.scrollHeight}
+          manual.scrollTop+=jump[code]
+        }else if(!code.startsWith('Arrow')||focused.matches('[tabindex="0"]'))return
+        else moveFocus(sheet,code,false)
+      }else{
+        let button
+        if(code==='KeyR')button=command('retry')||command('pursuit-retry')
+        else if(code==='KeyC')button=command('abort')||command('end-pursuit')
+        else if(/^Digit[1-6]$/.test(code)&&sheet.querySelector('.hangar')){
+          if(!e.repeat)act('ship-'+(Number(code.at(-1))-1))
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          return
+        }else if(el('chart'))button=chartKeys[code]?command(chartKeys[code]):sheet.querySelector('[data-hotkey="'+code+'"]')
+        else if(lumiKeys[code]&&sheet.querySelector('.lumi'))button=command(lumiKeys[code])
+        else if(code==='KeyI'&&el('workbench'))button=command('close')
+        else if(code==='KeyJ'&&sheet.querySelector('.service'))button=command('close')
+        else return
+        if(!button)return
+        if(!e.repeat)button.click()
+      }
     }else if(!el('intro').hidden){
+      if(e.target.closest?.('input,textarea,select'))return
       const items=choices()
-      if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
-        const d=e.code==='ArrowRight'||e.code==='KeyD'?1:-1
+      if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(code)){
+        const d=code==='ArrowRight'||code==='KeyD'?1:-1
         const next=items[items.indexOf(selected)+d]
-        // A lone full-width first button has no horizontal neighbour.
-        if(next&&next.offsetTop===selected.offsetTop){
-          select(next)
-          if(el('menu').contains(document.activeElement))selected.focus()
-        }
-      }else if(['ArrowDown','ArrowUp','KeyW','KeyS'].includes(e.code)){
-        const d=e.code==='ArrowDown'||e.code==='KeyS'?1:-1
-        select(items[(items.indexOf(selected)+d+items.length)%items.length])
-        if(el('menu').contains(document.activeElement))selected.focus()
-      }else if(['Space','Enter'].includes(e.code)&&!e.target.closest('button')){
-        if(!e.repeat)selected.click()
+        if(next&&next.offsetTop===selected.offsetTop)select(next)
+        selected.focus({preventScroll:true})
+      }else if(['ArrowDown','ArrowUp','KeyW','KeyS'].includes(code)){
+        const d=code==='ArrowDown'||code==='KeyS'?1:-1
+        const i=items.indexOf(selected)
+        const row=items.findLastIndex(item=>item.offsetTop===selected.offsetTop)
+        const start=items.findIndex(item=>item.offsetTop===selected.offsetTop)
+        const adjacent=items[d>0?row+1:start-1]
+        const nextRow=adjacent&&items.filter(item=>item.offsetTop===adjacent.offsetTop)
+        select(nextRow?.[i-start]??adjacent??items[d>0?0:items.length-1])
+        selected.focus({preventScroll:true})
+      }else if(['Space','Enter'].includes(code)){
+        if(!e.repeat)(e.target.closest('button')??selected).click()
       }else return
     }else return
     e.preventDefault()

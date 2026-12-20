@@ -8,6 +8,13 @@
 .hangar .bay{position:relative;display:flex;align-items:center;gap:8px;padding:14px 8px;text-align:left;border:1px solid #b3daed35;background:linear-gradient(120deg,#3d5e794a,#2642613d)}
 .hangar .bay:hover{background-color:#80c9ff27}
 .hangar .bay:focus-visible,.dialog:has(.hangar) .actions button:focus-visible{outline-offset:-3px}
+.hangar .bay:focus-visible,.hangar .training button:focus-visible{outline-color:#fff}
+@media(min-width:591px) and (min-height:440px){
+ body:not(.touch) .hangar .bay::before{
+  content:attr(aria-keyshortcuts);position:absolute;left:5px;top:4px;
+  font:600 11px/1 var(--mono);color:#c6d9ed
+ }
+}
 .hangar .bay[aria-pressed=true]{border-color:var(--aqua);background-color:#33838654}
 .hangar .bay[aria-pressed=true]:after{content:'';position:absolute;right:0;top:0;border:6px solid transparent;border-top-color:var(--aqua);border-right-color:var(--aqua)}
 .hangar .bay svg{width:39%;max-width:82px;filter:drop-shadow(0 4px 3px #0005)}

@@ -20,23 +20,35 @@ export function createAim(canvas,camera,ground,deposits){
 
   const cleanup=new AbortController()
   const on=(el,type,fn,capture=false)=>el.addEventListener(type,fn,{capture,signal:cleanup.signal})
-  let cursor=null,press=null
+  let cursor=null,press=null,lastPilot=null,lastWork=null
   const primary=e=>e.isPrimary&&e.pointerType!=='touch'&&(!press||press.start.pointerId===e.pointerId)
   function clear(){
-    cursor=press=null
+    cursor=press=lastPilot=lastWork=null
     outline.hidden=true
     range.hidden=true
+  }
+  function lock(p,work){
+    const hit=pick(p,work,press.start)
+    press.id=hit?.id
+    press.wide=work.wide
+    press.cancelled=!hit
   }
   on(canvas,'pointerdown',e=>{
     if(!primary(e)||e.button!==0)return
     cursor=e
     press={start:e}
+    // Lock the original hit before any hand jitter or camera motion this frame.
+    if(lastPilot)lock(lastPilot,lastWork)
   })
   on(canvas,'pointermove',e=>{
     if(!primary(e))return
+    if(!press){
+      // An interrupted gesture stays a camera drag until the button is released.
+      cursor=e.buttons?null:e
+      return
+    }
     cursor=e
-    if(!press)return
-    if(!(e.buttons&1)){press=null;return}
+    if(!(e.buttons&1)){clear();return}
     const dx=e.clientX-press.start.clientX,dy=e.clientY-press.start.clientY
     // Let the existing camera drag take over after intentional movement.
     if(Math.hypot(dx,dy)>dragPixels)press.cancelled=true
@@ -53,13 +65,14 @@ export function createAim(canvas,camera,ground,deposits){
     })
   }
   on(window,'blur',clear)
+  on(window,'resize',()=>{if(press)clear()})
   on(document,'visibilitychange',()=>{if(document.hidden)clear()})
 
   // Approximate each instanced pile with an ellipsoid. Use its projected
   // bounds both for picking and for the outline.
-  function pick(p,work){
+  function pick(p,work,at=cursor){
     const {left,top,width,height}=canvas.getBoundingClientRect()
-    const {clientX,clientY}=cursor
+    const {clientX,clientY}=at
     if(!width||!height||clientX<left||clientX>left+width||clientY<top||clientY>top+height)return null
     camera.updateMatrixWorld()
     const projection=camera.projectionMatrix.elements,axes=camera.matrixWorld.elements
@@ -84,12 +97,14 @@ export function createAim(canvas,camera,ground,deposits){
     return best
   }
   function read(p,work){
+    lastPilot=p
+    lastWork=work
+    if(press&&!press.cancelled&&!press.id)lock(p,work)
     let hit=cursor&&!press?.cancelled?pick(p,work):null
-    // A miss, depletion or leaving reach ends this press even if another
-    // deposit subsequently comes under the cursor.
-    if(press){
-      if(!hit||(press.id&&press.id!==hit.id)){press.cancelled=true;hit=null}
-      else press.id=hit.id
+    // A miss, drill change, depletion or leaving reach requires a fresh press.
+    if(press&&(!hit||press.id!==hit.id||press.wide!==work.wide)){
+      press.cancelled=true
+      hit=null
     }
     outline.hidden=!hit
     range.hidden=true
@@ -104,9 +119,15 @@ export function createAim(canvas,camera,ground,deposits){
       if(total){
         const label='3×3 · 총 '+total+'곳'
         if(range.textContent!==label)range.textContent=label
-        const side=cx<window.innerWidth/2?1:-1
-        range.style.left=rx+side*(rx+53)+'px'
-        range.style.top=ry+'px'
+        // A close pile can span most of a portrait screen. Move the label
+        // above or below the outline when neither side has room.
+        const w=window.innerWidth,h=window.innerHeight
+        const side=cx<w/2?1:-1,pad=53
+        const fits=Math.max(cx,w-cx)>=rx+2*pad
+        const x=fits?cx+side*(rx+pad):cx
+        const y=fits?cy:cy+(cy<h/2?1:-1)*(ry+20)
+        range.style.left=rx+Math.max(pad,Math.min(w-pad,x))-cx+'px'
+        range.style.top=ry+Math.max(16,Math.min(h-16,y))-cy+'px'
         range.hidden=false
       }
     }

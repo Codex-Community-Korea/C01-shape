@@ -65,7 +65,8 @@
 .fh-guide strong {display:block;font-size:1.23em;color:var(--aqua)}
 .fh-keys {margin-top:.75em;line-height:1.8;font-size:.9em;color:#ebf3ff}
 .fh-pad,.touch .fh-keys,.fh-arrival .fh-keys {display:none}
-.touch #flightHud {--btn:clamp(45px,9vmin,60px);--instruments:calc(var(--bottom) + var(--btn)*2 + 15px)}
+.touch #flightHud {--btn:clamp(45px,9vmin,60px)}
+.touch #flightHud:not(.fh-arrival) {--instruments:calc(var(--bottom) + var(--btn)*2 + 15px)}
 .touch .fh-guide {bottom:calc(var(--bottom) + var(--btn)*.6)}
 .touch #flightHud:not(.fh-arrival) .fh-pad {
   display:grid;
@@ -120,10 +121,26 @@
   .fh-escape .fh-label {gap:6px}
   .fh-escape .fh-rail {width:43vw}
 }
+@media(max-width:310px) {
+  .fh-label i {display:none}
+  #flightHud .fh-label,.fh-gates,.fh-time span {font-size:10px}
+  .fh-time span {margin-right:.25em}
+}
 @media(max-width:680px) and (max-height:460px) {
-  .touch #flightHud {--instruments:calc(var(--bottom) + var(--btn)*2 + 8px)}
-  .touch .fh-guide {bottom:var(--bottom);max-width:calc(100vw - 317px);left:46%;white-space:normal}
-  .touch .fh-guide strong {padding:5px;font-size:11px}
+  .touch #flightHud:not(.fh-arrival) {--instruments:calc(var(--bottom) + var(--btn)*2 + 8px)}
+  .touch .fh-guide strong {padding:3px 5px;font-size:11px}
+  .touch .fh-threat:not(:empty) {max-width:100%;font-size:11px;padding:1px 4px;margin-bottom:2px}
   .fh-drive strong {font-size:1.45em}
   .fh-energy {font-size:10px}
+}
+/* Leave the warning above the instruments if the space between thumbs is too narrow. */
+@media(min-width:400px) and (max-width:680px) and (max-height:460px) {
+  .touch #flightHud:not(.fh-arrival) .fh-guide {
+    left:calc(var(--left) + var(--btn)*2 + 12px);
+    right:calc(var(--right) + var(--btn)*3 + 18px);
+    bottom:var(--bottom);
+    transform:none;
+    white-space:normal;
+    text-wrap:balance
+  }
 }

@@ -20,7 +20,12 @@
     linear-gradient(180deg, #050c1c91, transparent 21%, transparent 74%, #030b17ad),
     radial-gradient(ellipse 54% 42% at 0 0, #0511208c, transparent);
 }
-#mission { left: var(--left); top: var(--top); width: min(34%, 430px) }
+#hud { --ticks: min(8vw, 120px) }
+#mission {
+  left: var(--left);
+  top: var(--top);
+  width: min(34%, 430px, calc(50% - var(--left) - var(--ticks) - 44px));
+}
 #missionNo {
   display: flex;
   align-items: center;
@@ -78,7 +83,7 @@
 #compass::before, #compass::after {
   content: '';
   height: 10px;
-  width: min(8vw, 120px);
+  width: var(--ticks);
   background:
     repeating-linear-gradient(90deg, #ffffffb3 0 1px, transparent 1px 32px),
     repeating-linear-gradient(90deg, #ffffff91 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat;
@@ -92,7 +97,7 @@
   clip-path: polygon(50% 0, 100% 100%, 50% 73%, 0 100%);
 }
 #clock, #telemetry { right: var(--right); text-align: right; font: 600 13px/1.5 var(--mono) }
-#clock { right: calc(var(--right) + 172px); top: calc(var(--top) + 7px) }
+#clock { right: calc(max(var(--right), 3vw) + 172px); top: calc(var(--top) + 7px) }
 #telemetry { bottom: var(--bottom); color: #dcf8ff; max-width: 26% }
 #pin {
   width: 0;
@@ -276,9 +281,12 @@ body.touch #nearby { bottom: calc(var(--bottom) + var(--pad) + 66px) }
 @media (max-width: 1000px) {
   #clock { top: calc(var(--top) + 46px); right: var(--right); font-size: 12px }
   #compass { font-size: 12px }
-  #compass::before, #compass::after { width: 5vw }
+  #hud { --ticks: 5vw }
   #cargo { gap: 4px 10px }
   #telemetry { font-size: 12px }
+}
+@media (min-width: 801px) and (max-width: 1000px) and (orientation: portrait) {
+  #clock { top: max(calc(var(--top) + 48px), calc(3.5vh + 48px)) }
 }
 @media (max-width: 640px), (max-height: 500px) {
   #hud, #cine { --edge: 13px }
@@ -286,11 +294,14 @@ body.touch #nearby { bottom: calc(var(--bottom) + var(--pad) + 66px) }
   #missionNo { letter-spacing: .07em }
   #goals { font-size: 12px; gap: 3px 10px }
   #goals span { gap: 4px }
-  #cargo { font-size: 11px; gap: 3px 8px }
-  #cargo b { font-size: 13px }
-  #cargo i { width: 8px; height: 11px }
   #pin b { font-size: 12px; padding: 2px 5px }
   #prompt { padding: 5px 12px }
+}
+@media (max-width: 720px), (max-height: 500px) {
+  #cargo { font-size: 11px; gap: 3px 6px }
+  #cargo span { gap: 3px }
+  #cargo b { font-size: 13px }
+  #cargo i { width: 8px; height: 11px }
 }
 @media (max-width: 640px) {
   #mission { width: calc(100% - var(--left) - var(--right) - 148px) }

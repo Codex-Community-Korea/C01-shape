@@ -1,5 +1,6 @@
 import {button,dialog,el} from './ui.mjs'
 import {ships} from '../pilot/flight.mjs'
+import {tracks} from '../race/tracks.mjs'
 import './debrief.css'
 
 const number=n=>n.toLocaleString('ko-KR')
@@ -25,12 +26,13 @@ function homecoming(ground){
     <span>시료 반납 ${samples}개</span><span>생물 ${observed}/7</span><span>궤도 신호 ${ground?.signals??0}/3</span></div>`
 }
 
-function briefing(r){
-  if(r.outcome==='success')return '이 구간을 완주했습니다. 연습 결과는 화성 탐사 기록에 반영되지 않습니다.'
+function briefing(r,rehearsing){
+  if(r.outcome==='success')return '<div class="db-story">이 구간을 완주했습니다. 연습 결과는 화성 탐사 기록에 반영되지 않습니다.</div>'
   const interrupted=r.outcome==='abort'
   const reason=interrupted?'비행을 중단했습니다.':r.reason==='missed'?
     (r.passed+1)+'번 게이트를 벗어났습니다.':'제한 시간 36초를 넘겼습니다.'
-  const hint=interrupted?(r.practice?'같은 구간부터 다시 출발할 수 있습니다.':'기체와 장착한 부품은 그대로입니다. 재료 없이 다시 출격할 수 있습니다.'):
+  const hint=rehearsing?'다시 연습하면 처음 선택한 게이트에서 출발합니다.':
+    interrupted?(r.practice?'같은 구간부터 다시 출발할 수 있습니다.':'기체와 장착한 부품은 그대로입니다. 재료 없이 다시 출격할 수 있습니다.'):
     document.body.classList.contains('touch')?'가속 + 정렬을 길게 눌러 게이트 중심으로 향하세요.':'W와 G를 함께 누른 채로 게이트 중심을 따라가세요.'
   return `<div class="db-story"><b>${reason}</b> ${hint}</div>`
 }
@@ -39,25 +41,29 @@ export function debrief(receipt,summary,ground,warning=''){
   const r=receipt,practice=r.practice,success=r.outcome==='success'
   const landed=success&&!practice
   const start=r.startGate??0,passed=r.passed-start
+  const rehearsing=practice&&summary?.rehearsing
+  const course=practice?tracks.find(t=>t.id===r.track)?.name:''
+  const distance=number(r.distance??5160)+' m'
   const best=practice?summary?.practiceBest?.[start]:summary?.best
   const title=landed?'지구 귀환 성공':success?'구간 연습 완료':r.outcome==='abort'?'비행 중단':practice?'구간 연습 실패':'재도전 준비'
-  const label=practice?'SIMULATOR　 /　 '+two(start+1)+' – 20':landed?'EARTH　 /　 SPLASHDOWN':'MARS　 /　 FLIGHT LOG'
+  const label=practice?'SIMULATOR　 /　 '+two(start+1)+(start<19?' – 20':''):landed?'EARTH　 /　 SPLASHDOWN':'MARS　 /　 FLIGHT LOG'
   const metrics=[['점수',number(r.score)+' PT'],['기록',duration(r)],
     [r.escape?'표식':'게이트',passed+' / '+(20-start)],
     r.escape?['중심 보너스',(r.centered??0)+' / 20']:['PERFECT',r.perfect??0]]
-  const record=practice&&summary?.rehearsing?'<span>구간 연습 · 이번 기록 제외</span>':best?`<span>${practice?'구간 최고':'최고 기록'}　${number(best.score)} PT · ${duration(best)}</span>`:''
-  const body=`<div class="debrief ${success?'db-win':''}">
+  const record=rehearsing?'<span>구간 연습 · 이번 기록 제외</span>':best?`<span>${practice?'구간 최고':'최고 기록'}　${number(best.score)} PT · ${duration(best)}</span>`:''
+  const body=`<div class="debrief ${success?'db-win':''}" role="region" aria-label="비행 결과 상세" tabindex="0">
     ${warning?'<div class="db-warning" role="alert"></div>':''}
-    <div class="db-track"><b>${ships[r.index].name}</b><span>${practice?two(start+1)+'번 게이트부터 연습':number(r.distance)+' m'}</span>
+    <div class="db-track"><b>${ships[r.index].name}</b><span>${course?course+' · ':''}${distance}</span>
+      ${practice?`<span>${two(start+1)}번 게이트부터 연습</span>`:''}
       <span>충돌 ${r.hits??0}회${r.penalty?'　+'+r.penalty+'초':''}</span><span>격파 ${r.kills??0}개</span>
       ${r.escape?`<span>PERFECT ${r.perfect??0}회</span>`:''}</div>
     <div class="db-rail" aria-hidden="true">${Array.from({length:20},(_,i)=>'<i class="'+(i<start?'skip':i<r.passed?'lit':'')+'"></i>').join('')}</div>
     <div class="db-stats">${metrics.map(([key,value])=>'<span>'+key+'<strong>'+value+'</strong></span>').join('')}</div>
-    ${landed?homecoming(ground):briefing(r)}
+    ${landed?homecoming(ground):briefing(r,rehearsing)}
     <div class="db-best">${!practice?'<span>귀환 '+(summary?.wins??0)+'회</span>':''}${record}</div>
   </div>`
   const surface=button('surface','화성 탐사 계속','',landed?'primary':'')
-  const retry=button('retry',practice?'구간 다시 연습':'다시 출격','R','primary')
+  const retry=button('retry',rehearsing?'선택 구간 재시작':practice?'구간 다시 연습':'다시 출격','R','primary')
   const actions=(landed?surface:retry)+(success?button('sortie','화성 돌파전'):'')+
     button('reselect','기체 다시 선택')+
     (!landed&&!practice?surface:'')+button('home','제목 화면')

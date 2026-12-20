@@ -73,13 +73,12 @@ function trainingRoute(id,distance,startGate){
   <div id="routeList" role="group" aria-label="전체 항로" hidden></div>`
 }
 
-function bindRoutes(sheet,id,distance,startGate){
+function bindRoutes(sheet,id,distance,startGate,showList){
   const panel=sheet.querySelector('.dialog')
   const toggle=panel.querySelector('.track-toggle')
   const list=panel.querySelector('#routeList')
   const body=panel.querySelector('.hangar')
-  toggle.addEventListener('click',()=>{
-    const expanded=list.hidden
+  function expand(expanded){
     if(expanded){
       list.innerHTML=tracks.map((route,i)=>{
         const {svg,relief}=drawRoute(route.id,distance,startGate)
@@ -94,9 +93,9 @@ function bindRoutes(sheet,id,distance,startGate){
     toggle.querySelector('em').textContent=expanded?'목록 접기':'항로 목록'
     list.hidden=!expanded
     body.scrollTop=0
-  })
-  // Keep the selected course visible when choosing from a scrolled list.
-  list.addEventListener('click',()=>{body.scrollTop=0})
+  }
+  toggle.addEventListener('click',()=>expand(list.hidden))
+  if(showList)expand(true)
   panel.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||!['ArrowLeft','ArrowRight'].includes(e.code))return
     e.preventDefault()
@@ -113,7 +112,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
     distance:practice&&options.distance===2000?2000:5160
   })
   const cards=ships.map(({name},i)=>
-    `<button class="bay" data-act="ship-${i}" aria-pressed="${index===i}">
+    `<button class="bay" data-act="ship-${i}" aria-keyshortcuts="${i+1}" aria-pressed="${index===i}">
       ${profile(i)}<span><b>${name}</b><small>${plans[i][4]}${i===0?'<em>추천</em>':''}</small></span>
     </button>`).join('')
   const stats=[['최고 속도',Math.round(active.maxSpeed)+' m/s'],['가속',Math.round(active.acceleration)+' m/s²'],
@@ -125,7 +124,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
     ${trainingRoute(options.track,distance,startGate)}
     <div class="gate-step">
       <button data-act="gate-prev" aria-label="이전 게이트">−</button>
-      <span>출발 게이트 <b>${String(startGate+1).padStart(2,'0')}</b> / ${gates.length}</span>
+      <span aria-live="polite">출발 게이트 <b>${String(startGate+1).padStart(2,'0')}</b> / ${gates.length}</span>
       <button data-act="gate-next" aria-label="다음 게이트">+</button>
     </div>
     <div class="distances" role="group" aria-label="레이스 거리">
@@ -142,12 +141,28 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
     <div class="specs">${stats.map(([label,value])=>`<span>${label}<b>${value}</b></span>`).join('')}</div>
     <div class="flight-keys">${hints.filter(Boolean).map(t=>'<span>'+t+'</span>').join('')}</div>
   </div>`
-  const scroll=el('sheet').querySelector('.hangar')?.scrollTop??0
+  const sheet=el('sheet'), previous=sheet.querySelector('.hangar')
+  const scroll=previous?.scrollTop??0, focus=previous?.dataset.refocus
+  // Collapsing the list on a gate or distance change moves a ship under the user's finger.
+  const showList=focus!=='.track-toggle'&&previous?.querySelector('#routeList:not([hidden])')
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
     button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
     (practice?button('lessons','조종 교습')+button('freeflight','자유비행'):'')+
     button('sortie','화성 돌파전')+button('close','취소','Esc'),true)
-  if(practice)bindRoutes(el('sheet'),options.track??tracks[0].id,distance,startGate)
-  el('sheet').querySelector('.hangar').scrollTop=scroll
-  el('sheet').querySelector('[data-act="launch"]').focus({preventScroll:true})
+  if(practice)bindRoutes(sheet,options.track??tracks[0].id,distance,startGate,showList)
+  const panel=sheet.querySelector('.hangar')
+  // The host rebuilds the dialog on every adjustment. Remember the control
+  // before the click bubbles up so a second Enter does not accidentally launch.
+  panel.addEventListener('click',e=>{
+    const control=e.target.closest('button[data-act]')
+    if(!control||(control.matches('.bay')&&e.detail))return
+    if(control.closest('#routeList')){
+      panel.dataset.refocus='.track-toggle'
+      panel.scrollTop=0
+    }else panel.dataset.refocus='[data-act="'+control.dataset.act+'"]'
+  })
+  panel.scrollTop=scroll
+  const target=(focus&&panel.querySelector(focus))||sheet.querySelector('[data-act="launch"]')
+  target.focus({preventScroll:true})
+  if(focus)target.scrollIntoView({block:'nearest',inline:'nearest'})
 }

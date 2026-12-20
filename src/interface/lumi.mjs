@@ -2,6 +2,7 @@ import {button,dialog} from './ui.mjs'
 import {recipe,labels,deposits,installations} from '../surface/economy.mjs'
 import {plots} from '../surface/base.mjs'
 import {distance} from '../planet/terrain.mjs'
+import {suitWarning} from '../surface/suit.mjs'
 import './lumi.css'
 
 const eyes={
@@ -55,22 +56,38 @@ function portrait(mood){
   </svg>`
 }
 
+function emergency(suit){
+  if(!suit||suit.source==='기체'||suit.source==='보급소')return ''
+  if(!suit.source&&suit.oxygen<suitWarning)return suit.items?.oxygen
+    ? '산소가 부족해요. 제작과 가방에서 비상 산소를 사용하세요.'
+    : '산소가 부족해요. 탐사 지도에서 착륙지로 복귀하세요.'
+  if(suit.health<suitWarning){
+    if(suit.items?.kit)return '체력이 낮아요. 제작과 가방에서 응급 키트를 사용하세요.'
+    if(suit.items?.water)return '체력이 낮아요. 제작과 가방에서 물을 사용하세요.'
+    return '체력이 낮아요. 탐사 지도에서 착륙지로 복귀하세요.'
+  }
+  return ''
+}
+
 function advice({economy:e,target,tracking},status,missing){
   const touch=document.body.classList.contains('touch')
   if(status.riding)return status.charge<20
     ? '로버 전력이 얼마 안 남았어요. 정차하고 보급소를 설치해 충전하세요.'
     : '탐사 지도에서 시료 위치를 확인하세요. 로버에서 내리면 광물을 채취할 수 있어요.'
-  if(status.phase==='seated')return e.repaired?'Enter로 귀환할 기체를 고르세요.':'F로 하선하면 제가 수리 재료를 찾아드릴게요.'
+  if(status.phase==='seated')return e.repaired
+    ? (touch?'귀환 버튼을':'Enter를')+' 눌러 기체를 고르세요.'
+    : (touch?'하선 버튼을':'F를')+' 눌러 내리세요. 제가 수리 재료를 찾아드릴게요.'
   if(status.grounded===false)return '착지한 다음 멈춰 주세요. 그래야 안전하게 작업할 수 있어요.'
-  if(target?.id==='construct')return '자재가 다 모였어요! 추천 부지를 비우고 기지 건설을 여세요.'
-  if(target?.id==='install')return '준비 끝! 주황색 발판에서 '+(touch?'':'F로 ')+'부품을 장착하세요.'
-  if(target?.id==='repair')return '재료가 다 모였어요! '+(target.near?'여기서 멈춰 ':'주황색 발판에서 ')+(touch?'':'F로 ')+'수리하세요.'
+  if(!tracking&&status.canGreet)return '다시 만났네요! 멈춘 뒤 '+(touch?'인사 버튼을 누르세요.':'L로 인사하세요.')
+  if(!tracking&&status.pose==='reveal'&&!status.observed)return '지금이 관찰할 기회예요! 멈춘 뒤 '+(touch?'관찰 버튼을':'L을')+' 눌러 기록하세요.'
+  if(target?.id==='construct')return '추천 부지를 비우고 기지 건설을 여세요.'
+  if(target?.id==='install')return '주황색 발판에서 '+(touch?'장착 버튼을 누르세요.':'F로 부품을 장착하세요.')
+  if(target?.id==='repair')return (target.near?'여기서 멈춘 뒤 ':'주황색 발판에서 ')+(touch?'수리 버튼을 누르세요.':'F로 기체를 수리하세요.')
   if(missing.length){
     const tip=!target?.near?'목표에서 2.8 m 안으로 다가가세요.':
       touch?'여기서 멈춰 채취하세요.':'조준하고 마우스 왼쪽 버튼을 길게 누르세요.'
     return missing.join(', ')+'가 더 필요해요. '+tip
   }
-  if(!tracking&&status.pose==='reveal'&&!status.observed)return '지금이 관찰할 기회예요! 움직이지 말고 L로 생물을 기록하세요.'
   if(installations(e)===1)return '부품을 하나 더 장착하면 드릴 Mk.III로 심층 광맥을 캘 수 있어요.'
   if(status.canBoard||target?.id==='dock')return '기체가 다시 날 수 있어요! 발판에서 '+(touch?'귀환을':'Enter를')+' 누르면 출격을 준비할 수 있어요.'
   return '기체 정비나 기지 건설에서 원하는 항목을 고르세요. 제가 부족한 재료를 찾아드릴게요.'
@@ -92,7 +109,8 @@ function action(id,label,detail,cls){
 export function lumi(work,status){
   const {economy:e,target,tracking}=work
   const task=e.repaired?tracking:'repair'
-  const bill=recipe(e,task)??{}
+  const unlimited=e.unlimited===true
+  const bill=unlimited?{}:recipe(e,task)??{}
   const stage=Object.hasOwn(e.upgrades,task)?' '+(e.upgrades[task]+1)+'단계':''
   const missing=[]
   const materials=Object.keys({...bill,...e.bag}).filter(id=>Object.hasOwn(labels,id)).map(id=>{
@@ -108,7 +126,8 @@ export function lumi(work,status){
   const metric=Number.isFinite(range)?range.toFixed(range<10?1:0)+' m':''
   const goal=target?.kind&&!target.depth?target.label+' 채취':target?.label??labels[task]??'주변 탐사'
   const nearby=deposits.filter(item=>work.canMine(item.id)&&distance(status,item)<=14).length
-  const caution=status.grounded===false||status.riding&&status.charge<20
+  const warning=emergency(status.suit)
+  const caution=warning||status.grounded===false||status.riding&&status.charge<20
   const mood=caution?'concerned':missing.length?'curious':'happy'
   const body=`<div class="lumi">
     <div class="lumi-guide" role="group" aria-label="루미 도움말">
@@ -116,14 +135,14 @@ export function lumi(work,status){
       <div>
         <span>다음 목표</span>
         <div class="lumi-goal"><strong>${goal}</strong><b>${metric}</b></div>
-        <p>${advice(work,status,missing)}</p>
+        <p${warning?' class="lumi-warning"':''}>${warning||advice(work,status,missing)}</p>
       </div>
     </div>
-    <div class="lumi-stock"><strong>${task?labels[task]+stage+' 재료':'보유 재료'}</strong>${task?'보유 / 필요':''}</div>
+    <div class="lumi-stock"><strong>${task?labels[task]+stage+' 재료':'보유 재료'}</strong>${unlimited?'자원 무제한':task?'보유 / 필요':''}</div>
     <ul class="lumi-bag">${materials}</ul>
   </div>`
   dialog('KITE 01　 /　 LUMI','루미 · 화성 탐사 지원',body,
     action('point','목표 안내','Q','primary')+action('scan','광물 탐색','14 m <span>'+nearby+'곳</span>')+
     action('maintenance','기체 정비','J')+action('chart','탐사 지도','N')+
-    action('base','기지 건설','B')+action('workbench','제작과 가방')+button('close','닫기','Esc'),true)
+    action('base','기지 건설','B')+action('workbench','제작과 가방','I')+button('close','닫기','Esc'),true)
 }

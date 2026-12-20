@@ -59,6 +59,12 @@ export function createTraining() {
     return select(Math.min(next,gateCount-1))
   }
 
+  // Cancelling a hangar edit restores the current segment and the original R start.
+  function captureSelection() {
+    const before = {startGate,selected,distance,track,rehearsing}
+    return () => { ({startGate,selected,distance,track,rehearsing}=before) }
+  }
+
   function record(receipt) {
     const length = receipt?.distance ?? distance ?? 5160
     if (receipt?.practice !== true || receipt.escape || (receipt.track ?? base) !== track || receipt.startGate !== startGate ||
@@ -81,7 +87,7 @@ export function createTraining() {
   }
 
   return {
-    select,move,prepare,rewind,restart,record,
+    select,move,prepare,rewind,restart,record,captureSelection,
     get startGate(){ return startGate },
     get distance(){ return distance ?? 5160 },
     get track(){ return track },

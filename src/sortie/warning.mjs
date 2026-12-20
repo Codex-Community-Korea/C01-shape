@@ -103,6 +103,7 @@ export function drawWarning(ctx,g,w,h,y = w < 860 || w < h ? 172 : 134) {
   ctx.fillText(seconds.toFixed(2)+'초',width*.56,0,width*.19)
   ctx.fillStyle = status
   ctx.textAlign = 'right'
-  ctx.fillText(state,width-14,0,width*.31)
+  ctx.fillText(g.touch?state.replace(/^K /,'유도탄 '):state,width-14,0,width*.31)
   ctx.restore()
+  return true
 }

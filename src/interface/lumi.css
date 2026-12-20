@@ -32,6 +32,7 @@
 .lumi-goal{margin-top:3px;font-size:20px;letter-spacing:-.025em}
 .lumi-goal b{font:700 17px var(--mono);color:var(--aqua);white-space:nowrap}
 .lumi .lumi-guide p{font-size:15px;line-height:1.5;margin:7px 0 0;color:#dceaf6}
+.lumi .lumi-guide .lumi-warning{color:#ffbd94}
 .lumi-stock{margin:16px 0 8px}
 .lumi-stock strong{color:#eaf5ff;font-size:15px}
 .lumi-bag{
@@ -87,7 +88,8 @@
   .lumi+.actions button{gap:5px;padding:6px 7px;font-size:13px}
   .lumi+.actions svg{width:15px}
 }
-@media(max-height:550px) and (min-width:535px){
+@media(max-height:550px) and (min-width:480px){
+  #sheet:has(.lumi){padding:8px}
   .dialog.wide:has(.lumi){
     display:grid;grid-template-columns:minmax(0,1fr) min(30vw,205px);
     grid-template-rows:auto auto;gap:6px 16px;width:min(790px,100%);padding:10px 14px;
@@ -101,7 +103,7 @@
   .lumi+.actions{grid-area:1/2/3/3;grid-template-columns:1fr;align-content:center;margin:0;gap:4px}
   .lumi+.actions button{min-height:clamp(32px,11vh,44px);padding:4px 9px;font-size:13px}
 }
-@media(max-height:600px) and (max-width:534px),(max-height:360px) and (min-width:535px){
+@media(max-height:600px) and (max-width:565px),(max-height:360px) and (min-width:480px){
   .dialog.wide:has(.lumi){padding:7px 10px}
   .dialog:has(.lumi) .eyebrow{display:none}
   .dialog:has(.lumi) h2{font-size:18px;margin:0 0 4px}
@@ -112,6 +114,6 @@
   .lumi-bag{padding:5px 0}
   .lumi-bag b{margin-top:1px;font-size:14px}
 }
-@media(max-height:510px) and (max-width:534px),(max-height:330px) and (min-width:535px){
+@media(max-height:510px) and (max-width:479px),(max-height:330px) and (min-width:480px){
   .lumi+.actions button{min-height:34px}
 }

@@ -1,0 +1,40 @@
+STARFALL • additional effects
+Kenney (Kenney Vleugels) • CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+https://kenney.nl/assets/sci-fi-sounds
+https://kenney.nl/assets/impact-sounds
+https://kenney.nl/assets/rpg-audio
+https://kenney.nl/assets/ui-audio
+
+Mono excerpts, trimmed, high-pass filtered, level matched, faded and packed in src/audio/effect-samples.js.
+Source and license paths relative to
+https://github.com/Robj1925/free-sfx-library/tree/813cc8a0956de622a273504a2d173e1462894e3b
+
+licenses/lavender-cc0-sounds/sci-fi-sounds/License.txt
+licenses/lavender-cc0-sounds/kenney_impactsounds/License.txt
+licenses/lavender-cc0-sounds/kenney_rpgaudio/License.txt
+licenses/lavender-cc0-sounds/kenney_uiaudio/License.txt
+
+engineCircular  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/engineCircular_000.ogg
+doorClose  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/doorClose_000.ogg
+doorOpen  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/doorOpen_000.ogg
+thrusterFire  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/thrusterFire_000.ogg
+lowFrequency_explosion  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/lowFrequency_explosion_000.ogg
+explosionCrunch  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/explosionCrunch_000.ogg
+impactMetal  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/impactMetal_000.ogg
+laserLarge  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/laserLarge_000.ogg
+laserSmall  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/laserSmall_000.ogg
+forceField  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/forceField_000.ogg
+spaceEngineLarge  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/spaceEngineLarge_000.ogg
+spaceEngineLow  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/spaceEngineLow_000.ogg
+computerNoise  sounds/lavender-cc0-sounds/sci-fi-sounds/Audio/computerNoise_000.ogg
+footstep_grass  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg
+impactMining  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_000.ogg
+impactPlate_heavy  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPlate_heavy_000.ogg
+impactSoft_medium  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg
+impactBell_heavy  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactBell_heavy_000.ogg
+impactMetal_medium  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMetal_medium_000.ogg
+impactGlass_light  sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactGlass_light_000.ogg
+cloth1  sounds/lavender-cc0-sounds/kenney_rpgaudio/Audio/cloth1.ogg
+metalLatch  sounds/lavender-cc0-sounds/kenney_rpgaudio/Audio/metalLatch.ogg
+switch4  sounds/lavender-cc0-sounds/kenney_uiaudio/Audio/switch4.ogg

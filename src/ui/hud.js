@@ -1933,7 +1933,12 @@ export class UI {
     licenses.innerHTML = '화성·은하수 <a target="_blank" rel="noopener noreferrer" href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · 투영·색상·조명 조정<br>암석·조명 Poly Haven · CC0';
     b.appendChild(licenses);
     const notices = h('div','gameNotices');
-    for (const [path, text] of [['licenses/three.txt','Three.js · MIT'],['licenses/fflate.txt','fflate · MIT'],['licenses/Barlow.txt','Barlow Condensed · OFL']]) {
+    for (const [path, text] of [
+      ['licenses/scene-effects.txt','Kenney 효과음 23종 · CC0'],
+      ['licenses/three.txt','Three.js · MIT'],
+      ['licenses/fflate.txt','fflate · MIT'],
+      ['licenses/Barlow.txt','Barlow Condensed · OFL']
+    ]) {
       const link = h('a','soundCredit',text);
       link.href = path;
       link.download = text.split(' ')[0] + '.txt';

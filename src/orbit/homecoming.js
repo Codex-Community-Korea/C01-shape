@@ -234,6 +234,7 @@ export function homecoming({rig,ix},environment,root,report){
   }
   return {
     skip,
+    get arrivalTime(){return elapsed<PROLOGUE?0:entryTime(elapsed-PROLOGUE);},
     draw(renderer,dt){
       if(!still)elapsed=Math.min(ARRIVAL,elapsed+dt);
       if(link&&elapsed>=ARRIVAL)skip();

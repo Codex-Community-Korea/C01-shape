@@ -14,7 +14,7 @@ test('release folder contains one self-contained player for both modes', () => {
   assert.ok(Buffer.byteLength(html)<50000000);
 });
 test('license notices are bundled and the player has no local paths, team docs or environment files', () => {
-  for (const name of ['three','Barlow','mars-sound','fflate']) {
+  for (const name of ['three','Barlow','mars-sound','scene-effects','fflate']) {
     const data=readFileSync(new URL('../public/licenses/'+name+'.txt',import.meta.url));
     assert.ok(html.includes(data.toString('base64')),name);
   }

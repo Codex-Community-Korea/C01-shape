@@ -64,3 +64,4 @@ npm start
 - [Three.js](public/licenses/three.txt)와 [fflate](public/licenses/fflate.txt)는 MIT, [Barlow Condensed](public/licenses/Barlow.txt)는 SIL OFL 1.1을 따릅니다.
 - [Solar System Scope](https://www.solarsystemscope.com/textures/)의 행성·은하수 자료는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)에 따라 투영, 색상, 조명을 조정했습니다.
 - 암석과 환경 조명은 [Poly Haven](https://polyhaven.com/license)의 CC0 자료를 사용했습니다. [음향 자료와 제작자](public/licenses/mars-sound.txt) 및 [녹음별 출처](scripts/audio/sources.json)에서 원본 녹음의 이용 조건을 확인할 수 있습니다.
+- 화성에서의 활동과 우주 비행, 지구 귀환에는 [Kenney의 효과음 23종](public/licenses/scene-effects.txt)을 사용했습니다. 게임 안의 제작 정보에서 CC0 이용 조건과 음원 목록을 내려받을 수 있습니다.

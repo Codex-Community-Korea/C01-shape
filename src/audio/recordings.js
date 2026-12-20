@@ -1,6 +1,6 @@
 import { clips, marker, mp3, sourceRate } from './field-recordings.js';
 
-function encodedBytes() {
+function encodedBytes(mp3) {
   if (Uint8Array.fromBase64) return Uint8Array.fromBase64(mp3);
   const raw = atob(mp3);
   const bytes = new Uint8Array(raw.length);
@@ -33,7 +33,8 @@ function matchLoopEdges(data, rate) {
 }
 
 export class Recordings {
-  constructor(ctx) {
+  constructor(ctx, pack={clips,mp3}) {
+    this.pack=pack;
     this.ctx = ctx;
     this.buffers = new Map();
   }
@@ -50,7 +51,7 @@ export class Recordings {
   async _decode() {
     const ctx = this.ctx;
     if (!ctx?.decodeAudioData || !ctx.createBuffer) return false;
-    const decoded = await ctx.decodeAudioData(encodedBytes().buffer);
+    const decoded = await ctx.decodeAudioData(encodedBytes(this.pack.mp3).buffer);
     if (!this.ctx || !decoded?.getChannelData) return false;
     const rate = decoded.sampleRate;
     if (!Number.isFinite(rate) || rate <= 0) return false;
@@ -58,7 +59,7 @@ export class Recordings {
     const shift = leadingFrames(source, rate);
     if (shift === null) return false;
     const ready = new Map();
-    for (const [id, offset, count, loop] of clips) {
+    for (const [id, offset, count, loop] of this.pack.clips) {
       const start = shift + Math.round(offset * rate / sourceRate);
       const length = Math.round(count * rate / sourceRate);
       if (start < 0 || start + length > source.length) return false;

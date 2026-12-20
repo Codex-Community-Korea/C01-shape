@@ -148,7 +148,7 @@ export class Farm {
     if(i===-1) {
       if(this.plots.length>=capacity) return ui.toast('재배대 24개 사용 중 · '+(G.input?.touchMode?'더보기에서 회수':'Shift+F로 회수'),'warn');
       this.plots.push(b);
-      audio.play('place');
+      audio.play('sow');
       supply(b,G.buildings.list);
       return ui.toast(crops[b.crop].name+' 심기 완료 · '+(b.auto?'온실 연결됨':G.input?.touchMode?'물 주기를 누르세요':'F로 물을 주세요'));
     }
@@ -158,7 +158,7 @@ export class Farm {
       this.plots.splice(i,1);
       this.target=null;
       this.collect(b,n);
-      audio.play('quest_complete');
+      audio.play('harvest');
       return;
     }
     if(b.auto || b.wet) return ui.toast(this.label(b));
@@ -168,7 +168,7 @@ export class Farm {
     }
     this.starter=false;
     b.wet=true;
-    audio.play('build');
+    audio.play('irrigate');
     G.fx.burst(near(b.x+.5,G.player.p.x),b.y+1.4,near(b.z+.5,G.player.p.z),
       {n:16,speed:1.5,life:.47,gravity:4,size:.11,size1:.02,color:[.2,1.4,3],up:true});
   }

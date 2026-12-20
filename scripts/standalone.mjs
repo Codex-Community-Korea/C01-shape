@@ -15,7 +15,7 @@ let moduleTag;
 const shell = read('index.html')
   .replace(/<script [^>]*src="([^"]+\.js)"[^>]*><\/script>/, (_, src) => {
     const js = read(src)
-      .replace(/licenses\/(?:three|Barlow|mars-sound|fflate)\.txt/g, path => data(path,'text/plain'))
+      .replace(/licenses\/(?:three|Barlow|mars-sound|scene-effects|fflate)\.txt/g, path => data(path,'text/plain'))
       .replace(/(["'`])(?:\.\/)?((?:tex|journey)\/[\w-]+\.jpg)\1/g, (_, q, path) => {
       images.delete(path);
       return q + data(path, 'image/jpeg') + q;

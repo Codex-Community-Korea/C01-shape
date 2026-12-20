@@ -1,5 +1,7 @@
 import {route,schedule,moveEnemy} from './route.mjs'
 import {stepReentry} from './reentry.mjs'
+import {manifest,loadout,refit,switchBarrier,collect} from './arsenal.mjs'
+import {kiteDepth} from '../race/kite-equipment.mjs'
 import {handling} from './handling.mjs'
 
 export const dt=1/120
@@ -12,10 +14,21 @@ const spot=o=>({x:o.x,y:o.y,z:o.z})
 
 export function createMission({pilot,intercept},options={},emit=()=>{}){
   let index=options.index??1
-  const {modules={engine:1,gyro:1,missile:2,shield:2},tuning={assist:2.6}}=options
+  // Snapshot paid levels and minerals once. The live campaign keeps the ledger.
+  const modules={...(options.modules??options.economy?.upgrades??{engine:1,gyro:1,missile:2,shield:2})}
+  const inventory=manifest(options.bag??options.economy?.bag)
+  const weapon=options.weapon??options.equipment?.weapon??modules.weapon
+  const barrier=options.barrier??options.equipment?.barrier??modules.barrier??'ice'
+  const {tuning={assist:2.6}}=options
   const g={mode:'ready',chapter:0,clock:0,t:0,elapsed:0,points:0,mult:1,hp:health,kills:0,
-    weapon:0,ship:pilot.launch({index,modules}),energy:100,upgrade:false,retries:0,flux:35,grazes:0,
+    weapon:0,energy:100,upgrade:false,retries:0,flux:35,grazes:0,
     selectable:options.selectable,shipName:pilot.ships[index].name,ground:options.ground,landing:options.landing}
+  function resetGear(){
+    g.stock={...inventory}
+    g.barrier=barrier
+    g.ship=pilot.launch({index,modules})
+  }
+  resetGear()
   let wave,cursor,checkpoint,flight
   function mode(name){g.mode=name;g.clock=0}
   function note(text,duration=1.6){g.note=text;g.noteUntil=g.t+duration}
@@ -27,7 +40,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
   }
   function enter(chapter){
     mode('play')
-    const ship=pilot.launch({index,modules})
+    const ship=pilot.launch({index,modules:g.ship.modules})
     g.handling=handling(ship,pilot.ships)
     ship.ammo=g.ship.ammo
     ship.shield=g.ship.shield
@@ -35,9 +48,11 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       note:'',noteUntil:0,bolts:[],enemies:[],dangers:[],vx:0,vy:0,dash:0,inv:0,dashCd:0,
       lock:null,target:null,cd:0,exitAt:Infinity,nextRock:2,lastRain:-10,reason:'',
       nova:0,beamTick:0,skim:0,chain:0,hitStop:0})
+    Object.assign(g,{laser:null,salvage:[],lootUntil:0,lootText:'',armoryMessage:''})
+    loadout(g)
     flight={ship,rocks:[],missiles:[],score:0,kills:0,elapsed:0}
     g.missiles=flight.missiles
-    checkpoint={ammo:ship.ammo,shield:ship.shield,hp:g.hp,energy:g.energy,points:g.points,
+    checkpoint={modules:{...ship.modules},stock:{...g.stock},barrier:g.barrier,ammo:ship.ammo,shield:ship.shield,hp:g.hp,energy:g.energy,points:g.points,
       kills:g.kills,mult:g.mult,weapon:g.weapon,flux:g.flux,grazes:g.grazes}
     g.stageDone=false
     g.reentry=null
@@ -59,9 +74,13 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
   }
   function start(chapter=0){
     if(![0,3,4,6,7].includes(chapter))throw new RangeError('Unsupported entry')
-    Object.assign(g,{ship:pilot.launch({index,modules}),points:0,mult:1,hp:health,kills:0,
+    resetGear()
+    Object.assign(g,{points:0,mult:1,hp:health,kills:0,
       weapon:0,energy:100,upgrade:false,elapsed:0,retries:0,practice:chapter!==0,entry:chapter,
       flux:chapter===0?35:75,grazes:0})
+    if(weapon==='laser'&&g.ship.modules.missile)g.weapon=3
+    if(weapon==='scatter')g.weapon=1
+    if(weapon==='guided'&&g.ship.modules.missile)g.weapon=2
     enter(chapter)
   }
   function lose(reason){
@@ -95,11 +114,11 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       else if(code==='Digit5')start(7)
       return
     }
-    if(code==='Escape'){enter(0);mode('ready');return}
+    if(code==='Escape'){resetGear();enter(0);mode('ready');return}
     if(g.mode==='lost' && code==='Enter'){
-      const {ammo,shield,...rest}=checkpoint
-      Object.assign(g,rest)
-      Object.assign(g.ship,{ammo,shield})
+      const {ammo,shield,modules:gear,stock,...rest}=checkpoint
+      Object.assign(g,rest,{stock:{...stock}})
+      Object.assign(g.ship,{ammo,shield,modules:{...gear}})
       g.retries++
       enter(g.chapter)
       return
@@ -107,8 +126,22 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     if(g.mode==='service' && ['Enter','Digit1','Digit2'].includes(code))return service(code)
     if(code==='KeyP'&&['play','paused'].includes(g.mode)){mode(g.mode==='play'?'paused':'play');return}
     if(g.mode==='complete'&&code==='Enter')return start(g.entry)
+    if(g.mode==='armory'){
+      if(code==='KeyB'||code==='Enter')return mode('play')
+      if(code==='KeyV')g.armoryMessage=switchBarrier(g)
+      else if(code.startsWith('barrier-'))g.armoryMessage=switchBarrier(g,code.slice(8))
+      else if(/^Digit[1-4]$/.test(code)){
+        g.armoryMessage=refit(g,+code.at(-1)-1,pilot)
+        g.handling=handling(g.ship,pilot.ships)
+      }else return
+      emit('select')
+      return
+    }
     if(g.mode!=='play')return
-    if(g.chapter===7&&!code.startsWith('Shift'))return
+    if(g.chapter!==7){
+      if(code==='KeyB'){g.armoryMessage='';return mode('armory')}
+      if(code==='KeyV')return note(switchBarrier(g))
+    }else if(!code.startsWith('Shift'))return
     if(code==='KeyX' && !g.nova){
       if(g.flux<100)return note('근접 회피와 격파로 노바 충전',1)
       g.nova=1.15
@@ -120,8 +153,13 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       g.dangers=[]
       emit('nova',spot(g.ship))
     }
-    if(/^Digit[123]$/.test(code)){g.weapon=+code.at(-1)-1;emit('select')}
-    if(code==='KeyQ'||code==='KeyE'){g.weapon=(g.weapon+(code==='KeyQ'?2:1))%3;emit('select')}
+    const count=g.ship.modules.missile?4:2
+    if(/^Digit[1-4]$/.test(code)){
+      if(+code.at(-1)>count)return note('B 전투 정비   ·   무기 시스템 1단계 필요')
+      g.weapon=+code.at(-1)-1
+      emit('select')
+    }
+    if(code==='KeyQ'||code==='KeyE'){g.weapon=(g.weapon+(code==='KeyQ'?count-1:1))%count;emit('select')}
     if(code.startsWith('Shift') && g.dashCd<=0){
       g.dash=.2
       g.inv=max(g.inv,.31)
@@ -129,7 +167,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       emit('dash')
     }
   }
-  function damage(){
+  function damage(owner){
     if(g.inv>0||g.mode!=='play')return
     const result=pilot.hitFlight(g.ship)
     if(result==='protected')return
@@ -138,7 +176,12 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     g.inv=1.05
     g.shock=.22
     const shield=result==='shield'
-    if(!shield)g.hp--
+    if(!shield)g.hp=max(0,Math.round(10*(g.hp-1+g.build.defense))/10)
+    else if(g.barrier==='pulse')g.inv=2
+    else if(g.barrier==='reflect'&&owner)hit(owner,12*g.build.power)
+    else if(g.barrier==='ice'){
+      for(const b of g.dangers)if(b.warn<=0&&b.z>-18){b.dead=true;emit('cancel',spot(b))}
+    }
     g.hitColor=shield?'#4eeaff':'#ff4339'
     emit(shield?'shield':'hurt',spot(g.ship))
     if(g.hp<=0)lose('선체 파손')
@@ -149,7 +192,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
   }
   function charge(amount){
     if(g.nova||g.flux===100)return
-    g.flux=min(100,g.flux+amount)
+    g.flux=min(100,Math.round((g.flux+amount*g.build.novaGain)*100)/100)
     if(g.flux===100)emit('ready')
   }
   function nearMiss(){
@@ -184,6 +227,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     if(o.hp>0){emit('hit',spot(o));return}
     o.dead=true
     g.kills++
+    collect(g,o)
     charge(o.kind==='rock'?4:8)
     award(base[o.kind],!['rock','ice'].includes(o.kind))
     const major=['pod','heart','queen'].includes(o.kind)
@@ -222,6 +266,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
   }
   function hazards(){
     for(const b of g.dangers) {
+      if(b.dead)continue
       if(b.warn>0){
         if(b.owner.dead){b.dead=true;continue}
         b.warn-=dt
@@ -231,7 +276,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
         if(b.z>=0){
           b.dead=true
           const clearance=dist(b,g.ship)
-          if(clearance<1.2)damage()
+          if(clearance<1.2)damage(b.owner)
           else if(clearance<2.25)nearMiss()
         }
       }
@@ -301,7 +346,8 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       if(o.dead||o.hp<=0||o.blocked)continue
       const offset=dist(o,p)
       const priority=offset-.47*o.radius-o.z*.014
-      if(offset<o.radius+tuning.assist && priority<best){
+      const inSight=g.weapon===3?kiteDepth('laser',p,o)>0:offset<o.radius+tuning.assist
+      if(inSight && priority<best){
         g.target=o
         best=priority
       }
@@ -323,10 +369,19 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       emit('missile')
     }
     intercept.stepMissiles(flight,dt)
-    for(const o of g.enemies)if(o.proxy?.destroyed){o.proxy=null;hit(o,10)}
+    for(const o of g.enemies)if(o.proxy?.destroyed){o.proxy=null;hit(o,10*g.build.power)}
+    if(pressed&&g.weapon===3&&g.cd<=0&&g.energy>=24){
+      g.cd=.42
+      g.energy-=24
+      g.laser={from:spot(p),to:{x:p.x,y:p.y,z:-112},life:.18}
+      for(const o of g.enemies.slice()){
+        if(!o.dead&&o.hp>0&&kiteDepth('laser',p,o))hit(o,10*g.build.power)
+      }
+      emit('spread')
+    }
     if(pressed && g.weapon<2 && g.cd<=0){
-      const spread=g.weapon===1 && g.energy>=12
-      if(spread)g.energy-=12
+      const spread=g.weapon===1 && g.energy>=g.build.spreadCost
+      if(spread)g.energy-=g.build.spreadCost
       const o=g.target
       const depth=o?max(6,-o.z):48
       const tx=o?o.x-p.x:0,ty=o?o.y-p.y:0
@@ -334,7 +389,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       for(let i=0;i<n;i++){
         const u=i-(n-1)/2,offset=spread?u*.36:u*1.96
         g.bolts.push({x:p.x+offset,y:p.y,z:0,vx:(tx-offset)*152/depth+(spread?u*12:0),
-          vy:ty*152/depth,vz:-152,power:(spread?1.7:.97)*(g.upgrade?1.4:1),spread})
+          vy:ty*152/depth,vz:-152,power:(spread?1.7:.97)*g.build.power,spread})
       }
       g.cd=spread?.26:.115
       emit(spread?'spread':'pulse')
@@ -352,7 +407,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     g.bolts=g.bolts.filter(b=>!b.dead&&b.z>-113)
   }
   function tick(keys){
-    if(['paused','ready','lost','complete'].includes(g.mode))return
+    if(['paused','armory','ready','lost','complete'].includes(g.mode))return
     g.clock+=dt
     if(g.mode!=='play'){
       if(g.mode==='victory'&&g.clock>2.4)mode('service')
@@ -370,7 +425,9 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     const response=1-Math.exp(-dt*g.handling.response)
     g.vx+=(dx*speed-g.vx)*response;g.vy+=(dy*speed-g.vy)*response
     p.x=clamp(p.x+g.vx*dt,-12,12);p.y=clamp(p.y+g.vy*dt,-6,6)
-    g.energy=min(100,g.energy+dt*12)
+    g.energy=min(100,g.energy+dt*g.build.recharge)
+    if(g.laser&&(g.laser.life-=dt)<=0)g.laser=null
+    if(g.salvage.length)g.salvage=g.salvage.filter(o=>(o.life-=dt)>0)
     if(g.chapter===7){
       const outcome=stepReentry(g,dt,emit)
       if(outcome==='clear'){

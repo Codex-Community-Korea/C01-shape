@@ -17,7 +17,10 @@
 .dialog:has(.manual-list) .actions button {
   min-height:42px;gap:14px;padding:8px 13px;font-size:14px
 }
-.manual-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:12px}
+.manual-tabs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:12px}
+@media(max-width:570px) {
+  .manual-tabs {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 .manual-tabs button {
   min-height:44px;background:#2a4055;color:#dceaf5;font-size:14px;font-weight:650;
   border-bottom:2px solid transparent

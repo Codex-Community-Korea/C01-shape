@@ -32,14 +32,16 @@ export function createApproach({radio}={}){
   ui.classList.add('kite-approach')
   ui.insertAdjacentHTML('beforeend',
     '<div class="ka-readout"><span></span><span></span></div>'+
-    '<button type="button" class="ka-camera" aria-label="조종석과 외부 시점 전환"></button>'+
+    '<button type="button" class="ka-camera" aria-label="조종석과 외부 시점 전환" aria-keyshortcuts="C" title="C 시점 전환 · V 외부 시점 거리"></button>'+
     '<div class="ka-impact" hidden><span></span><b></b></div>')
+  ui.querySelector('.sv-input').insertAdjacentHTML('beforeend',
+    '　<kbd>↑ ↓</kbd> 기수　<kbd>Q E</kbd> 롤　<kbd>H</kbd> 계기')
   const cameraButton=ui.querySelector('.ka-camera')
   const [speed,boost]=ui.querySelectorAll('.ka-readout span')
   const caption=ui.querySelector('.ka-impact')
   const quake=ui.querySelector('.sv-crack')
   const label=name=>ui.querySelector('[data-read="'+name+'"]')
-  const lead=label('lead'),hint=label('hint')
+  const lead=label('lead'),hint=label('hint'),timer=label('clock'),seconds=label('seconds')
   const marker=new Vector3(),aim=new Vector3(),offset=new Vector3()
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let view,crash,entry,clock,phase,firstPerson,range,compact,toggle,alignTarget,steer,throttle
@@ -53,7 +55,12 @@ export function createApproach({radio}={}){
   }
   function show(active){
     hud.show(active)
-    if(!active)clear()
+    if(!active){
+      clear()
+      crash?.dispose()
+      view?.dispose()
+      crash=view=null
+    }
   }
   cameraButton.addEventListener('click',()=>{
     cameraButton.blur()
@@ -80,6 +87,9 @@ export function createApproach({radio}={}){
   }
   function impact(){
     phase='strike'
+    // A collision can occur between rendered frames or on a camera toggle.
+    // Capture the final cockpit/chase transform before the entry shot owns it.
+    pose()
     clear()
     cockpit.update(state,false)
     wound.strike(state.impact.side,clock)
@@ -107,20 +117,22 @@ export function createApproach({radio}={}){
       ui.classList.toggle('ka-simple',compact)
     }
     steer=clamp((pad.x||input.x||Number(key('KeyD'))-Number(key('KeyA')))+(input.dx||0)*.075)
-    const pitch=Number(key('ArrowUp'))-Number(key('ArrowDown'))
-    throttle=pad.z||Number(key('KeyW'))-Number(key('KeyS'))||(!pitch?input.z:0)||0
-    // G is an impulse in the pilot module. A held G (or touch throttle)
-    // may issue another impulse only when a new signal becomes the target.
-    const guide=(input.align||pad.align||key('KeyG'))&&!steer&&!pitch
-    if(!guide)alignTarget=null
-    const align=guide&&state.signalIndex>=0&&alignTarget!==state.signalIndex
-    if(align)alignTarget=state.signalIndex
+    const pitchKeys=Number(key('ArrowUp'))-Number(key('ArrowDown'))
+    const pitch=clamp(pitchKeys-(input.dy||0)*.075)
+    const roll=Number(key('KeyQ'))-Number(key('KeyE'))
+    const vertical=Number(key('KeyU'))-Number(key('KeyZ'))
+    throttle=pad.z||Number(key('KeyW'))-Number(key('KeyS'))||(!pitchKeys?input.z:0)||0
+    // The pilot starts a 0.6 s correction on a rising edge and cancels it on
+    // release. Hold the input through the correction, rearming once per signal.
+    const guide=(input.align||pad.align||key('KeyG'))&&!steer&&!pitch&&!roll&&!vertical&&!state.ship.flip
+    const next=guide&&state.signalIndex>=0?state.signalIndex:null
+    const align=next!==null&&(alignTarget===null||alignTarget===next)
+    alignTarget=next
     const prior=state.count,wasReady=!state.started,alarmed=state.warning
     mission.step({
       x:steer,z:throttle,align,pressed:input.pressed,
       boost:input.boost||pad.boost||key('ShiftLeft')||key('ShiftRight'),
-      pitch:clamp(pitch-(input.dy||0)*.075),roll:Number(key('KeyQ'))-Number(key('KeyE')),
-      reverse:key('KeyX'),precision:key('KeyT'),vertical:Number(key('KeyU'))-Number(key('KeyZ'))
+      pitch,roll,vertical,reverse:key('KeyX'),precision:key('KeyT')
     },dt)
     if(wasReady&&state.started)play('launch')
     if(state.count>prior)play('scan')
@@ -136,7 +148,13 @@ export function createApproach({radio}={}){
       else{
         const before=entry
         entry=Math.min(crash.duration,entry+dt)
+        if(before<.5&&entry>=.5)play('error')
+        if(before<1.42&&entry>=1.42){
+          wound.strike(state.impact.side,clock)
+          play('land')
+        }
         if(before<contact&&entry>=contact)play('land')
+        if(before<7.42&&entry>=7.42)play('click')
         if(entry+1e-8>=crash.duration)phase='done'
       }
     }
@@ -172,28 +190,52 @@ export function createApproach({radio}={}){
       if(marker.z>=0)marker.set(marker.x<0?-2:2,0,0)
       else marker.applyMatrix4(camera.projectionMatrix)
     }
-    // The host HUD subtracts its warning interval. KITE continues scanning until impact.
-    hud.update({phase,age:crash?entry:Math.max(0,warning-state.remaining),
+    // KITE keeps collecting signals through the warning. Keep the last
+    // marker visible until impact, even while showing the collision alert.
+    const scanningAlert=phase==='alarm'&&!!target
+    hud.update({phase:scanningAlert?'scan':phase,age:crash?entry:Math.max(0,warning-state.remaining),
       signals:state.count,mask:state.mask,next:target?state.signalIndex:3,elapsed:state.elapsed,
       received:state.lastSignalIndex!==-1,last:state.lastSignalIndex===-1?-Infinity:state.lastSignalTime,
-      ship:s,assisted:s.align,steer,throttle},marker,distance,30+warning,warning)
+      ship:s,assisted:s.align,steer,throttle},marker,distance,state.elapsed+state.remaining+warning,warning)
     if(crash){
       quake.style.opacity=reduced.matches?'0':String(Math.max(0,.9-entry*1.5))
       set(caption.firstElementChild,'KITE 01　/　신호 '+state.count+'개 회수')
       const side=state.impact.side<0?'좌측':'우측'
-      set(caption.lastElementChild,entry<1.2?side+' 날개 파손 · 엔진 손상':entry<4.4?'대기권 진입':
-        entry<contact?'비상 착륙':entry<7.4?'지면 접촉':'화성 불시착')
+      set(caption.lastElementChild,entry<1.42?side+' 날개 파손 · 엔진 손상':entry<2.79?'2차 폭발 · 주 엔진 정지':
+        entry<4.4?'대기권 진입':entry<contact?'비상 착륙':entry<7.42?'지면 접촉':'화성 불시착 · 해치 개방')
       return
     }
     set(speed,Math.round(s.speed)+' m/s')
     set(boost,'부스트 '+Math.ceil(s.boost)+'%')
-    set(cameraButton,(firstPerson?'외부 시점':'조종석')+(document.body.classList.contains('touch')?'':'　C'))
+    const touch=document.body.classList.contains('touch')
+    set(cameraButton,(firstPerson?'외부 시점':'조종석')+(touch?'':'　C'))
     if(state.warning){
+      if(scanningAlert){
+        ui.classList.add('danger')
+        set(timer,'충돌 경보')
+      }
       set(lead,state.incoming.side<0?'좌측':'우측')
       set(hint,'후방 파편 접근 · 충격에 대비하세요')
     }else if(!target){
+      // An overshot signal can be recovered. The flight clock is still running.
+      set(timer,state.count===3?'조사 완료':'남은 비행 시간')
+      set(seconds,state.remaining.toFixed(1)+' s')
       set(lead,'루미')
-      set(hint,state.count===3?'신호 3개 회수 완료':'놓친 신호는 기수를 돌려 다시 접근하세요')
+      set(hint,state.count===3?'신호 3개 회수 완료':touch?'제동 후 선회해 다시 접근하세요':'S로 제동 후 X로 후진하세요')
+    }else if(phase==='scan'&&!s.align&&s.speed>=28&&state.elapsed-state.lastSignalTime>1.33){
+      // An external camera looks down at the ship. Use the nose, not the
+      // screen centre, to decide whether altitude correction is necessary.
+      const dx=target.x-s.x,dz=s.z-target.z
+      const ahead=dx*Math.sin(s.bearing)+dz*Math.cos(s.bearing)
+      const side=dx*Math.cos(s.bearing)-dz*Math.sin(s.bearing)
+      const height=(target.y-s.y)*Math.cos(s.pitch)-ahead*Math.sin(s.pitch)
+      if(ahead>0&&Math.abs(height)>Math.max(state.radius,Math.abs(side))){
+        set(lead,touch?'가속 + 정렬':height>0?'↑':'↓')
+        set(hint,touch?'다시 길게 눌러 정렬하세요':'기수 조절 · G를 길게 눌러 정렬')
+      }else if(alignTarget!==null&&(ahead<0||Math.abs(side)>state.radius)){
+        set(lead,touch?'가속 + 정렬':'G')
+        set(hint,'다시 길게 눌러 정렬하세요')
+      }
     }
   }
   function render(){

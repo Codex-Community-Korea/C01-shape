@@ -12,7 +12,7 @@ import {createKiteDebris} from '../race/kite-debris.mjs'
 import {createKiteWreck} from '../race/kite-wreck.mjs'
 import {createIgnition} from '../race/ignition.mjs'
 import {createDescent} from '../race/descent.mjs'
-import {createHomecoming} from '../race/homecoming.mjs'
+import {createHomecoming,approachWater} from '../race/homecoming.mjs'
 import {createCinemaAudio} from '../race/cinema-audio.mjs'
 
 const {smoothstep:smooth,clamp}=T.MathUtils
@@ -46,7 +46,8 @@ export function createKiteFlight(){
   scene.add(orbit.scene,cinema,camera)
   const far=camera.far,haze=new T.Color(0xa7cff4)
   const pose={speed:0}
-  let race,craft,launch,entry,sea,spray,sound,seaAge=0,disposed=false
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+  let race,craft,launch,entry,sea,sound,seaAge=0,settling=0,disposed=false
   let debris,wreck,overlays
   function unlock(){
     if(disposed)return
@@ -68,8 +69,8 @@ export function createKiteFlight(){
     entry?.dispose()
     sea?.dispose()
     effects.update(null)
-    launch=entry=sea=spray=null
-    seaAge=0
+    launch=entry=sea=null
+    seaAge=settling=0
     if(cinema.visible){
       orbit.scene.add(craft.root)
       cinema.visible=false
@@ -79,29 +80,6 @@ export function createKiteFlight(){
       camera.updateProjectionMatrix()
     }
     silence()
-  }
-  function showSea(t,time){
-    if(!sea){
-      entry?.dispose()
-      entry=null
-      sea=createHomecoming(cinema,race)
-      spray=cinema.getObjectByName('contact-spray')
-    }
-    const age=Math.max(0,t-9.35)
-    spray.visible=t>=9.35
-    if(age>seaAge)sea.update(race,age-seaAge)
-    seaAge=age
-    const s=race.ship,glide=1-smooth(t,8.86,9.35),turn=smooth(t,8.9,10)
-    const bob=.22*Math.sin(10*age)*Math.exp(-3.9*age)+.045*Math.sin(time*2.4)
-    const rise=glide*4.2+bob
-    craft.root.position.set(s.x,s.y-.7+rise,s.z)
-    craft.root.rotation.set(.033*glide,-s.bearing*turn,.02*Math.sin(time*2.5),'YXZ')
-    pose.speed=89*glide
-    craft.update(pose)
-    detail.update(pose,time)
-    const arm=(10.6+1.4*turn)*Math.min(2.05,Math.max(1,1.02/camera.aspect))
-    camera.position.set(s.x+arm*Math.sin(.72*turn),s.y+2.43+rise+.41*turn,s.z+arm*Math.cos(.72*turn))
-    camera.lookAt(s.x,s.y-.47+rise,s.z)
   }
   function arrive(t,time){
     if(!cinema.visible){
@@ -115,11 +93,33 @@ export function createKiteFlight(){
     }
     // The space dome disappears when the cloud bank reaches the camera.
     scene.background=t>=7.83?haze:null
-    if(t>=8.9){showSea(t,time);return}
-    entry??=createDescent(cinema,race)
-    entry.update(t,craft,camera)
-    pose.speed=275-186*smooth(t,7.31,9.58)
+    if(t>=8.68){
+      // Restore a settled cutter directly when resuming a completed ticket.
+      const restored=!sea&&t>=10
+      sea??=createHomecoming(cinema,race)
+      seaAge=restored||reduced?.matches?6:t>=10?Math.max(seaAge,.34):t-9.66
+      if(entry){
+        entry.update(t,craft,camera)
+        entry.dispose()
+        entry=null
+      }
+      approachWater(race,seaAge,craft,camera)
+      pose.speed=103*clamp(-seaAge/.98,0,1)
+    }else{
+      entry??=createDescent(cinema,race)
+      entry.update(t,craft,camera)
+      pose.speed=275-186*smooth(t,7.31,9.58)
+    }
     detail.update(pose,time)
+  }
+  // Finish the rebound behind the result controls. Bound its rate and lifetime.
+  function settle(dt){
+    if(disposed||!sea||seaAge>=2.6||reduced?.matches||!(dt>0))return false
+    settling+=dt
+    if(settling<1/30)return false
+    seaAge=Math.min(2.6,seaAge+settling)
+    settling=0
+    return approachWater(race,seaAge,craft,camera)
   }
   function breakUp(progress){
     if(!wreck){
@@ -141,7 +141,7 @@ export function createKiteFlight(){
     const crash=!!next.wreck
     const t=clamp(progress,0,1)*(ignition?4.25:10)
     const changed=next!==race
-    if(changed||launch&&!ignition||wreck&&!crash||cinema.visible&&(!landing||sea&&t<8.9))reset()
+    if(changed||launch&&!ignition||wreck&&!crash||cinema.visible&&(!landing||sea&&t<8.68))reset()
     if(changed||!ignition&&!landing&&!wreck){
       race=next
       craft=orbit.render(link,time,low,0,ignition||landing||crash?0:view)
@@ -159,7 +159,8 @@ export function createKiteFlight(){
     if(ignition){
       launch??=createIgnition(orbit.scene,race)
       launch.update(t,craft,camera)
-      pose.speed=Math.min(320,t*180)*(1-smooth(t,2.74,4.21))
+      orbit.launchView(race,time)
+      pose.speed=320*smooth(t,.1,.74)*(.32+.68*smooth(t,1.02,2.63))*(1-smooth(t,3.44,4.21))
       detail.update(pose,time)
     }else if(crash)breakUp(progress)
     else if(landing)arrive(t,time)
@@ -184,5 +185,5 @@ export function createKiteFlight(){
     sun.dispose()
     scene.clear()
   }
-  return {scene,camera,render,unlock,silence,dispose}
+  return {scene,camera,render,settle,unlock,silence,dispose}
 }

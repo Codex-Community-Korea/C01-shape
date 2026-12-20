@@ -130,3 +130,8 @@
  #pursuitHud [data-act=skip-lessons]{font-size:12px;padding-inline:8px}
  #pursuitHud [data-act=skip-lessons] kbd{display:none}
 }
+#pursuitHud [data-act=begin-drill]{margin-top:8px;padding:5px 18px;min-height:38px;color:#06192c;background:var(--aqua);border:none}
+@media(max-width:590px) and (orientation:portrait){
+ .touch #pursuitHud.is-learning .pu-objective{top:calc(var(--top) + 100px)}
+ #pursuitHud.is-learning .pu-flight{font-size:11px}
+}

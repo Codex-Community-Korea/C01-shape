@@ -29,7 +29,7 @@ function valid(r) {
   }
   if (r.status !== 'abort') return false
   if (r.mode === 'service' || r.mode === 'victory') return r.chapter === 3
-  return ['play','paused','lost'].includes(r.mode)
+  return (['play','paused','lost'].includes(r.mode)||r.mode==='armory'&&r.chapter<7)
 }
 
 export function readReport(input) {

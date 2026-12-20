@@ -3,7 +3,7 @@ import {createView} from './view.mjs'
 import {createSound} from './sound.mjs'
 import {createReport} from './report.mjs'
 export const bindings=['KeyA','KeyS','KeyD','KeyW','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
-  'ShiftLeft','ShiftRight','KeyQ','KeyE','KeyP','KeyK','KeyM','Digit1','Digit2','Digit3','Digit4','Digit5','Escape','Enter','Space']
+  'ShiftLeft','ShiftRight','KeyQ','KeyE','KeyP','KeyK','KeyM','KeyB','KeyV','Digit1','Digit2','Digit3','Digit4','Digit5','Escape','Enter','Space']
 
 // The host owns pausing the campaign and any decision about rewards.
 // An embedded run reports only once. No storage, race ledger or route is mutated.
@@ -143,7 +143,7 @@ export function mountSortie(root,team,options={}){
       bank-=dt
     }
     if(g.mode!=='play'&&(held.size||g.stick))clear()
-    const frozen=g.mode==='paused'||g.mode==='lost'
+    const frozen=g.mode==='paused'||g.mode==='lost'||g.mode==='armory'
     if(!frozen)sceneTime+=seconds
     sound.update(music(),g.mode==='play')
     view.draw(frozen?0:seconds,sceneTime)
@@ -169,6 +169,7 @@ export function mountSortie(root,team,options={}){
     return {ready:true,mode:g.mode,chapter:g.chapter,phase:g.phase,points:g.points,kills:g.kills,
       hp:g.hp,shield:g.ship.shield,ammo:g.ship.ammo,shots:g.ship.shots,energy:Math.round(g.energy),
       lock:g.lock?.kind??'',weapon:g.weapon,x:+g.ship.x.toFixed(2),y:+g.ship.y.toFixed(2),
+      barrier:g.barrier,laser:!!g.laser,modules:{...g.ship.modules},stock:{...g.stock},
       reentry:g.reentry&&{passed:g.reentry.passed,missed:g.reentry.missed,heat:Math.round(g.reentry.heat),
         aligned:g.reentry.aligned,target:g.reentry.target},
       time:+g.t.toFixed(2),retries:g.retries,grazes:g.grazes,flux:g.flux,bossHp:g.boss?.hp??0}

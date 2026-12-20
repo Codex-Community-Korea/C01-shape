@@ -320,7 +320,7 @@ export function createTerraAtmosphere(scene,ground){
 
 // Each row is [delay, duration, start Hz, end Hz, level, attack]. Zero
 // frequency denotes filtered air, with the fourth column setting its colour.
-// One short mono buffer per cue keeps the number of active voices bounded.
+// A chord and its foley share one short buffer and a single playback voice.
 const foley={
   harvest:[[0,.26,720,940,.065,.01],[.082,.42,1175,1171,.04,.013]],
   seed:[[0,.25,0,.58,.087,.01],[.08,.48,311,640,.047,.07],[.19,.28,932,1280,.03,.04]],
@@ -339,6 +339,13 @@ const foley={
   shield:[[0,.24,935,271,.056,.01],[.04,.38,0,.6,.078,.041]],
   supply:[[0,.2,175,75,.088,.007],[.02,.42,0,.24,.17,.04]],
   geyser:[[0,1.18,0,.31,.234,.48],[.23,.96,0,.8,.067,.28],[0,.78,61,133,.046,.17]],
+  vortex:[[0,.81,0,.14,.15,.18],[.1,.66,0,.53,.055,.28],[.02,.8,97,344,.036,.11]],
+  pet1:[[0,.1,0,.66,.034,.012],[.018,.21,439,733,.052,.016],[.072,.18,937,849,.02,.015]],
+  pet2:[[0,.11,0,.69,.028,.013],[.023,.22,554,881,.048,.02],[.107,.19,986,737,.029,.013]],
+  pet3:[[0,.32,653,659,.041,.015],[.04,.37,775,784,.034,.02],[.081,.41,984,988,.031,.022]],
+  city:[[0,.68,391,392,.041,.021],[.103,.78,493,494,.04,.021],[.215,.91,586,587,.036,.023],[.347,1.11,880,876,.029,.059]],
+  wetland:[[0,.87,0,.26,.093,.128],[.046,.19,435,819,.044,.006],[.149,.23,593,1158,.031,.009],[.356,.31,783,1468,.021,.01]],
+  bloom:[[0,.28,612,1266,.038,.018],[.11,.53,989,988,.035,.039],[.17,.46,1319,1316,.019,.041]],
   storm:[[0,1.35,0,.09,.38,.51],[.11,1.27,0,.42,.076,.69]],
   fault:[[0,.17,415,392,.04,.007],[.16,.22,311,292,.035,.006]]
 }
@@ -366,6 +373,13 @@ function makeCue(ctx,id){
 // Interrupted scenes therefore cannot leave a sequence of queued sounds behind.
 function cueAt(a,b){
   const crosses=(prev,next,at)=>prev<at&&next>=at
+  if(a.kind===b.kind&&b.age>=a.age){
+    if(b.kind==='vortex'&&b.launched&&!a.launched)return 'vortex'
+    if(b.kind==='herd'&&Number.isInteger(b.pets)&&b.pets>a.pets&&b.pets<=3)return 'pet'+b.pets
+  }
+  if(a.celebration===null&&b.celebration!==null)return 'city'
+  if(a.wetland===0&&b.wetland>0)return 'wetland'
+  if(crosses(a.wetland,b.wetland,1))return 'bloom'
   if(crosses(a.breath,b.breath,.74))return 'unseal'
   if(crosses(a.breath,b.breath,2.16))return 'inhale'
   if(crosses(a.breath,b.breath,3.24))return 'exhale'
@@ -388,20 +402,28 @@ function cueAt(a,b){
 }
 
 export function createTerraSound(radio){
-  const clips=new Map(),playing=new Set()
+  const clips=new Map(),playing=new Map()
   let previous
   function reset(){
     previous=null
-    for(const voice of playing){
+    for(const [voice,pan] of playing){
       voice.onended=null
       try{voice.stop()}catch{}
       voice.disconnect()
+      pan?.disconnect()
     }
     playing.clear()
   }
   function render(e,t,time,hour,low,context={}){
     const output=radio?.effectsOutput,ctx=output?.context
-    if(!t||ctx?.state!=='running'||radio.muted||context.paused||globalThis.document?.hidden){
+    const silent=!t||radio?.muted||context.paused||globalThis.document?.hidden
+    // After a B-menu action the radio resumes just after the first world draw.
+    // Keep that edge for one frame only, never across a mute, tab hide or reload.
+    if(!silent&&!output&&previous&&!previous.wait){
+      previous.wait=true
+      return
+    }
+    if(silent||ctx?.state!=='running'){
       if(previous)reset()
       return
     }
@@ -412,7 +434,9 @@ export function createTerraSound(radio){
       comet:t.comet??-1,impact:t.impact,rain:t.rain,
       breath:t.firstBreath>0?6.5-t.firstBreath:-1,
       flight:t.arrival==null?-1:t.arrival*14,
-      kind:event?.kind,age:event?.age,countered:event?.countered,damaged:t.utilities?.damaged
+      launched:event?.launched,pets:event?.pets??0,x:event?.x,z:event?.z,
+      celebration:Number.isFinite(t.celebration)?t.celebration:null,wetland:t.wetland??0,
+      kind:event?.kind,age:event?.age??0,countered:event?.countered,damaged:t.utilities?.damaged
     }
     const prev=previous
     if(!prev||prev.e!==e||prev.checkpoint!==next.checkpoint||next.shotTime<prev.shotTime||
@@ -428,10 +452,29 @@ export function createTerraSound(radio){
       if(!clips.has(id))clips.set(id,makeCue(ctx,id))
       const voice=ctx.createBufferSource()
       voice.buffer=clips.get(id)
-      voice.connect(output)
-      voice.onended=()=>{playing.delete(voice);voice.disconnect()}
+      // The herd target advances immediately, so localise the reply at the
+      // creature just touched, using the previous frame's position.
+      let pan
+      const p=context.pilot,basis=context.camera?.matrixWorld?.elements
+      if(ctx.createStereoPanner&&p&&basis&&(id==='vortex'||id.startsWith('pet'))){
+        const x=prev.x-p.x,z=prev.z-p.z
+        const side=(x*basis[0]+z*basis[2])/Math.max(1,Math.hypot(x,z))
+        if(Number.isFinite(side)){
+          pan=ctx.createStereoPanner()
+          pan.pan.value=.42*side
+          if(id==='vortex'){
+            pan.pan.setValueAtTime(.42*side,ctx.currentTime)
+            pan.pan.linearRampToValueAtTime(-.47,ctx.currentTime+.19)
+            pan.pan.linearRampToValueAtTime(.43,ctx.currentTime+.48)
+            pan.pan.linearRampToValueAtTime(0,ctx.currentTime+.8)
+          }
+          pan.connect(output)
+        }
+      }
+      voice.connect(pan??output)
+      voice.onended=()=>{playing.delete(voice);voice.disconnect();pan?.disconnect()}
+      playing.set(voice,pan)
       voice.start()
-      playing.add(voice)
     }catch{reset()}
   }
   return {reset,render}

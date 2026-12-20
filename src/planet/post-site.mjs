@@ -1,4 +1,5 @@
 import {SIZE,wrap,delta,distance} from './terrain.mjs'
+import {waterAt} from './waterline.mjs'
 
 // Bearings increase clockwise from north. The pilot looks forward while
 // the rover deploys to starboard, clear of the route ahead.
@@ -9,16 +10,26 @@ const centre=n=>wrap(Math.floor(n)+.5)%SIZE
 const depot={x:134.55,z:142.4}
 const corners=[[-.37,-.37],[.37,-.37],[-.37,.37],[.37,.37]]
 
-function foundation(ground,site,level,water){
+// Existing posts keep their original height. A change to the terrain or
+// local shoreline can disable the supply without consuming another kit.
+export function supportedPost(ground,site,water=-Infinity){
   const {x,y,z}=site
-  if(!Number.isFinite(y)||!(y>water)||Math.abs(y-level)>1.6)return false
+  if(!Number.isFinite(y)||!(y>waterAt(ground,site,water)))return false
+  if(!(Math.abs(ground.height(x,z)-y)<1e-6))return false
   if(!(ground.slope(x,z)<.28))return false
   // The centre alone can miss a ledge or a submerged corner on the diagonal
   // of a terrain triangle. Sample the actual base and its four approaches.
   for(const [dx,dz] of corners){
-    const h=ground.height(x+dx,z+dz)
-    if(!(h>water&&Math.abs(h-y)<=1))return false
+    const corner={x:wrap(x+dx),z:wrap(z+dz)}
+    const h=ground.height(corner.x,corner.z)
+    if(!(h>waterAt(ground,corner,water)&&Math.abs(h-y)<=1))return false
   }
+  return true
+}
+
+function foundation(ground,site,level,water){
+  const {x,y,z}=site
+  if(Math.abs(y-level)>1.6||!supportedPost(ground,site,water))return false
   for(const sign of [-1,1]){
     const east=ground.height(wrap(x+sign),z)
     const south=ground.height(x,wrap(z+sign))

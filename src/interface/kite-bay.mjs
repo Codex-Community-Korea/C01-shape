@@ -7,7 +7,7 @@ import {createDockAudio} from '../pilot/dock-audio.mjs'
 import {createKiteRefit} from '../pilot/refit.mjs'
 import {applyFrame,decodeFit,encodeFit,frames,weapons,barriers,partKeys} from '../pilot/kite-fit.mjs'
 import {launch} from '../pilot/flight.mjs'
-import {installations,drillReady} from '../surface/economy.mjs'
+import {installations,drillReady,needsDrill} from '../surface/economy.mjs'
 import {affordable,bill} from '../surface/work.mjs'
 import './kite-bay.css'
 
@@ -72,7 +72,7 @@ function workshop(e,gear,canUpgrade){
   return nodes.map(node=>{
     const {key,level,active,name,effect}=node
     const next=level===gear.modules[key]+1
-    const locked=!next||level===2&&!drillReady(e)
+    const locked=!next||needsDrill(e,key)
     const canFit=canUpgrade&&next&&affordable(e,key)
     const label=active?'장착 완료':!canUpgrade?'지상 전용':!next?'1단계 필요':locked?'드릴 필요':canFit?'장착':'추적'
     const price=next?bill(key,e,shortNames):active?'':node.cost
@@ -123,7 +123,7 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
       <section class="kb-preview">
         <div class="kb-view">
           <canvas aria-label="기체를 좌우로 드래그해 회전하세요"></canvas>
-          <div class="kb-caption"><span>01　 /　 KITE</span><strong data-kb="frameName"></strong></div>
+          <div class="kb-caption"><span>01　 /　 KITE</span><strong data-kb="frameName"></strong><small data-kb="livery" aria-label="흰색과 주황색 기본 도장">세라믹 도장</small></div>
           <div class="kb-view-tools"><button data-station aria-pressed="false">정거장</button><button data-auto>자동 회전</button></div>
           <button data-dock-practice hidden disabled>도킹 연습　↗</button>
           <div class="kb-camera">${Object.entries(lookouts).map(([id,label])=>'<button data-look="'+id+'">'+label+'</button>').join('')}</div>
@@ -172,6 +172,7 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
       station??=stationPreview()
       bay.setAuto(false)
     }
+    ui.livery.hidden=visible
     train.disabled=train.hidden=!visible
     orbital=visible
     zoom=false
@@ -199,9 +200,10 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     ui.advice.textContent=notes[frame]
     ui.count.textContent=installations(economy)+' / 8'
     const stock=Object.entries(shortNames).filter(([id])=>economy.bag[id]>0).map(([id,name])=>name+' '+economy.bag[id])
-    ui.stock.textContent=stock.length?'보유 광물　'+stock.join(' · '):'보유 광물 없음'
+    ui.stock.textContent=economy.unlimited===true?'자원 무제한 · 자재 소모 없음':stock.length?'보유 광물　'+stock.join(' · '):'보유 광물 없음'
     ui.tree.innerHTML=workshop(economy,gear,canUpgrade)
-    ui.drill.textContent=!canUpgrade?'부품 강화는 화성 지상에서만 가능합니다.':drillReady(economy)?'드릴 Mk.III 가동　·　심층 광물 채굴 가능':'부품 두 개를 장착하면 심층 채굴과 2단계 강화가 열립니다.'
+    ui.drill.textContent=!canUpgrade?'부품 강화는 화성 지상에서만 가능합니다.':drillReady(economy)?'드릴 Mk.III 가동　·　심층 광물 채굴 가능':
+      economy.unlimited===true?'부품을 두 번 장착하면 심층 채굴이 열립니다.':'부품 두 개를 장착하면 심층 채굴과 2단계 강화가 열립니다.'
   }
   function render(now){
     if(disposed)return
@@ -224,6 +226,8 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     if(orbital)focus('all')
     const duration=bay?.depart()??0
     if(!duration)return Promise.resolve(true)
+    if(!muted)sound.unlock()
+    sound.play('accept')
     sound.play('depart')
     root.classList.add('kb-leaving')
     for(const b of root.querySelectorAll('button'))b.disabled=true
@@ -234,17 +238,18 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
   }
   root.addEventListener('click',e=>{
     const target=e.target.closest('button')
-    if(disposed||practice||!target||target.disabled)return
+    if(disposed||practice||!target||target.disabled||target.getAttribute('aria-disabled')==='true')return
     if(target===skip){finish?.(true);return}
     if(leaving)return
     if(!muted)sound.unlock()
     const {look,group,choice,fit}=target.dataset
     if(look){focus(look);sound.play('focus')}
     if(target===train&&orbital){
-      sound.play('focus')
+      sound.play('hatchOpen')
       practice=createDockPractice({root,renderer,sound,close(){
         practice.dispose()
         practice=null
+        sound.play('hatchClose')
         train.focus({preventScroll:true})
       }})
       return
@@ -252,17 +257,18 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     if(target===stationButton){
       if(orbital)focus('all')
       else viewStation(true)
-      sound.play('focus')
+      sound.play(orbital?'comm':'hatchClose')
     }
     if(target===auto){
       if(orbital)zoom=!zoom
       else bay.setAuto(!bay.auto)
-      sound.play('focus')
+      sound.play(orbital&&zoom?'comm':'focus')
     }
     if(group){
       if(gear[group]!==choice){
         const {frame,weapon,barrier}=gear
         onChange({frame,weapon,barrier,[group]:choice})
+        if(disposed)return
         refresh()
       }
       focus(groupLook[group])
@@ -272,13 +278,20 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     if(canUpgrade&&fit&&affordable(economy,fit)){
       const before=economy.upgrades[fit]
       onInstall(fit)
+      if(disposed)return
       refresh()
       focus(fit)
       if(economy.upgrades[fit]>before){
         sound.play('fit')
         ui.drill.textContent='장착 완료　·　'+ui.drill.textContent
       }
-      launchButton.focus({preventScroll:true})
+      // A second Enter on the replaced card must not launch a flight or buy another tier.
+      const slot=ui.tree.querySelector('[data-part="'+fit+'"][data-level="'+target.dataset.level+'"]')
+      if(slot.disabled){
+        slot.disabled=false
+        slot.setAttribute('aria-disabled','true')
+      }
+      slot.focus({preventScroll:true})
     }
   })
   function key(e){

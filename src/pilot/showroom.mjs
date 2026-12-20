@@ -4,6 +4,7 @@ import {createCraft} from './craft.mjs'
 import {addAirframeDetail} from './airframe-detail.mjs'
 import {createFittings} from './fittings.mjs'
 import {createDockKit} from './dock-kit.mjs'
+import {createBerthExit} from './berth-exit.mjs'
 
 const tau=Math.PI*2
 const iron=0x172c38, steel=0x48616c, edge=0x789099, slot=0x07141d
@@ -382,7 +383,7 @@ export function createShowroom(canvas,renderer=new T.WebGLRenderer({canvas,antia
       const turn=Math.PI-yaw
       const delta=Math.atan2(Math.sin(turn),Math.cos(turn))
       transition=null
-      departure={started:clock,yaw,delta,from:{...pose},runway:openRunway(scene)}
+      departure={started:clock,yaw,delta,from:{...pose},runway:openRunway(scene),exit:createBerthExit(scene)}
     }
     return Math.max(0,departureSeconds-(clock-departure.started))
   }
@@ -413,6 +414,7 @@ export function createShowroom(canvas,renderer=new T.WebGLRenderer({canvas,antia
     camera.lookAt(aim)
     camera.zoom=T.MathUtils.lerp(from.zoom,.88,move)*Math.min(1,camera.aspect/1.85)
     camera.updateProjectionMatrix()
+    departure.exit.update(t,craft,camera)
     renderer.render(scene,camera)
   }
   function update(time=0) {
@@ -455,6 +457,7 @@ export function createShowroom(canvas,renderer=new T.WebGLRenderer({canvas,antia
     if(drag) up({pointerId:drag.id})
     for(const [name,fn] of Object.entries(input)) canvas.removeEventListener(name,fn)
     canvas.style.touchAction=oldTouchAction
+    departure?.exit.dispose()
     departure?.runway.dispose()
     kit.dispose()
     fittings.dispose()

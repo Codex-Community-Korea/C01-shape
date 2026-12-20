@@ -15,7 +15,7 @@
 #kiteBay header small{margin-left:auto;letter-spacing:.1em}
 #kiteBay button{background:var(--steel);border:1px solid var(--line);padding:7px;min-height:38px;font-weight:650;border-radius:4px;outline-offset:-2px}
 #kiteBay button:disabled{cursor:default;color:#91a7b9;background:#0d1d2b}
-#kiteBay button:not(:disabled):hover,#kiteBay button[aria-pressed=true]{background:#1c4753;color:var(--aqua);border-color:var(--aqua)}
+#kiteBay button:not(:disabled,[aria-disabled=true]):hover,#kiteBay button[aria-pressed=true]{background:#1c4753;color:var(--aqua);border-color:var(--aqua)}
 #kiteBay .kb-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.38fr) minmax(380px,1fr);gap:var(--gap);padding:var(--gap)}
 #kiteBay .kb-preview,#kiteBay .kb-work{display:flex;flex-direction:column;gap:var(--gap);overflow:auto;scrollbar-width:thin;touch-action:pan-y;overscroll-behavior:contain}
 #kiteBay .kb-group{flex:none}
@@ -25,6 +25,8 @@
 #kiteBay .kb-caption{position:absolute;top:var(--gap);left:var(--gap);text-shadow:0 2px 6px #061420;pointer-events:none}
 #kiteBay .kb-caption span{font:700 .85em var(--mono);letter-spacing:.16em;color:var(--aqua)}
 #kiteBay .kb-caption strong{display:block;font-size:1.6em;margin-top:.15em}
+#kiteBay .kb-caption small{font-size:.8em;color:#f8efe0;line-height:1.8}
+#kiteBay .kb-caption small::before{content:'';display:inline-block;width:1.4em;height:.65em;border-left:.5em solid #f56825;background:#f8efe0;margin-right:.5em;transform:skew(-18deg)}
 #kiteBay .kb-camera{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:3px;white-space:nowrap}
 #kiteBay .kb-view button{background:#041323dc;padding:6px clamp(7px,1vw,16px);font-size:.9em;min-height:33px}
 #kiteBay .kb-view-tools{position:absolute;top:var(--gap);right:var(--gap);display:flex;gap:4px}
@@ -33,6 +35,9 @@
 #kiteBay [data-station][aria-pressed=true]{background:#165a65;color:#d0ffff}
 
 #kiteBay .kb-instruments{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;color:#b5ccde;font-size:.86em}
+@media(max-width:480px),(min-width:651px) and (max-width:930px){
+ #kiteBay .kb-instruments{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 #kiteBay .kb-instruments span{padding:.7em .45em;background:#081927cc;text-align:center;white-space:nowrap}
 #kiteBay .kb-instruments strong{display:block;color:#fff;font:700 1.35em var(--mono);margin-top:.25em}
 #kiteBay .kb-instruments small{color:var(--aqua);font-size:.66em}
@@ -87,6 +92,10 @@
  #kiteBay .kb-view button{padding:5px 6px;font-size:11px}
  #kiteBay .kb-tree button{padding:6px}
  #kiteBay .kb-tree b{font-size:12px}
+}
+@media(max-width:350px),(min-width:651px) and (max-width:780px){
+ #kiteBay .kb-camera{gap:2px}
+ #kiteBay .kb-camera button{padding-inline:4px;font-size:11px}
 }
 @media(max-aspect-ratio:1/1),(max-width:650px){
  #kiteBay .kb-body{display:block;overflow:auto;scrollbar-width:thin;touch-action:pan-y;overscroll-behavior:contain}

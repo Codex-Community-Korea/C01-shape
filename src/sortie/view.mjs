@@ -1,10 +1,12 @@
 import * as T from 'three'
+import {createFittings} from '../pilot/fittings.mjs'
 import {createWorld} from './world.mjs'
 import {createCreature} from './creatures.mjs'
 import {createObstacle} from './obstacles.mjs'
 import {createHUD} from './hud.mjs'
 import {createReentry} from './reentry.mjs'
 import {createLight} from './light.mjs'
+import {createLaser} from './laser.mjs'
 
 const {min,max,sin,cos,PI,abs}=Math
 const V=T.Vector3
@@ -12,6 +14,15 @@ const obstacle=new Set(['rock','ice','gate','exit','heart'])
 const axis=new V(0,0,1)
 const vec=new V()
 const dummy=new T.Object3D()
+
+// An embedded game may supply its own model or own the equipment mount.
+function freeFittings(craft,index) {
+  const root=craft.root,bank=root.getObjectByName('bank')
+  if(!Number.isInteger(index)||index<0||index>5||root.getObjectByName('fittings')||
+    bank?.parent!==root||!bank.children.some(o=>o.name==='canopy')||
+    bank.children.filter(o=>o.name==='exhaust').length!==4)return null
+  return createFittings(craft,index)
+}
 
 // A small number of dynamic batches handle projectiles, sparks and tells.
 // Simulation objects have no renderer state and are safe to replay headlessly.
@@ -66,6 +77,7 @@ export function createView(root,g,createCraft,low){
   const reentry=createReentry(scene)
   const corridor=scene.getObjectByName('Return corridor')
   let current=g.ship.index,craft=createCraft(current)
+  let fittings=freeFittings(craft,current)
   scene.add(craft.root)
   const hud=createHUD(root,g,camera)
   const models=new Map()
@@ -76,6 +88,7 @@ export function createView(root,g,createCraft,low){
   const ball=batch(scene,new T.IcosahedronGeometry(1,1))
   const shieldFan=shield(scene)
   const light=createLight(scene)
+  const laser=createLaser(scene)
   let engines=[]
   function exhaust(){
     engines=[]
@@ -173,12 +186,16 @@ export function createView(root,g,createCraft,low){
   let width,height,z=18
   function draw(dt,time){
     if(current!==g.ship.index){
+      fittings?.dispose()
       craft.dispose()
       current=g.ship.index
       craft=createCraft(current)
+      fittings=freeFittings(craft,current)
       exhaust()
       scene.add(craft.root)
     }
+    fittings?.setModules({...g.ship.modules,barrier:g.barrier,
+      weapon:g.weapon===3?'laser':g.weapon===1?'scatter':'guided'})
     const w=root.clientWidth,h=root.clientHeight
     if(w<1||h<1)return
     if(width!==w||height!==h){
@@ -211,13 +228,15 @@ export function createView(root,g,createCraft,low){
     reentry.update(g)
     sync()
     projectiles(dt)
+    laser.update(g,dt)
     light.update(g,engines,dt,landing)
     renderer.render(scene,camera)
     hud.draw(time)
   }
   function dispose(){
     for(const m of models.values()){m.root.removeFromParent();m.dispose()}
-    craft.dispose();world.dispose();reentry.dispose();hud.dispose()
+    fittings?.dispose()
+    craft.dispose();world.dispose();reentry.dispose();laser.dispose();hud.dispose()
     scene.traverse(o=>{
       o.geometry?.dispose()
       if(o.material)for(const m of [o.material].flat())m.dispose()

@@ -81,14 +81,15 @@ function model(draw){
   return geo
 }
 
-function surface(weather,focus,power){
+function surface(weather,focus,power,sowing){
   const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})
   material.onBeforeCompile=shader=>{
     shader.uniforms.season=weather
     shader.uniforms.pilotFocus=focus
     shader.uniforms.nurseryPower=power
+    shader.uniforms.sowing=sowing
     const vars='uniform vec4 season; varying float glow; varying vec3 pilotView; varying vec4 grain;\n'
-    shader.vertexShader=vars+'uniform vec4 pilotFocus; attribute vec2 detail; attribute vec3 botany;\n#ifdef USE_INSTANCING\nattribute float birth;\n#endif\n'+
+    shader.vertexShader=vars+'uniform vec4 pilotFocus; attribute vec2 detail; attribute vec3 botany;\n#ifdef USE_INSTANCING\nuniform float sowing; attribute float birth;\n#endif\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         glow=detail.x;
@@ -110,6 +111,18 @@ function surface(weather,focus,power){
             if(botany.z>-.5) transformed=vec3(0.);
           } else if (birth>=0.) {
             transformed*=smoothstep(birth-.022,birth+.069,season.w);
+          } else if (birth<-1.) {
+            // The first shoots are timed to individual seed landings. The
+            // calyx stays closed until the stem has cleared its two leaves.
+            float age=sowing+birth+2.;
+            float bud=smoothstep(.39,.94,age);
+            if(position.y>.355){
+              transformed.xz*=.12+.88*bud;
+              transformed.y=.355+(transformed.y-.355)*bud;
+            }
+            transformed.xz*=smoothstep(.04,.57,age);
+            transformed.y*=smoothstep(.0,.46,age);
+            glow+=.54*(1.-smoothstep(.28,1.16,age));
           }
         #endif`)
     // Dissolve the foreground leaves in a narrow cone when a pilot passes
@@ -325,9 +338,108 @@ function batch(group,material,draw,n){
   return mesh
 }
 
+// Six hinged vanes on the cap. The long edge pivots about the brass pin,
+// keeping the blue guide lights visible from both the high and low camera.
+function vane(add){
+  add(drum,copper,0,0,0,.038,.164,.038,0,0,Math.PI/2)
+  add(box,dark,0,.135,0,.134,.263,.055)
+  add(box,ivory,0,.16,.031,.113,.219,.015)
+  add(box,copper,0,.278,0,.143,.045,.066)
+  add(box,mint,0,.158,.043,.035,.167,.011,0,0,0,1.6)
+  add(box,mint,0,.296,0,.083,.014,.069,0,0,0,1.2)
+  for(const x of [-.052,.052])add(box,0x67dfe1,x,.16,-.03,.013,.223,.008,0,0,0,.87)
+}
+
+function kernel(add){
+  add(pod,0xffbe49,0,0,0,.034,.055,.034,0,0,0,1.4)
+  add(leaf,0xfff5b6,0,.031,0,.028,.044,.028,0,0,0,2)
+  for(const side of [-1,1]){
+    add(leaf,0xfeffef,.021*side,-.059,0,.012,.067,.023,0,0,.34*side,.68)
+  }
+  add(leaf,0x64fbd8,0,-.105,0,.01,.095,.01,0,0,0,1.16)
+}
+
+function shoot(add){
+  herbs(add)
+  add(stem,0x42934a,0,.175,0,.013,.38,.013,0,0,0,.08,.23)
+  for(const a of [.3,Math.PI+.3]){
+    add.blade(0,.094,0,a,.226,.079,.137,.084,0x53c578,3,.38)
+    add.blade(0,.181,0,a+1.15,.144,.063,.124,.054,0xb3ec57,3,.29)
+  }
+  star(add,0,.36,0,.4,.104,.23)
+}
+
+function firstGarden(group,material,height,sowing,rng){
+  const count=38,pose=new T.Object3D(),up=new T.Vector3(0,1,0),velocity=new T.Vector3()
+  const arms=batch(group,material,vane,6),seeds=batch(group,material,kernel,count)
+  const bed=batch(group,material,shoot,count)
+  arms.boundingSphere=new T.Sphere(new T.Vector3(0,1.8,nozzleZ),.68)
+  seeds.boundingSphere=new T.Sphere(new T.Vector3(0,1.5,nozzleZ),4.7)
+  for(const mesh of [arms,seeds])mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const palette=[0xffed97,0xff97b6,0xb4ffff,0xfff2dc],color=new T.Color(),white=new T.Color()
+  const paths=[]
+  // Interleave the rows so low quality retains the whole arc. Keep the
+  // nursery on the north side, clear of the glass dome and its service path.
+  for(let i=0;i<count;i++){
+    const row=i%4,rank=Math.floor(i/4)
+    const a=-1.41+2.82*((rank*7%10)+.22+.49*(row%2)+.17*rng())/10
+    const r=.61+row*.55+.18*rng(),x=Math.sin(a)*r,z=nozzleZ-Math.cos(a)*r
+    const y=height(x,z),time=.8+.176*r+.16*rng(),launch=.39+.17*row+.81*rng()
+    const size=(.77+.61*rng())*(row===0?1.23:1)
+    paths.push({x,y,z:z-nozzleZ,time,launch,bend:(rng()-.5)*.39})
+    pose.position.set(x,y-.017,z)
+    pose.rotation.set(0,tau*rng(),0)
+    pose.scale.setScalar(size)
+    pose.updateMatrix()
+    bed.setMatrixAt(i,pose.matrix)
+    bed.geometry.attributes.birth.setX(i,-2-launch-time)
+    bed.setColorAt(i,color.setHex(palette[i%4]).lerp(white,.3))
+  }
+  bed.computeBoundingSphere()
+  const smooth=T.MathUtils.smoothstep
+  let last=-1
+  return (range,low,still)=>{
+    const clock=sowing.value
+    arms.visible=bed.visible=range<26
+    seeds.visible=!still&&range<26&&clock<3.27
+    if(!arms.visible)return
+    bed.count=low?20:count
+    if(last!==clock){
+      const lift=smooth(clock,0,.62),settle=smooth(clock,.62,.98)
+      const spread=.13+lift*1.53-.21*settle-.28*smooth(clock,3.31,4.92)
+      pose.scale.setScalar(1)
+      for(let i=0;i<6;i++){
+        const a=tau*i/6+.36*lift+.44*smooth(clock,.48,3.31)
+        pose.position.set(.205*Math.sin(a),1.798,nozzleZ+.205*Math.cos(a))
+        pose.rotation.set(spread,a,0,'YXZ')
+        pose.updateMatrix()
+        arms.setMatrixAt(i,pose.matrix)
+      }
+      arms.instanceMatrix.needsUpdate=true
+      last=clock
+    }
+    if(!seeds.visible)return
+    seeds.count=0
+    for(let i=0;i<bed.count;i++){
+      const {x,y,z,time,launch,bend}=paths[i],u=(clock-launch)/time
+      if(u<0||u>=1)continue
+      // Constant downward acceleration, with a small crosswind. Orient
+      // each winged seed along its own tangent, including the descent.
+      const lift=4.6*time*time,wind=bend*Math.sin(u*Math.PI),dy=y-2
+      pose.position.set(x*u+wind,2+u*(dy+lift*(1-u)),nozzleZ+z*u)
+      velocity.set(x+bend*Math.PI*Math.cos(u*Math.PI),dy+lift*(1-2*u),z).normalize()
+      pose.quaternion.setFromUnitVectors(up,velocity)
+      pose.scale.setScalar(.32+.68*smooth(u,0,.085))
+      pose.updateMatrix()
+      seeds.setMatrixAt(seeds.count++,pose.matrix)
+    }
+    seeds.instanceMatrix.needsUpdate=true
+  }
+}
+
 // Match the diagonal of every metre of terrain. One shader reveals the wet
 // speckled front, avoiding a second per-frame mesh and overlapping decals.
-function carpet(group,weather,height,arrival,shade){
+function carpet(group,weather,height,arrival,shade,sowing){
   const xyz=[],colors=[],indices=[],ages=[],roots=[]
   const tint=new T.Color()
   for(let z=-19;z<=7;z++)for(let x=-19;x<=14;x++){
@@ -357,10 +469,11 @@ function carpet(group,weather,height,arrival,shade){
   material.onBeforeCompile=shader=>{
     shader.uniforms.season=weather
     shader.uniforms.canopy=shade
+    shader.uniforms.sowing=sowing
     shader.vertexShader=`attribute float arrival; attribute vec2 roots;
       uniform float canopy[${treeOffsets.length}]; varying vec4 patchInfo;\n`+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\npatchInfo=vec4(position.xz,arrival,roots.y*canopy[int(roots.x)]);')
-    shader.fragmentShader='uniform vec4 season; varying vec4 patchInfo;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform vec4 season; uniform float sowing; varying vec4 patchInfo;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`
       #include <color_fragment>
       vec2 p=patchInfo.xy;
@@ -368,11 +481,30 @@ function carpet(group,weather,height,arrival,shade){
       float frond=sin(6.4*p.x+cos(8.1*p.y))+cos(4.2*p.y-3.7*p.x);
       float fiber=sin(52.*p.y+4.*sin(p.x*24.))*cos(37.*p.x-11.*p.y);
       float edge=season.w-patchInfo.z+.061*frond+.096*(grain-.5);
+      // Water follows shallow branching furrows on the actual terrain.
+      // Let the original moss front take over once the seedlings emerge.
+      float stream=0.,foam=0.;
+      if(sowing<5.){
+        vec2 d=p-vec2(0.,${nozzleZ});
+        float r=length(d);
+        float bed=(1.-smoothstep(2.57,3.63,r))*smoothstep(.73,1.61,-p.y);
+        float fade=bed*(1.-smoothstep(3.71,5.,sowing));
+        float age=sowing-.59-r*.52-.077*frond-.052*(grain-.5);
+        float branch=sin(5.6*d.x+1.63*sin(d.y*2.64)+2.2*d.y)+.29*frond;
+        float vein=1.-smoothstep(.035,.33,abs(branch+.065*fiber));
+        float wave=1.-smoothstep(.032,.28,abs(age));
+        stream=fade*smoothstep(-.14,.06,age)*(1.-smoothstep(.18,1.43,age))*(.35+.65*vein);
+        foam=fade*(wave*(.19+.45*vein+.35*grain)+vein*.46*(1.-smoothstep(0.,.18,abs(age-.49))));
+        edge=mix(edge,min(edge,age+.1),bed*(1.-smoothstep(-.21,.1,age)));
+        if(stream+foam>.035)edge=max(edge,.18);
+      }
       float cover=smoothstep(.0,.21,edge);
       if(edge<0. || grain<.007+.13*(1.-cover)) discard;
       diffuseColor.rgb*=(.69+.55*grain+.14*frond+.12*fiber-.25*season.y)*(1.-patchInfo.w);
       diffuseColor.rgb+=vec3(.139,.094,.005)*(1.-cover);
-      diffuseColor.rgb+=vec3(.062,.068,.013)*smoothstep(.48,1.1,fiber+.4*grain);`)
+      diffuseColor.rgb+=vec3(.062,.068,.013)*smoothstep(.48,1.1,fiber+.4*grain);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.014,.33,.37),stream);
+      totalEmissiveRadiance+=vec3(.33,.92,.78)*foam*(.67+.32*season.z);`)
   }
   const mesh=new T.Mesh(geo,material)
   mesh.name='Moss'
@@ -458,12 +590,12 @@ function weatherEffects(group,weather,height,rng){
     water.opacity=.23+.28*rain
     shower.geometry.setDrawRange(0,2*Math.round(drops*rain*(low?.45:1)))
     seeds.visible=!still&&(t.powered||weather.value.z>0)
-    dust.uniforms.power.value=t.powered?1:0
+    dust.uniforms.power.value=t.powered?clamp(((t.elapsed??5)-2.67)/1.75):0
     seeds.geometry.setDrawRange(0,low?62:124)
   }
 }
 
-function grove(group,material,weather,height,e,rng){
+function grove(group,material,weather,height,e,rng,sowing){
   const dome=e.buildings[2]
   const protectedSites=[
     ...deposits.map(p=>[p,1.15]),...campSites('escape').map(p=>[p,p.radius+.38]),
@@ -477,7 +609,7 @@ function grove(group,material,weather,height,e,rng){
     return Math.max((radius-3.8)/15+ripple,(z-3.7)*.4,(-z-16)*.42,(-x-16)*.43,(x-11)*.46)
   }
   const shade={value:new Float32Array(treeOffsets.length)}
-  const soil=carpet(group,weather,height,arrival,shade)
+  const soil=carpet(group,weather,height,arrival,shade,sowing)
   const pose=new T.Object3D(),color=new T.Color()
   function plant(mesh,i,x,z,size,age){
     pose.position.set(x,height(x,z)-.015,z)
@@ -530,13 +662,14 @@ export function createTerraformView(scene,ground){
   const weather={value:new T.Vector4()}
   const focus={value:new T.Vector4(0,0,0,0)}
   const power={value:0}
-  const material=surface(weather,focus,power)
+  const sowing={value:5}
+  const material=surface(weather,focus,power,sowing)
   const root=new T.Group(),wild=new T.Group()
   root.name='Terraforming'
   root.add(wild)
   scene.add(root)
   const pose=new T.Object3D(),tint=new T.Color()
-  let crop,update,previous,lastTime,wet
+  let crop,update,nursery,previous,lastTime,wet
   function reset(){
     root.visible=wild.visible=false
     lastTime=wet=0
@@ -549,7 +682,7 @@ export function createTerraformView(scene,ground){
     })
     wild.clear()
     root.clear().add(wild)
-    crop=update=previous=null
+    crop=update=nursery=previous=null
   }
   function render(e,t,time,hour,low=false,context={}){
     const site=e.buildings[2]
@@ -595,8 +728,11 @@ export function createTerraformView(scene,ground){
       batch(wild,material,seeder)
       shield(wild)
       const height=(dx,dz)=>ground.height(x+dx,z+dz)-root.position.y
-      update=grove(wild,material,weather,height,e,random(ground.seed+972))
+      update=grove(wild,material,weather,height,e,random(ground.seed+972),sowing)
+      nursery=firstGarden(wild,material,height,sowing,random(ground.seed+1563))
     }
+    sowing.value=still?5:Math.min(5,t.elapsed??5)
+    nursery(range,low,still)
     update(t,low||range>33,still)
   }
   reset()

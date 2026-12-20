@@ -17,16 +17,17 @@ function createSystems(host){
   const panel=document.createElement('button')
   panel.id='kiteSystems'
   panel.type='button'
+  panel.tabIndex=-1
+  panel.setAttribute('aria-keyshortcuts','B')
   panel.hidden=true
   panel.innerHTML='<span></span><b></b>'
   const [condition,action]=panel.children
   host.querySelector('.fh-route').append(panel)
-  const mode=host.querySelector('[data-f=mode]')
   const warning=host.querySelector('[data-f=alert]')
   const hint=host.querySelector('[data-f=hint]')
   const port=host.querySelector('[data-thrust=left]')
   const starboard=host.querySelector('[data-thrust=right]')
-  let held=null,previous,spares,completed=0
+  let held=null,previous,spares,lastStrike,completed=0
   function clear(){
     const id=held
     held=null
@@ -47,48 +48,59 @@ function createSystems(host){
     panel.hidden=true
   }
   function update(r){
-    if(r.sectorLabel)write(mode,'화성 탈출　/　'+r.sectorLabel)
     const s=r.ship,d=s.damage
     const touch=document.body.classList.contains('touch')
     if(previous!==r){
       clear()
       previous=r
       spares=s.spares
+      lastStrike=s.lastStrike
       completed=0
     }
     if(s.spares<spares)completed=s.noticeUntil??r.elapsed+1.7
+    if(lastStrike!==s.lastStrike){
+      lastStrike=s.lastStrike
+      completed=0
+    }
     spares=s.spares
     if(d&&spares!=null){
       const damaged=!!(d.hull||d.engine||d.left||d.right)
       const available=!!(spares&&(d.hull||d.engine))
       panel.hidden=false
-      panel.disabled=!available
       if(!available&&held!==null)clear()
+      if(panel.disabled===available)panel.disabled=!available
       panel.classList.toggle('damaged',damaged)
       panel.classList.toggle('repairing',s.repair>0||r.elapsed<completed)
       write(condition,damaged?'손상　선체 '+amount(d.hull)+' · 엔진 '+amount(d.engine)+'\n날개　좌 '+wing(d.left)+' · 우 '+wing(d.right):'선체 · 엔진 · 날개 정상')
       const status=s.repair>0?'수리 중 '+Math.min(99,Math.floor(100*s.repair))+'%':
-        r.elapsed<completed?'수리 완료':available?(touch?'여기 길게 눌러 수리':'B 1.5초 눌러 수리'):''
+        r.elapsed<completed?'수리 완료':available?(touch?'1.5초 꾹':'B 1.5초 눌러 수리'):''
       write(action,'수리 키트 '+spares+(status?'　'+status:''))
-    }else panel.hidden=true
+    }else{
+      clear()
+      panel.hidden=true
+    }
     const zone=r.zoneWarning,threat=r.threat
     const danger=threat?.seconds>0&&!threat.rock?.hit&&!threat.rock?.destroyed
     if(r.offCourse)return
-    if(zone?.eta>0&&!zone.rock?.hit&&!zone.rock?.destroyed&&
-       (!danger||zone.rock===threat.rock||zone.eta<=threat.seconds)){
+    // A nearby sector obstacle is not necessarily on a collision course.
+    // Never replace the predictor's dodge direction with an unrelated one.
+    if(zone?.eta>0&&!zone.rock?.hit&&!zone.rock?.destroyed&&(!danger||zone.rock===threat.rock)){
       const side=zone.side<0?'왼쪽':zone.side>0?'오른쪽':'정면'
-      write(warning,side+' '+zone.text+'　'+Math.max(.1,zone.eta).toFixed(1)+'초')
-      if(!danger||zone.rock!==threat.rock){
-        const right=zone.side<0
-        const move=zone.side===0?(touch?'◁ / ▷':'A / D'):right?(touch?'▷':'D'):(touch?'◁':'A')
-        write(hint,move+' 회피')
-        port.classList.toggle('advised',zone.side>0)
-        starboard.classList.toggle('advised',right)
+      const eta=danger?Math.min(threat.seconds,zone.eta):zone.eta
+      write(warning,side+' '+zone.text+'　'+(eta<.1?'<0.1':eta.toFixed(1))+'초')
+      if(!danger){
+        const claimed=r.missiles.some(m=>m.target===zone.rock)
+        const move=zone.side===0?(touch?'◁ / ▷':'A / D'):zone.side<0?(touch?'▷':'D'):(touch?'◁':'A')
+        write(hint,claimed?'요격 중':move+' 회피')
+        port.classList.toggle('advised',!claimed&&zone.side>0)
+        starboard.classList.toggle('advised',!claimed&&zone.side<0)
       }
       host.classList.add('fh-alert')
     }else if(!danger&&s.alarm&&r.elapsed<s.noticeUntil&&r.elapsed>=completed){
       write(warning,s.alarm)
       host.classList.add('fh-alert')
+    }else if(s.boostLock&&!host.classList.contains('fh-alert')){
+      write(hint,touch?'부스트를 놓아 충전':'Shift를 놓으면 부스트가 충전됩니다')
     }
   }
   return {hide,update,clear,get holding(){return held!==null}}
@@ -109,14 +121,23 @@ export function createKiteDeck(){
   const weapon=host.querySelector('[data-f=weapon]').firstChild
   const shield=host.querySelector('.fh-defense span').firstChild
   const originalWeapon=weapon.data,originalShield=shield.data
+  const energy=host.querySelector('.fh-energy span')
+  const originalEnergy=energy.textContent
   const bar=document.createElement('div')
   bar.id='kiteDeck'
   bar.hidden=true
+  bar.setAttribute('role','group')
+  bar.setAttribute('aria-label','시점과 비행 보조')
   bar.innerHTML='<button data-pilot="KeyC">조종석</button><button data-pilot="KeyV">시점</button><button data-pilot="KeyM">보조</button>'
   bar.insertAdjacentHTML('beforeend',
     '<button data-axis="Space">상승</button><button data-axis="KeyZ">하강</button><button data-pilot="KeyF">반전</button>'+
     '<button data-axis="KeyT">정밀</button><button data-axis="KeyX">후진</button><button data-pilot="KeyH">계기</button>')
   const [cockpit,zoom,stabilizer]=bar.children
+  for(const button of bar.children){
+    button.type='button'
+    button.tabIndex=-1
+    button.setAttribute('aria-keyshortcuts',(button.dataset.pilot||button.dataset.axis).replace(/^Key/,''))
+  }
   host.append(bar)
   let active=false,view=0,assist=true,minimal=false,range=0
   const tapped=new Set(),pointers=new Map()
@@ -126,8 +147,14 @@ export function createKiteDeck(){
     if(!button)return
     pointers.delete(e.pointerId)
     for(const other of pointers.values())if(other===button)return
+    if(e.type!=='pointerup')tapped.delete(button.dataset.axis)
     button.classList.remove('down')
   }
+  bar.addEventListener('click',e=>{
+    if(!active||host.hidden||!el('sheet').hidden||e.detail||e.pointerType)return
+    const {pilot,axis}=e.target.dataset
+    if(pilot||axis)tapped.add(pilot||axis)
+  })
   function clear(){
     tapped.clear()
     precise=false
@@ -140,7 +167,7 @@ export function createKiteDeck(){
   }
   bar.addEventListener('pointerdown',e=>{
     const button=e.target.closest('button')
-    if(!active||!button||e.button!==0)return
+    if(!active||!button||e.button!==0||host.hidden||!el('sheet').hidden)return
     e.preventDefault()
     if(button.dataset.pilot)tapped.add(button.dataset.pilot)
     else{
@@ -151,18 +178,34 @@ export function createKiteDeck(){
     }
   })
   for(const type of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(type,release)
+  function labels(){
+    const outside=view===3?views[range]:'조종석'
+    const next=views[(range+1)%3]
+    const trim=assist?'보조 켬':'보조 끔'
+    write(cockpit,outside)
+    write(zoom,next)
+    write(stabilizer,trim)
+    cockpit.setAttribute('aria-label',outside+' 시점으로 전환')
+    zoom.setAttribute('aria-label',next+' 시점으로 전환')
+    stabilizer.setAttribute('aria-pressed',String(assist))
+    stabilizer.setAttribute('aria-label','관성 보조')
+    keys.innerHTML='<kbd>Space</kbd> 상승　<kbd>Z</kbd> 하강　<kbd>F</kbd> 반전　<kbd>T</kbd> 정밀　<kbd>X</kbd> 후진<br>'+
+      '<kbd>C</kbd> '+outside+'　<kbd>V</kbd> '+next+'　<kbd>M</kbd> '+trim+'　<kbd>H</kbd> 계기　<kbd>⌫</kbd> 중단'
+  }
   function show(enabled){
     clear()
     systems.hide()
     vector.hidden=bar.hidden=!enabled
     if(active===enabled)return
     active=enabled
+    host.classList.toggle('kite-active',enabled)
     range=view=0
     minimal=false
     assist=true
     host.classList.remove('kite-minimal')
-    keys.innerHTML=enabled?'<kbd>Space</kbd> 상승　<kbd>Z</kbd> 하강　<kbd>F</kbd> 반전　<kbd>T</kbd> 정밀　<kbd>X</kbd> 후진<br>'+
-      '<kbd>C</kbd> 조종석　<kbd>V</kbd> 시점　<kbd>M</kbd> 보조　<kbd>H</kbd> 계기　<kbd>⌫</kbd> 중단':original
+    if(enabled)labels()
+    else keys.innerHTML=original
+    write(energy,originalEnergy)
     weapon.data=originalWeapon
     shield.data=originalShield
   }
@@ -173,10 +216,11 @@ export function createKiteDeck(){
     tapped.clear()
     if(f.pressed.has('KeyC'))view=view===3?range:3
     if(f.pressed.has('KeyV')){
-      if(view!==3)range=(range+1)%3
+      range=(range+1)%3
       view=range
     }
     if(f.pressed.has('KeyM'))assist=!assist
+    if(f.pressed.has('KeyC')||f.pressed.has('KeyV')||f.pressed.has('KeyM'))labels()
     if(f.pressed.has('KeyH'))minimal=!minimal
     host.classList.toggle('kite-minimal',minimal)
     f.assist=assist
@@ -189,9 +233,6 @@ export function createKiteDeck(){
   }
   function update(r){
     systems.update(r)
-    write(cockpit,view===3?'추적':'조종석')
-    write(zoom,views[view])
-    write(stabilizer,assist?'보조 켬':'보조 끔')
     const s=r.ship,vy=Math.round(s.vy??0)
     const target=r.offCourse?r.routeY:r.gates[r.next]?.y??s.y
     const dy=Math.round(target-s.y)
@@ -201,11 +242,12 @@ export function createKiteDeck(){
       Math.abs(dy)<=2?'고도 일치':(r.offCourse?'복귀 ':'목표 ')+(dy>0?'↑ ':'↓ ')+Math.abs(dy)+' m')
     vector.classList.toggle('turning',!!s.flipping||reversed)
     const arm=r.equipment
-    if(arm){
-      const name=weapons[arm.weapon]+' ',guard=barriers[arm.barrier]+' '
-      if(weapon.data!==name)weapon.data=name
-      if(shield.data!==guard)shield.data=guard
-    }
+    write(energy,s.boostLock?'놓기':s.damage?.engine>=.75?'고장':s.repair?'수리 중':
+      s.boostCooldown>0?'냉각 중':!s.boosting&&s.boost<100?'충전 중':originalEnergy)
+    const name=arm&&s.modules.missile?weapons[arm.weapon]+' ':originalWeapon
+    const guard=arm&&s.modules.shield?barriers[arm.barrier]+' ':originalShield
+    if(weapon.data!==name)weapon.data=name
+    if(shield.data!==guard)shield.data=guard
   }
   function record(progress,receipt){
     if(receipt?.reason==='wreck'){

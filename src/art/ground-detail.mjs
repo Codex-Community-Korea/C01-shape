@@ -4,23 +4,25 @@ import {addDrillGrip} from '../pilot/drill-grip.mjs'
 import {createDrillImpact} from '../pilot/drill-impact.mjs'
 import {createEscort} from '../pilot/escort.mjs'
 import {createLumiFlight} from '../pilot/lumi-flight.mjs'
+import {createSurfaceCombat} from '../pilot/surface-combat.mjs'
 import {createLumiRadio} from '../pilot/lumi-radio.mjs'
 import {suitWarning} from '../surface/suit.mjs'
 
 // The world owns the simulation, clock, saves and resident roster. Only the
 // transient drill particles and escort orders hold references to a boarding.
-export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,director,restricted}){
+export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,director,restricted,practice}){
   const uniform=addSuitDetail(crew)
   const lumi=addLumiDetail(crew)
   const grip=addDrillGrip(crew)
-  let impact,escort,radio,disposed=false,launching=false
+  let impact,escort,radio,combat,disposed=false,launching=false
   const blocked=()=>launching||!!director?.active||!!restricted?.()
 
   function release(){
+    combat?.dispose()
     radio?.dispose()
     escort?.dispose()
     impact?.dispose()
-    radio=escort=impact=null
+    combat=radio=escort=impact=null
   }
   function reset(boarding,saved){
     if(disposed)return
@@ -30,8 +32,12 @@ export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,dire
     escort=createEscort({scene,camera,boarding,work,suit,trip,saved,blocked})
     radio=createLumiRadio({scene,camera,boarding,work,suit,trip,crew,ground,blocked,
       companion:()=>escort?.companion})
+    if(practice?.canvas)combat=createSurfaceCombat({...practice,scene,camera,ground,crew,boarding,work,suit,trip,
+      isActive:()=>!blocked()&&practice.allowed()})
   }
-  function command(pressed){
+  function endPractice(){return combat?.lower()??false}
+  function command(pressed,held){
+    combat?.command(pressed,held)
     if(escort)scene.userData.kiteEscort?.command(pressed)
   }
   function point(face,target){
@@ -49,6 +55,7 @@ export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,dire
     impact?.update(time,low,point)
     escort?.update(time)
     radio?.update(time,low)
+    combat?.update(time,low)
     if(!disposed&&crew.lumi.visible)lumi.update(time,low,{
       mining:!!work.job,repairing:!!work.job?.repairing,
       alert:suit.state.oxygen<suitWarning || suit.state.health<suitWarning,
@@ -66,7 +73,8 @@ export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,dire
   function save(){
     return escort?.save()??{members:[]}
   }
-  return {reset,command,point,pose,update,dispose,save,get revision(){return escort?.revision??0}}
+  return {reset,command,point,pose,update,dispose,save,endPractice,get armed(){return !!combat?.armed},
+    practice:()=>combat?.snapshot()??null,get revision(){return escort?.revision??0}}
 }
 
 // Cockpit animation reads the same render time as the pilot. Keep paused

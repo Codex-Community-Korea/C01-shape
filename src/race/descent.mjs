@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {approachWater} from './homecoming.mjs'
 
 const smooth=T.MathUtils.smoothstep
 const radius=440
@@ -91,6 +92,9 @@ const surface=`
     vec3 base=mix(sea+vec3(.47,.67,.78)*shine,ground,soil);
     base=mix(base,vec3(.86,.92,.96),max(cloud,smoothstep(.365,.45,abs(q.y-.5))));
     base*=.048+1.24*smoothstep(-.26,.72,sun);
+    float night=1.-smoothstep(-.26,.07,sun);
+    float urban=smoothstep(.57,.74,terrain.r)*texture2D(grain,q*vec2(9.,4.)).b;
+    base+=vec3(1.32,.6,.13)*night*soil*(1.-cloud)*smoothstep(.32,.84,urban);
     base+=vec3(.024,.28,.82)*pow(1.-face,2.7);
     base+=vec3(.28,.84,1.45)*pow(1.-face,10.);
     gl_FragColor=vec4(mix(base,vec3(.28,.60,.95),air*.52),1.);
@@ -171,6 +175,19 @@ export function createDescent(scene,race) {
   })))
   stars.renderOrder=-3
 
+  // Follow the air stream past the whole wing span. Each filament burns off
+  // before it cycles back to the nose, keeping the entry shot seekable.
+  const threads=new T.BufferGeometry()
+  const trail=new T.BufferAttribute(new Float32Array(6*72),3).setUsage(T.DynamicDrawUsage)
+  threads.setAttribute('position',trail)
+  const flow=add('entry-filaments',new T.LineSegments(threads,new T.LineBasicMaterial({
+    color:0xffbe7c,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending
+  })))
+  flow.frustumCulled=false
+  const lanes=Array.from({length:trail.count/2},()=>({
+    angle:random()*tau,size:1+random()*.52,offset:random(),rate:1.2+random()*1.7
+  }))
+
   // The cloud bank has real depth. Keep the puffs in back-to-front order.
   const cloudMaterial=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,
@@ -217,9 +234,15 @@ export function createDescent(scene,race) {
   function update(time,craft,camera) {
     if(disposed)return
     const t=T.MathUtils.clamp(time,0,10)
+    // Cut inside the bright cloud bank. The final fraction of the water shot
+    // is already in progress when the result controls become available.
+    if(t>=8.68 && approachWater(race,t-9.66,craft,camera)) {
+      group.visible=false
+      return
+    }
     group.visible=true
     const entry=smooth(t,3.7,9.9), air=smooth(t,7.31,9.58)
-    const heat=smooth(t,5.35,6.87)*(1-smooth(t,8.02,9.52))
+    const heat=smooth(t,5.35,6.87)*(1-smooth(t,7.93,8.66))
     uniforms.clock.value=t
     uniforms.heat.value=heat
     uniforms.air.value=air
@@ -243,6 +266,23 @@ export function createDescent(scene,race) {
     craft.update({bank,speed:275-186*air,boosting:false})
     plasma.rotation.set(pitch,0,bank)
     plasma.visible=heat>0
+    flow.visible=heat>0
+    if(flow.visible) {
+      flow.rotation.copy(plasma.rotation)
+      flow.material.opacity=heat*.63
+      for(let i=0;i<lanes.length;i++) {
+        const {angle,size,offset,rate}=lanes[i]
+        const fraction=(offset+t*rate)%1
+        const wake=Math.sin(fraction*Math.PI)*.17
+        const side=Math.cos(angle)*size,up=Math.sin(angle)*size
+        for(let j=0;j<2;j++) {
+          const u=fraction+wake*j
+          const width=Math.sqrt(.03+u)
+          trail.setXYZ(i*2+j,side*width*5.5,up*width*2.39+.12*Math.sin(i+t*11+u*3),-3.45+u*13)
+        }
+      }
+      trail.needsUpdate=true
+    }
     const fit=Math.max(1,1.03/camera.aspect)
     target.copy(group.position)
     if(t<3.7) {

@@ -33,6 +33,24 @@ function command({id,label,detail,primary,disabled,error}){
   return button(text(id),text(label),text(detail),primary?'primary':'')
 }
 
+const effects={water:'체력 +12',oxygen:'<kbd>O</kbd> 산소 +60',kit:'<kbd>H</kbd> 체력 +45'}
+function supplies(packs,free){
+  if(!packs?.length)return ''
+  const cards=packs.map(({id,kind,label,have,detail,error,disabled})=>{
+    const cost=free?'비용 없음':text(detail)
+    return `<button type="button" data-act="${text(id)}"${disabled?' disabled':''}>
+      <strong>${text(label)}<span>보유 ${text(have)}</span></strong>
+      <span class="tu-effect">${effects[kind]}</span>
+      <span class="tu-cost">${cost}</span>
+      ${disabled?`<span class="tu-reason">${text(error||'담기 불가')}</span>`:'<b>1개 담기</b>'}
+    </button>`
+  }).join('')
+  return `<section class="tu-packs" aria-label="우주복 보급">
+    <h3>우주복 보급 <span>${free?'자원 무제한':'한 번에 1개 · 품목당 최대 99개'}</span></h3>
+    <div>${cards}</div>
+  </section>`
+}
+
 function condition(id,u,t,unlimited){
   if(!u[id])return '미설치'
   if(u.damaged===id)return '고장'
@@ -69,18 +87,19 @@ function facility(id,vm){
 }
 
 export function utilityMenu(vm){
-  const {utilities:u,actions,terra,reserve,unlimited,night,power}=vm
+  const {utilities:u,actions,terra,reserve,unlimited,night,power,packs}=vm
   const common=actions.filter(a=>!Object.keys(units).some(id=>a.id.endsWith('-'+id)))
   const mode=u.priority?units[u.priority].name+' 우선 · 4초':'2초씩 자동 순환'
   const body=`<div id="terraUtilities">
     <div class="tu-grid">
-      <span>잔여 전력<b>${power} kW</b></span>
+      <span>잔여 전력<b>${Math.max(0,power-u.kw)} kW</b></span>
       <span>축전지<b>${percent(reserve)}%</b></span>
       <span>식량<b>${terra.food}</b></span>
       <span>물<b>${u.stockWater}</b></span>
       <span>연료<b>${u.fuel}</b></span>
-      <span>산소 비축<b>${Math.ceil(u.buffer)}초</b></span>
+      <span>산소 비축<b>${Math.floor(u.buffer*10+1e-8)/10}초</b></span>
     </div>
+    ${supplies(packs,unlimited)}
     <div class="tu-bus"><b>${u.kw} / 1 kW</b> · ${mode}<span>산소 공급 10 m · ${u.supplying?'작동 중':'중지'}</span></div>
     <div class="tu-units">${Object.keys(units).map(id=>facility(id,vm)).join('')}</div>
     <div class="tu-foot">${unlimited?'자원 무제한 · 비용 없음':night?reserve>0?'야간 · 축전지 사용 중':'야간 · 축전지 방전':'주간 · 태양광 발전'}<span>${unlimited?'충전':'연료 1'} → 최대 +75 kJ</span></div>

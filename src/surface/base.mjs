@@ -13,7 +13,7 @@ import {createTerraAtmosphere,createTerraSound} from '../art/terra-atmosphere.mj
 import {createTerraEvents} from '../art/terra-events.mjs'
 import {createUtilityView,utilityPlots,utilitySites} from '../art/terra-utilities.mjs'
 import {stepEvents,eventState,eventActions,actEvent} from './terra-events.mjs'
-import {stepUtilities,utilityState,utilityActions,actUtility,oxygenActive} from './terra-utilities.mjs'
+import {stepUtilities,utilityState,utilityActions,actUtility,oxygenActive,packActions,packSupply} from './terra-utilities.mjs'
 import {eventMenu,createEventHud} from '../interface/terra-events.mjs'
 import {utilityMenu} from '../interface/terra-utilities.mjs'
 import {distance, random} from '../planet/terrain.mjs'
@@ -131,7 +131,7 @@ function infrastructure(scene,ground){
   return {reset,render}
 }
 
-export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
+export function createBase(scene,ground,{camera,pilot,radio,getSuit,toast=()=>{}}={}){
   const grid=infrastructure(scene,ground)
   const hud=createGardenHud(),eventHud=createEventHud()
   const atmosphere=createTerraAtmosphere(scene,ground)
@@ -142,13 +142,29 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
     createFirstBreath(scene,ground,{pilot,camera})]
   const obstacles=[]
   let current,stage,night=false,trees=[],layout,equipment,treeTotal=0,cut=0
-  let firstBreath=0,canBreathe=false,shotTime,origin,info={ground}
+  let firstBreath=0,canBreathe=false,shotTime,focusScene,origin,info={ground}
   function skip(){
-    shotTime=undefined
+    focusScene=shotTime=undefined
     firstBreath=0
   }
-  function preview(s){
-    if(camera?.isPerspectiveCamera&&shotDuration(s?.checkpoint)&&!reducedMotion())shotTime=0
+  function preview(scene,age=0){
+    if(!camera?.isPerspectiveCamera||shotDuration(scene)<=age||reducedMotion())return
+    focusScene=scene
+    shotTime=age
+  }
+  function watch(s){
+    if(!camera?.isPerspectiveCamera||reducedMotion())return
+    if(s.events.active){
+      const a=s.events.active
+      if(a.kind==='supply'&&a.countered)return
+      return {scene:'field',label:'현장 보기',detail:'관측 카메라'}
+    }
+    if(s.celebration!==null&&s.celebration<9)return {scene:'festival',label:'공연 보기',detail:'착륙장 상공',age:s.celebration}
+    if(s.incoming&&s.arrival<11.9)return {scene:5,label:'이주선 따라가기',detail:'착륙장',age:s.arrival}
+    if(s.comet!==null&&s.comet<21)return {scene:3,label:'혜성 따라가기',detail:'서쪽 분지',age:Math.max(0,s.comet-15.6)}
+    if(s.wetland!==null)return {scene:'reeds',label:'수생원 둘러보기',detail:'서쪽 호수'}
+    if(s.seeded&&s.elapsed<3.5)return {scene:2,label:'첫 파종 보기',detail:'온실 북쪽',age:s.elapsed}
+    if(!s.seeded)return {scene:1,label:'작물 살펴보기',detail:'서쪽 온실'}
   }
   // Adjacent seeds can put the eastern cliff across the habitat pad.
   // Choose the backup before checking occupancy so a parked rover cannot move a blueprint.
@@ -195,7 +211,7 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
     if(e){
       restoreGarden(e,stage)
       syncSites(e)
-      preview(e.terra)
+      if(!e.terra?.events.active)preview(e.terra?.checkpoint)
     }
   }
   function ensure(e){
@@ -213,9 +229,12 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
     const stored=Number.isFinite(e.reserve)?Math.min(capacity,Math.max(e.reserve,0)):capacity
     const sun=daylight(hour)
     night=!sun
-    // The final partial second on backup must never advance crops past exhaustion.
-    const active=sun?dt:load?Math.min(dt,stored/load):0
-    e.reserve=sun?Math.min(capacity,stored+(6-load)*dt):Math.max(0,stored-load*dt)
+    // A machine uses the last 1 kW while it actually runs. Any idle time is
+    // available to the battery. At night essentials can outlast the machines.
+    const bus=sun?dt:Math.min(dt,stored/(load+1))
+    const draw=e.terra?stepUtilities(e,dt,bus,sun,toast):0
+    const active=sun?dt:load?Math.min(dt,Math.max(0,stored-draw)/load):0
+    e.reserve=sun?Math.min(capacity,stored+((6-load)*dt-draw)):Math.max(0,stored-draw-load*dt)
     if(e.reserve<1e-9)e.reserve=0
     if(capacity-e.reserve<1e-9)e.reserve=capacity
     e.power=6-load
@@ -227,13 +246,13 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
     }
     if(!sun&&(!load||e.reserve===0))e.power=0
     if(!e.terra)return
-    cultivate(e,dt,active,sun,toast)
-    stepUtilities(e,dt,active,sun,toast)
-    stepEvents(e,dt,info,toast)
+    cultivate(e,dt,active,sun,toast,stage)
+    if(!info.director&&!firstBreath)stepEvents(e,dt,info,toast)
     syncSites(e)
     if(shotTime!==undefined){
       shotTime+=dt
-      if(shotTime>=shotDuration(e.terra.checkpoint))shotTime=undefined
+      if(focusScene===5&&e.terra.celebration!==null)preview('festival',e.terra.celebration)
+      if(shotTime>=shotDuration(focusScene)||(focusScene==='field')!==!!e.terra.events.active)skip()
     }
     if(firstBreath>0)firstBreath=canBreathe?Math.max(0,firstBreath-dt):0
     else if(breathable(e)&&!e.terra.seen&&canBreathe&&shotTime===undefined&&!e.terra.events.active){
@@ -252,6 +271,7 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
     if(!t)return null
     t.firstBreath=firstBreath
     t.shotTime=shotTime
+    t.focusScene=focusScene
     t.checkpoint=e.terra.checkpoint
     t.event=eventState(e,info)
     t.eventCooldown=Math.ceil(e.terra.events.cooldown)
@@ -311,8 +331,11 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
         {id:'base-track-'+id,label:'부족한 재료 추적',detail:'Q 목표 보기',primary:true})
     }else if(terra){
       Object.assign(vm,gardenMenu(e,terra,trees))
-      vm.operations=()=>eventMenu({...vm,event:terra.event,admin:!!terra.checkpoint,actions:eventActions(e,info)})
-      vm.utilities=()=>utilityMenu({...vm,utilities:terra.utilities,plots:utilityPlots,actions:utilityActions(e)})
+      const shot=watch(e.terra)
+      if(shot&&!terra.event)vm.actions.push({id:'base-watch',label:shot.label,detail:shot.detail})
+      vm.operations=()=>eventMenu({...vm,event:terra.event,admin:!!terra.checkpoint,actions:eventActions(e,info),watch:!!shot})
+      vm.utilities=()=>utilityMenu({...vm,utilities:terra.utilities,plots:utilityPlots,
+        actions:utilityActions(e),packs:packActions(e,getSuit?.())})
       // B is also the field response key. The return button in a sub-menu
       // always goes to construction, even while the event is still active.
       if(terra.event&&!terra.event.countered&&!globalThis.document?.getElementById?.('terraEvents')&&
@@ -339,8 +362,17 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
       return {ok:true,changed:true,day:true,message:'아침 8시 · 태양광 발전을 재개했습니다.'}
     }
     if(!id&&e.terra){
+      if(action.startsWith('base-pack-'))return packSupply(e,action,getSuit?.())
+      if(action==='base-watch'){
+        const shot=watch(e.terra)
+        if(!shot)return fail('관측할 장면이 끝났습니다.')
+        preview(shot.scene,shot.age)
+        return {ok:true,changed:false,message:'관측 카메라 · 움직이면 돌아갑니다.'}
+      }
       if(action.startsWith('base-event-')){
-        return actEvent(e,action,{...info,pilot:occupants.player??info.pilot})
+        const result=actEvent(e,action,{...info,pilot:occupants.player??info.pilot})
+        if(result.ok&&e.terra.checkpoint&&action.startsWith('base-event-start-'))preview('field')
+        return result
       }
       if(action.startsWith('base-utility-')){
         const result=actUtility(e,action,key=>occupied(utilityPlots[key],occupants,utilityPlots[key].radius))
@@ -361,7 +393,9 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
       })
       if(result.ok){
         syncSites(e)
-        if(action==='base-seed'&&e.terra.checkpoint===2)preview(e.terra)
+        if(action==='base-seed'&&e.terra.checkpoint===2)preview(2)
+        if(action==='base-festival'&&!e.terra.events.active)preview('festival')
+        if(action==='base-wetland'&&e.terra.checkpoint&&!e.terra.events.active)preview('reeds')
       }
       return result
     }
@@ -400,7 +434,8 @@ export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
     const a=s.events?.active,u=s.utilities
     return [s.food,s.seeded,s.comet===null?0:s.comet<18?1:2,s.wood,s.glass,s.stockWater,s.cut.length,
       s.station,s.lab,s.factory,s.homes,s.incoming,s.settlers,breathable(e),s.seen,
-      a?.kind,a?.countered,a?.launched,a?.kind==='meteor'&&a.age>=18,
+      s.wetland===null?0:s.wetland<20?1:2,s.celebration!==null,
+      a?.kind,a?.countered,a?.launched,a?.greeted,a?.kind==='meteor'&&a.age>=18,
       u.water,u.oxygen,u.refinery,u.fuel,u.damaged,u.priority,u.paused.water,u.paused.oxygen,u.paused.refinery].join(':')
   }
   return {reset,step,render,menu,act,snapshot,stamp,breathable:localAir,plots:sites,sites:obstacles,

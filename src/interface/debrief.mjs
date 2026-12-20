@@ -65,8 +65,25 @@ export function debrief(receipt,summary,ground,warning=''){
   const surface=button('surface','화성 탐사 계속','',landed?'primary':'')
   const retry=button('retry',rehearsing?'선택 구간 재시작':practice?'구간 다시 연습':'다시 출격','R','primary')
   const actions=(landed?surface:retry)+(success?button('sortie','화성 돌파전'):'')+
-    button('reselect','기체 다시 선택')+
+    (practice&&r.outcome==='failure'&&r.passed<20?button('practice-replay',(r.passed+1)+'번부터 연습','⌫'):'')+
+    button('reselect',practice?'항로 목록':'기체 다시 선택',practice?'M':'')+
     (!landed&&!practice?surface:'')+button('home','제목 화면')
   dialog(label,title,body,actions,true)
+  if(practice){
+    const sheet=el('sheet'),stats=summary.trainingStats
+    if(stats?.wins&&!rehearsing){
+      const row=document.createElement('span')
+      row.textContent='최단 '+stats.fastest.toFixed(3)+'초 · 완주 '+stats.wins+'회'
+      sheet.querySelector('.db-best').append(row)
+    }
+    sheet.querySelector('.dialog').addEventListener('keydown',event=>{
+      if(event.ctrlKey||event.altKey||event.metaKey)return
+      const action={KeyM:'reselect',Backspace:'practice-replay'}[event.code]
+      if(!action)return
+      event.preventDefault()
+      event.stopPropagation()
+      if(!event.repeat)sheet.querySelector('[data-act="'+action+'"]')?.click()
+    })
+  }
   if(warning)el('sheet').querySelector('.db-warning').textContent=warning
 }

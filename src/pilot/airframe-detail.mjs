@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {applySkin} from './kite-skin.mjs'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Local metres, aft +Z. Each tail kit has its own paint, chord, rake and cant.
@@ -301,6 +302,8 @@ export function addAirframeDetail(craft,index) {
   const removeCoating=index===0 ? kiteCoating(bank) : null
   bank.add(skin,glow)
   lid.add(frame,glass)
+  // Use the same factory paint on every detailed KITE before equipment is installed.
+  if(index===0)applySkin(craft)
   let disposed=false
   function update(state={},time=state.elapsed??0) {
     const u=glow.material.uniforms

@@ -88,7 +88,14 @@ function basin(root,uniforms) {
     uniforms,
     vertexShader:`
       varying vec3 p,n;
-      void main(){p=position;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}
+      uniform float trail;
+      void main(){
+        p=position;n=normal;
+        float scored=smoothstep(trail,trail+1.9,p.z)*(1.-smoothstep(31.,34.,p.z));
+        float edge=abs(p.x);
+        p.y+=scored*(.195*exp(-pow(abs(edge-2.5)*1.43,2.))-.085*(1.-smoothstep(.85,2.0,edge)));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }
     `,
     fragmentShader:`
       varying vec3 p,n;
@@ -275,6 +282,182 @@ function skid(root){
   }
 }
 
+// The cockpit mesh belongs to the flight host. Move the actual instrument
+// cluster out of frame while the camera clears the canopy, then give it back.
+function exitCamera(root,craft,camera,side){
+  const shell=camera.getObjectByName('pilot-cockpit')
+  const offset=camera.position.clone().sub(craft.root.position)
+  const cabin=!!shell&&offset.length()<3
+  const previous=camera.quaternion.clone(),eye=new T.Vector3(),target=new T.Vector3()
+  const initialFov=camera.fov,base=shell?.position.clone(),scale=shell?.scale.clone()
+  const alpha=shell?.material.opacity
+  const external=!cabin && offset.length()>4 && offset.length()<65
+  const screen=place(root,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    depthTest:false,depthWrite:false,transparent:true,toneMapped:false,
+    uniforms:{flare:{value:0},bars:{value:0},shock:{value:0},side:{value:side}},
+    vertexShader:`varying vec2 xy;
+      void main(){xy=position.xy;gl_Position=vec4(xy,0.,1.);}`,
+    fragmentShader:`
+      uniform float flare,bars,shock,side;
+      varying vec2 xy;
+      void main(){
+        float edge=smoothstep(.56,1.34,length(xy));
+        float flash=shock*smoothstep(.23,1.23,xy.x*side+.35*xy.y);
+        float bar=step(1.-bars,abs(xy.y));
+        gl_FragColor=vec4(mix(vec3(1.,.59,.25),vec3(.009,.006,.008),bar),
+          max(bar,clamp(edge*flare*.88+flash*.70,0.,1.)));
+      }`
+  }),'entry-visor')
+  screen.renderOrder=10001
+  screen.frustumCulled=false
+  const fx=screen.material.uniforms
+  const q=new T.Quaternion()
+  const kick=(t,at)=>t<at?0:exp(-8*(t-at))
+  function update(t,p,bank){
+    const shock=.6*kick(t,.5)+kick(t,1.42)
+    fx.shock.value=shock
+    fx.flare.value=(cabin?smooth(t,2.4,2.79)*(1-smooth(t,2.79,3.1)):0)+.32*kick(t,contact)
+    fx.bars.value=.22*smooth(t,cabin?2.79:0,cabin?3.22:.75)*(1-smooth(t,7.15,8))
+    if(cabin){
+      const pull=smooth(t,2.33,2.66),rise=smooth(t,2.66,2.81)
+      const blend=smooth(t,2.70,3.20)
+      const elevated=smooth(t,2.39,2.79)
+      shell.visible=t<2.79
+      shell.position.copy(base)
+      shell.position.y-=.048*pull+1.6*rise
+      shell.position.z-=.112*pull+.16*rise
+      shell.position.x+=side*shock*.025
+      shell.material.opacity=alpha*(1-.27*shock)
+      craft.root.visible=t>=2.71
+      if(blend<1){
+        const vertical=(11.9*max(1,1.08/camera.aspect))*elevated
+        eye.set(p.x+side*(.14*shock+.38*elevated),p.y+.86+vertical,p.z+1.35*elevated)
+        target.set(p.x,p.y-.4,p.z-16*(1-elevated))
+        eye.lerp(camera.position,blend)
+        camera.position.copy(eye)
+        camera.quaternion.copy(craft.root.quaternion)
+        camera.rotateZ(bank+.075*shock*side)
+        q.copy(camera.quaternion)
+        target.lerp(p,blend)
+        camera.lookAt(target)
+        camera.quaternion.slerp(q,1-smooth(t,2.34,2.78))
+        camera.fov=T.MathUtils.lerp(initialFov+shock*5,camera.fov,blend)
+      }
+      const halfHeight=Math.tan(camera.fov*PI/360)
+      shell.scale.set(halfHeight*camera.aspect,halfHeight,1)
+    }else if(external&&t<3.4){
+      const fade=smooth(t,.05,3.4)
+      eye.copy(camera.position).sub(p)
+      const boom=T.MathUtils.lerp(offset.length(),eye.length(),fade)
+      // Rotate the saved camera-local boom so that opposite headings never
+      // interpolate through the engine block.
+      eye.applyQuaternion(q.copy(camera.quaternion).invert()).normalize()
+      camera.quaternion.slerp(previous,1-fade)
+      target.copy(offset).applyQuaternion(q.copy(previous).invert()).normalize()
+      eye.lerp(target,1-fade).setLength(boom).applyQuaternion(camera.quaternion)
+      camera.position.copy(p).add(eye)
+      camera.fov=T.MathUtils.lerp(initialFov,camera.fov,fade)
+    }
+  }
+  function release(){
+    if(!cabin)return
+    shell.position.copy(base)
+    shell.scale.copy(scale)
+    shell.material.opacity=alpha
+    shell.visible=false
+    craft.root.visible=true
+  }
+  return {update,release}
+}
+
+// Two pressure releases from the struck nacelle and a last short flare when
+// the skid tears through the hot casing. Each puff ages in local wind space.
+function breach(root,side){
+  const burst=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({
+    vertexColors:false,transparent:true,opacity:.76,depthWrite:false,blending:T.AdditiveBlending
+  }),44)
+  burst.name='entry-engine-burst'
+  burst.renderOrder=3
+  burst.frustumCulled=false
+  const splinters=new T.InstancedMesh(new T.BoxGeometry(1,1,1),
+    new T.MeshStandardMaterial({color:0x683721,metalness:.52,roughness:.64,emissive:0x421604}),24)
+  splinters.frustumCulled=false
+  const smoke=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
+    depthWrite:false,transparent:true,
+    vertexShader:`
+      varying vec2 vUv;varying float fade;
+      void main(){
+        vUv=uv;fade=instanceMatrix[1][1];
+        vec4 pos=modelViewMatrix*instanceMatrix[3];
+        pos.xy+=position.xy*instanceMatrix[0][0];
+        gl_Position=projectionMatrix*pos;
+      }`,
+    fragmentShader:`varying vec2 vUv;varying float fade;
+      ${noise}
+      void main(){
+        float n=entryNoise(vUv*6.+fade)+.4*entryNoise(vUv*17.);
+        float mask=1.-smoothstep(.08,.46,length(vUv-.5)+.15*(.63-n));
+        gl_FragColor=vec4(mix(vec3(.025,.014,.013),vec3(.25,.135,.088),n*.57),mask*fade*.43);
+        ${output}
+      }`
+  }),38)
+  smoke.name='entry-engine-smoke'
+  smoke.frustumCulled=false
+  root.add(burst,splinters,smoke)
+  const anchor=new T.Vector3(),pose=new T.Object3D(),color=new T.Color(),m=new T.Matrix4()
+  return (t,p,rotation,bank)=>{
+    anchor.set(side*1.98,.19,1.7)
+    anchor.applyAxisAngle(axis,bank).applyQuaternion(rotation).add(p)
+    burst.count=splinters.count=smoke.count=0
+    let glow=0
+    for(const [at,power] of [[.5,.63],[1.42,1],[contact,.7]]){
+      const a=t-at
+      if(a<0||a>1.17)continue
+      const fading=1-smooth(a,.11,.65)
+      glow+=power*exp(-7*a)
+      for(let i=0;i<21;i++){
+        const k=random(i+681),r=random(i+522),theta=i*2.4
+        const travel=power*(1-exp(-6*a))
+        pose.position.set(side*(.34+1.7*k)*travel,
+          cos(theta)*travel+.66*a,1.65*travel*sin(theta)+a*(t<contact?11:2))
+        pose.position.add(anchor)
+        if(fading>0){
+          const size=(.23+.76*r)*power*fading*(.22+travel)
+          pose.scale.setScalar(size)
+          pose.rotation.set(theta,9*a,i)
+          pose.updateMatrix()
+          burst.setMatrixAt(burst.count,pose.matrix)
+          burst.setColorAt(burst.count++,color.setRGB(2.6,.14+.81*k*fading,.024+.17*r))
+        }
+        if(i>=11)continue
+        pose.position.set(side*(2.3+3.1*k)*a,(1+sin(theta)*4)*a-1.7*a*a,
+          (r*6+(t<contact?7:1))*a).add(anchor)
+        pose.position.y=max(.052,pose.position.y)
+        pose.scale.set(.05+.18*k,.045,.12+.21*r).multiplyScalar(1-smooth(a,.66,1.17))
+        pose.rotation.set(17*a,theta+8*a,21*a)
+        pose.updateMatrix()
+        splinters.setMatrixAt(splinters.count++,pose.matrix)
+      }
+    }
+    for(let i=0;i<38;i++){
+      const a=fract(t*.87+i/38),born=t-1.15*a
+      if(born<.5)continue
+      const s=smooth(t,5.45,6.41),swell=.45+a*(3.1+random(i)*1.7)
+      m.makeScale(swell,(1-smooth(a,.16,1))*(.95-.36*s),1)
+      m.setPosition(anchor.x+side*(.2+.74*a*sin(i)),anchor.y+a*(2.5+s*1.75),
+        anchor.z+1.4+a*(12-10*s))
+      smoke.setMatrixAt(smoke.count++,m)
+    }
+    for(const group of [burst,splinters,smoke]){
+      group.visible=group.count>0
+      group.instanceMatrix.needsUpdate=true
+    }
+    if(burst.instanceColor)burst.instanceColor.needsUpdate=true
+    return glow
+  }
+}
+const axis=new T.Vector3(0,0,1)
+
 // Absolute time keeps impact, camera and tracks aligned on slow frames and seeks.
 export function createCrashEntry(scene,craft,camera,state) {
   const root=new T.Group()
@@ -293,6 +476,7 @@ export function createCrashEntry(scene,craft,camera,state) {
   scene.background=new T.Color(0xd07443)
   const jets=craft.root.getObjectsByProperty('name','exhaust')
   const side=state?.impact?.side===-1?-1:1
+  const lens=exitCamera(root,craft,camera,side),blowout=breach(root,side)
   // Mirror the entire approach corridor, keeping the clear camera shoulder on
   // the struck side even after the pilot turns away from the incoming shard.
   root.getObjectByName('entry-basin').scale.x=side
@@ -315,14 +499,16 @@ export function createCrashEntry(scene,craft,camera,state) {
     p.set(x,.61+h,z)
     craft.root.visible=true
     craft.root.rotation.set(pitch,side*(.11*sin(2*t)*(1-braking)+land*.14),0,'YXZ')
-    craft.update({speed:t<contact?125+61*fall:0,bank})
+    const power=state?.impact?.damage?1-smooth(t,1.42,2.2):1-smooth(t,4.8,contact)
+    craft.update({speed:(125+61*fall)*power,bank,canopy:smooth(t,7.42,8)*.72})
     for(const jet of jets) if(jet.position.x*side>1) jet.visible=false
     flame.position.copy(p)
     flame.rotation.copy(craft.root.rotation)
     flame.rotation.z=bank
     flame.visible=heat>0
     hot.position.set(x+side*1.8,h-.6,z-1)
-    hot.intensity=heat*(62+12*sin(t*52))+140*exp(-9*t)+thump*28
+    const burst=blowout(t,p,craft.root.quaternion,bank)
+    hot.intensity=heat*(62+12*sin(t*52))+140*exp(-9*t)+thump*28+burst*128
     uniforms.time.value=t
     uniforms.air.value=air
     uniforms.heat.value=heat
@@ -341,6 +527,7 @@ export function createCrashEntry(scene,craft,camera,state) {
     camera.lookAt(aim)
     camera.rotateZ(.12*bank+kick*.07*sin(t*57))
     camera.fov=51+heat*10-5*land
+    lens.update(t,p,bank)
     camera.far=max(saved.far,2400)
     camera.updateProjectionMatrix()
     sky.position.copy(camera.position)
@@ -349,6 +536,7 @@ export function createCrashEntry(scene,craft,camera,state) {
   function dispose(){
     if(disposed)return
     disposed=true
+    lens.release()
     root.removeFromParent()
     root.traverse(o=>{
       if(o.isInstancedMesh)o.dispose()

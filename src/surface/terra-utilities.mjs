@@ -1,3 +1,5 @@
+import {supplyLimit} from './suit.mjs'
+
 // Optional equipment shares the spare 1 kW bus. The greenhouse owns the
 // battery, daylight and irrigation clocks, including the final partial tick.
 const ids=['water','oxygen','refinery']
@@ -50,10 +52,10 @@ function select(e,u){
 
 export function stepUtilities(e,dt,active,sun,notify=()=>{}){
   const s=e.terra
-  if(!s||!Number.isFinite(dt)||dt<=0)return
+  if(!s||!Number.isFinite(dt)||dt<=0)return 0
   const u=s.utilities??restoreUtilities(s)
   u.night=!sun
-  if(!u.water&&!u.oxygen&&!u.refinery)return
+  if(!u.water&&!u.oxygen&&!u.refinery)return 0
   // Match the event clock's catch-up limit. No production while the game is paused.
   const powered=clamp(active,Math.min(dt,600))
   let left=powered
@@ -80,6 +82,7 @@ export function stepUtilities(e,dt,active,sun,notify=()=>{}){
     }
   }
   u.buffer=Math.max(0,u.buffer-left-(dt-powered))
+  return powered-left
 }
 
 export const oxygenActive=u=>!!(u?.oxygen&&u.damaged!=='oxygen'&&!u.paused.oxygen&&u.buffer>eps)
@@ -135,6 +138,47 @@ function orders(e){
 
 export function utilityActions(e){
   return orders(e).map(({op,machine,price,...button})=>button)
+}
+
+const packs=[
+  {kind:'water',label:'물병',detail:'물 1',water:1},
+  {kind:'oxygen',label:'비상 산소',detail:'산소 비축 5초',oxygen:5},
+  {kind:'kit',label:'응급 키트',detail:'식량 2 · 물 1',food:2,water:1}
+]
+
+// The outpost stores untreated water and an oxygen buffer. Only sealed
+// supplies go into the suit. The same order is checked again on click.
+export function packActions(e,suit){
+  const s=e.terra,u=s?.utilities,items=suit?.state?.items
+  if(!u||!items)return []
+  const free=e.unlimited===true
+  return packs.map(({kind,label,detail,food=0,water=0,oxygen=0})=>{
+    const have=items[kind]??0
+    let error=''
+    if(have>=supplyLimit)error='보유 한도 '+supplyLimit+'개'
+    else if(oxygen&&!u.oxygen)error='산소 발생기 필요'
+    else if(oxygen&&u.damaged==='oxygen')error='산소 발생기 수리 필요'
+    else if(!free){
+      if(s.food<food)error='식량 '+(food-s.food)+'개 부족'
+      else if(s.stockWater<water)error='물 1개 필요'
+      else if(water&&s.stockWater-water<waterReserve(s))error='파종용 물 2개 보존'
+      else if(u.buffer+eps<oxygen)error='산소 비축 5초 필요'
+    }
+    return {id:'base-pack-'+kind,kind,label,have,detail:free?'비용 없음':detail,error,disabled:!!error}
+  })
+}
+
+export function packSupply(e,action,suit){
+  const order=packActions(e,suit).find(row=>row.id===action)
+  if(!order||order.disabled)return {ok:false,changed:false,message:order?.error||'우주복을 연결하세요.'}
+  const result=suit.give(order.kind,1)
+  if(result.ok&&e.unlimited!==true){
+    const {food=0,water=0,oxygen=0}=packs.find(p=>p.kind===order.kind)
+    e.terra.food-=food
+    e.terra.stockWater-=water
+    e.terra.utilities.buffer=Math.max(0,e.terra.utilities.buffer-oxygen)
+  }
+  return {...result,changed:result.ok}
 }
 
 export function actUtility(e,action,blocked=()=>null){

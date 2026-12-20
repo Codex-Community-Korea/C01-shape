@@ -123,7 +123,29 @@ export function createFlightAudio() {
     cue('triangle',pitch,pitch*1.09,.086,.11)
   }
 
-  function update(next, frozen = false, align = false) {
+  let previous
+  // The existing gain and pause controls also gate all academy feedback.
+  function lessonSound(lesson,enabled) {
+    const old=previous
+    previous=null
+    if(!lesson)return
+    const {phase,index,completed,passed,missed}=lesson
+    previous={phase,index,completed,passed,missed}
+    if(!old||!enabled)return
+    if(phase!==old.phase){
+      const notes=phase==='practice'?[392,587]:[523,659,784,1046]
+      for(const [i,hz] of notes.entries())cue('sine',hz,hz,.34,.105,i*.086)
+    }else if(completed>old.completed||index===old.index+1){
+      cue('sine',587,587,.22,.11)
+      cue('sine',880,880,.31,.1,.074)
+    }else if(passed>old.passed){
+      const hz=[392,440,523,587,659][(passed-1)%5]
+      cue('sine',hz*.95,hz,.25,.13)
+      cue('sine',hz*2,hz*2,.13,.039,.03)
+    }else if(missed>old.missed)cue('triangle',330,220,.17,.075)
+  }
+
+  function update(next, frozen = false, align = false, lesson) {
     if (disposed) return
     frozen ||= !!page?.hidden
     const launch = next !== race
@@ -133,6 +155,8 @@ export function createFlightAudio() {
       paused = frozen
       level()
     }
+    if(launch)previous=null
+    lessonSound(lesson,!!ctx&&!muted&&!paused&&!!next)
     if (!race) return
     const ship = race.ship
     if (launch) {
@@ -155,7 +179,7 @@ export function createFlightAudio() {
     const now = ctx.currentTime
     const power = Math.min(1,ship.speed/430)
     const boost = ship.boosting ? 1 : 0
-    const live = !race.result
+    const live = !race.result && lesson?.phase!=='ready'
     drive.source.frequency.setTargetAtTime(49+68*power+13*boost,now,.075)
     turbine.source.frequency.setTargetAtTime(117+175*power+73*boost,now,.105)
     air.filter.frequency.setTargetAtTime(260+1070*power+880*boost,now,.07)
@@ -187,7 +211,7 @@ export function createFlightAudio() {
     shots = ship.shots
     boosting = boost
     aligning = align
-    if (!live) {
+    if (race.result) {
       ended = true
       if (race.result.outcome === 'success') {
         cue('noise',6200,340,1.32,.35)

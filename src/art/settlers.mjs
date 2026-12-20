@@ -36,6 +36,8 @@ export function shuttlePosition(seconds,out,deckHeight=4.54){
 }
 const shell=0xeae5d8,metal=0x97a7ad,slate=0x445265,dark=0x16273b,glass=0x196888
 const ember=0xf26d34,teal=0x129994,mint=0x7affe1,amber=0xffc778,ice=0xaff3ff
+const visor=0x255276
+const glassRGB=new T.Color(visor).toArray().join(',')
 const badges=[ember,teal,0xd45576,0x648ce9,0xe6ab37,0x5ab967,0x996acb]
 
 // Cut a small sight line through opaque walls when the pilot passes behind them.
@@ -48,6 +50,9 @@ function keepInView(material,subject,climate){
       '#include <project_vertex>',`#include <project_vertex>
         cityPos = mvPosition.xyz;
         panel=vec3(uv,step(.85,length(instanceMatrix[0].xyz))*step(.5,length(instanceMatrix[1].xyz)));
+        #ifdef USE_INSTANCING_COLOR
+          if(distance(instanceColor,vec3(${glassRGB}))<.0001)panel.z=-1.;
+        #endif
         cityAxis = (viewMatrix * vec4(citySubject.xyz,1.)).xyz * citySubject.w;`)
     shader.fragmentShader=header+shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
@@ -79,6 +84,20 @@ function keepInView(material,subject,climate){
     `
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
       '#include <color_fragment>\n'+finish)
+    if(material.isMeshStandardMaterial)shader.fragmentShader=shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        if(panel.z<-.5){
+          vec3 eyeRay=normalize(cityPos);
+          vec3 ray=reflect(eyeRay,normal);
+          float edge=pow(1.-clamp(dot(-eyeRay,normal),0.,1.),3.);
+          float sky=smoothstep(-.23,.11,ray.y+sin(ray.x*7.)*.038);
+          vec3 desert=vec3(.264,.106,.046);
+          vec3 blue=mix(vec3(.116,.287,.406),vec3(.012,.043,.102),smoothstep(.08,.78,ray.y));
+          float stripe=1.-smoothstep(.015,.09,abs(ray.y-.46+.11*ray.x));
+          vec3 reflection=mix(desert,blue,sky)*(.89-.61*cityClimate.x);
+          outgoingLight=mix(outgoingLight,reflection,.83)+vec3(.57,.882,1.)*(.29*edge+.28*stripe);
+        }
+        #include <opaque_fragment>`)
   }
 }
 
@@ -195,10 +214,11 @@ function workshop(root){
       }
     }
   }
-  const box=batch('외장',new T.BoxGeometry(),896)
-  const light=batch('등화',new T.BoxGeometry(),240,windows)
+  const box=batch('외장',new T.BoxGeometry(),1280)
+  const light=batch('등화',new T.BoxGeometry(),304,windows)
   const oval=batch('곡면',new T.SphereGeometry(1,12,8),112)
-  const tube=batch('원통',new T.CylinderGeometry(1,1,1,16),112)
+  const tube=batch('원통',new T.CylinderGeometry(1,1,1,16),128)
+  const leaf=batch('가로수와 화단',new T.OctahedronGeometry(),544)
   function drum(c,x,y,z,r,h){
     tube(c,x,y,z,r,h,r)
   }
@@ -244,7 +264,7 @@ function workshop(root){
     paint.dispose()
     windows.dispose()
   }
-  return {origin,box,light,oval,tube,drum,start,lock,flush,lighting,dispose}
+  return {origin,box,light,oval,tube,drum,leaf,start,lock,flush,lighting,dispose}
 }
 
 function foundation(k,lot,ground,color){
@@ -424,7 +444,69 @@ function mill(k,ground){
 }
 
 const lanterns=[[159.21,159.66],[162.32,163.86],[159.19,166.25],[162.3,171.48]]
+const garden={x:158.89,z:170.26}
+const kiosk={x:158.99,z:162.72}
+// Little wind-pruned trees along the far edge of the lots. Every trunk sits
+// behind the doors, away from the boarding ramp and the tidal pools.
+const grove=[
+  [166.92,159.67,1.77],[167.2,163.06,1.49],[165.77,165.56,2.31],
+  [164.28,165.66,1.33],[166.69,171.32,2.04],[162.07,174.08,1.56]
+]
+
+function span(k,c,x,y,z,u,v,w,size,depth=size){
+  const dx=u-x,dy=v-y,dz=w-z,r=Math.hypot(dx,dz)
+  k.box(c,(x+u)/2,(y+v)/2,(z+w)/2,size,Math.hypot(r,dy),depth,
+    Math.atan2(dx,dz),Math.atan2(r,dy))
+}
+
+function plantings(k,ground,end,detail){
+  const {box,leaf,light}=k
+  const bark=0x69473d
+  for(const [x,z,h] of grove){
+    if(z>end+1)continue
+    k.origin(x,ground.height(x,z),z,x*.329)
+    span(k,bark,0,-.12,0,.087*h,.52*h,0,.126)
+    span(k,bark,.087*h,.5*h,0,-.075*h,.911*h,.039*h,.084)
+    const shoots=detail?5:3
+    for(let branch=0;branch<shoots;branch++){
+      const a=branch*2.4,x=.31*h*sin(a),z=.31*h*cos(a)
+      const top=h*(.67+.066*branch)
+      span(k,bark,.06*h,.54*h,0,x,top,z,.051)
+      leaf(0x204a3e,x,top,z,.255*h,.097*h,.233*h,a)
+      for(let j=0;j<(detail?6:3);j++){
+        const f=j*2.4+a,b=.11*h
+        leaf(j%3===0?0x69a353:j%2?0x24735a:0x408d45,
+          x+b*sin(f),top+.06*h,z+b*cos(f),.102*h,.183*h,.057*h,f,1.077+.226*sin(f))
+      }
+      if(detail)leaf(branch%2?0xf07554:0xffca6e,x,top+.151*h,z,.069,.103,.069,a)
+    }
+  }
+  // Keep props on the verge. The existing two pedestrian lanes stay usable.
+  k.origin(kiosk.x,ground.height(kiosk.x,kiosk.z),kiosk.z)
+  box(slate,0,.338,0,.209,.741,.699)
+  box(ember,0,.59,0,.246,.097,.773)
+  box(dark,0,.869,0,.224,.484,.946,0,0,.13)
+  box(glass,.132,.871,0,.041,.343,.833,0,0,.13)
+  for(let j=0;j<4;j++)light(j===3?amber:mint,.156,.829+j*.054,-.104,.014,.024,.386-.067*j)
+  light(ice,.151,.863,.253,.027,.157,.15)
+  if(end<170)return
+  k.origin(garden.x,ground.height(garden.x,garden.z),garden.z)
+  box(slate,0,.143,0,.469,.38,1.521)
+  box(metal,0,.335,0,.506,.072,1.542)
+  box(bark,0,.379,0,.439,.043,1.444)
+  for(let j=0;j<5;j++){
+    const z=(j-2)*.264
+    for(let i=0;i<6;i++){
+      const a=i*turn/6+j
+      leaf(i%2?0x71ad4f:0x246949,.119*sin(a),.531,z+.098*cos(a),.066,.181,.048,a,.797)
+      if(detail)leaf(j%2?0xe95c61:0xffc651,.045*sin(a),.729,z+.047*cos(a),.036,.078,.031,a,1.173)
+    }
+    box(0x4d8845,0,.548,z,.018,.32,.019)
+  }
+}
+
 function streets(k,ground,end,detail){
+  plantings(k,ground,end,detail)
   // The shuttle apron meets the main street at the northern roundabout.
   for(let j=0;j<8;j++){
     const x=156.335+.424*j,z=157.647+1.04*smooth(1,8,j)
@@ -452,13 +534,13 @@ function streets(k,ground,end,detail){
     k.origin(x,ground.height(x,z),z,i*2.4)
     for(let n=0;n<6;n++){
       const a=n*turn/6
-      k.box(n%2?0x517738:0x95ae47,.082*sin(a),.116,.082*cos(a),.089,.327,.035,a,.534+.433*sin(i*22+n))
+      k.leaf(n%2?0x517738:0x95ae47,.082*sin(a),.116,.082*cos(a),.06,.204,.039,a,.634+.433*sin(i*22+n))
     }
     if(i%3===2)continue
     k.box(0x457745,0,.191,0,.029,.426,.031)
     for(let n=0;n<5;n++){
       const a=n*turn/5
-      k.box(i%2?0xe5565c:0xf4b944,.059*sin(a),.415,.059*cos(a),.092,.158,.047,a,.884)
+      k.leaf(i%2?0xe5565c:0xf4b944,.059*sin(a),.415,.059*cos(a),.054,.098,.031,a,.884)
     }
   }
 }
@@ -479,7 +561,7 @@ function lamplight(fx,ground,lots,night){
     fx.pool(u,ground.height(u,z)+.084,z,2.17,amber,.369*night)
   }
 }
-const streetEnd=lots=>lots.includes(factory)?175:lots.includes(lab)?173:lots.includes(homes[1])?169:163
+const streetEnd=lots=>lots.includes(factory)?175:lots.includes(lab)?173:lots.includes(homes[0])?172:163
 
 function district(k,ground,lots,detail){
   for(const lot of lots){
@@ -556,22 +638,46 @@ function transport(k,ground,seconds,fx,low){
   const yaw=PI/2+sign*air*.53
   const shock=seconds>3.68?Math.sin((seconds-3.68)*15)*Math.exp((3.68-seconds)*6):0
   k.origin(pos.x,pos.y,pos.z,yaw,sign*air*.065)
-  oval(slate,-.243,1.031,0,1.512,.845,1.21)
-  oval(shell,-.204,1.554,0,1.572,1.219,1.26)
+  oval(slate,-.365,1.031,0,1.192,.845,1.21)
+  oval(shell,-.415,1.554,0,1.254,1.219,1.26)
   oval(dark,-.716,1.958,0,1.295,.673,1.176)
   oval(glass,-.774,1.981,0,1.26,.589,1.125)
   drum(ember,-.183,2.686,0,.52,.166)
   drum(dark,-.183,2.821,0,.337,.135)
-  box(ember,.97,1.329,0,.761,2.071,1.721)
-  box(dark,1.156,1.268,0,.53,1.813,1.373)
+  // The crew now passes through a recessed vestibule instead of appearing
+  // against the flat back of the sliding doors.
+  box(ember,.946,2.208,0,.89,.294,1.721)
+  box(ember,.959,.313,0,.924,.165,1.721)
+  box(slate,1.073,.382,0,.627,.045,1.193)
+  box(slate,.788,1.214,0,.153,1.757,1.417)
+  box(dark,.873,1.242,0,.047,1.502,.933)
+  for(let i=0;i<2;i++){
+    box(metal,.91,1.264,i*.429-.214,.032,1.411,.391)
+    box(glass,.936,1.47,i*.429-.214,.034,.344,.305)
+    light(ice,.965,1.556,i*.429-.214,.028,.036,.197)
+    box(ember,.938,.767,i*.429-.214,.039,.097,.39)
+  }
+  for(let j=0;j<3;j++){
+    const x=.965+j*.187
+    box(dark,x,2.011,0,.109,.083,1.12)
+    light(j===2?amber:ice,x+.017,1.959,0,.089,.041,.732)
+    box(metal,x,.416,0,.124,.024,1.083)
+  }
   box(slate,1.359,2.307,0,.237,.195,1.6)
   light(amber,1.49,2.312,0,.022,.068,.944)
   if(fx){
     fx.shadow(pos.x,h+.022,pos.z,3.88,.51*(1-smooth(0,5,pos.y-h)))
     fx.glow(pos.x,pos.y+2.31,pos.z-1.57,.92,.38,amber,.44)
+    if(open>0)fx.glow(pos.x,pos.y+1.939,pos.z-1.393,1.031,.48,ice,.41*open)
   }
   for(const side of [-1,1]){
     const z=side*(.344+.598*open)
+    box(ember,.95,1.228,.721*side,.864,1.763,.276)
+    box(slate,1.129,1.226,.581*side,.508,1.711,.089)
+    box(dark,1.373,1.225,.608*side,.063,1.682,.128)
+    light(mint,1.396,1.207,.591*side,.029,1.413,.031)
+    box(amber,1.132,1.136,.493*side,.036,.839,.037)
+    for(const y of [.739,1.522])box(metal,1.132,y,.533*side,.047,.048,.133)
     box(slate,1.455,1.238,z,.118,1.731,.685)
     box(shell,1.482,1.238,z,.084,1.607,.623)
     box(ember,1.529,.816,z,.018,.135,.611)
@@ -650,24 +756,189 @@ function transport(k,ground,seconds,fx,low){
 const laneX=160.75,north=160.04,south=172.32,straight=south-north
 const stride=1.32,spacing=.917,firstOut=4.75
 const aisle=3.17-1.39,corner=.82,arc=corner*PI/2
-function walk(k,ground,index,joined,time,player,fx){
+const shifts=[0,-1.08,1.717,.624]
+function service(k,stop,range,time,hip){
+  const {box,light}=k
+  if(stop===garden){
+    const z=.323,y=hip+.134
+    box(teal,.036,y,z,.236,.236,.182,0,.113)
+    box(metal,.039,y+.104,z,.166,.064,.124)
+    span(k,metal,.065,y,z+.072,.095,y+.058,z+.219,.043)
+    const reach=Math.max(z+.25,range-.028)
+    for(let i=0;i<7;i++){
+      const t=(time*1.643+i/7)%1
+      light(ice,.093*(1-t)+.02*sin(22*t),.768+.052*(1-t)+.07*sin(t*PI)-.16*t*t,
+        z+.22+(reach-z-.22)*t,.018,.035,.019)
+    }
+  }else{
+    const y=hip+.112,z=.359
+    box(dark,0,y,z,.317,.173,.034,0,-.5)
+    light(mint,0,y+.016,z-.014,.278,.128,.026,0,-.5)
+    if(stop===kiosk){
+      const dial=Math.max(.397,range-.166)
+      for(let j=0;j<3;j++){
+        const f=(time*1.29+j/3)%1
+        light(mint,.013*sin(time*7),y+.073+f*.097,z+f*(dial-z),.093,.021,.027)
+      }
+    }else{
+      light(ice,.088*sin(time*4),y+.02,z+.026,.064,.091,.019,0,-.5)
+    }
+  }
+}
+
+function sleeve(k,side,leg,hip,trim,wave,rest,time,near,wreath){
+  const {box,oval}=k
+  const raised=side===1?wave:0
+  const sx=side*.216,sy=hip+.316
+  const ex=side*(.264+.138*raised+.019*rest)
+  const ey=hip+.113+.215*raised+.098*rest,ez=-.015-leg*.101+rest*.13
+  const hx=side*(.251+raised*(.147+.097*sin(time*10.2))-.133*rest)
+  const carry=side<0?wreath:0
+  const hy=hip-.071+.64*raised+.209*rest+.029*rest*sin(time*7+side)+.13*carry
+  const hz=.046-leg*.164+raised*.109+rest*.277+.196*carry
+  oval(trim,sx,sy+.019,0,.099,.106,.111)
+  span(k,shell,sx,sy,0,ex,ey,ez,.129)
+  oval(slate,ex,ey,ez,.076,.081,.079)
+  span(k,shell,ex,ey,ez,hx,hy,hz,.121)
+  const wx=.31*ex+.69*hx,wy=.31*ey+.69*hy,wz=.31*ez+.69*hz
+  span(k,trim,wx,wy,wz,.151*ex+.849*hx,.151*ey+.849*hy,.151*ez+.849*hz,.132)
+  oval(slate,hx,hy,hz,.078,.095,.077)
+  if(near){
+    box(metal,hx+.044*side,hy,hz,.065,.106,.111,0,.08*leg)
+    box(dark,hx-.04*side,hy+.009,hz+.064,.047,.078,.05,0,-.41)
+  }
+}
+
+function deckStep(d){
+  if(d<.016)return .397
+  if(d<1.164)return .404-.081*Math.floor((d-.016)/.23)
+  if(d<1.211)return 0
+  return -.026-.085*Math.min(3,Math.floor((d-1.211)/.156))
+}
+
+// The fleet shares one quad and one shader. The first half is already a
+// complete drawing; a second pass through the paths interleaves extra lights.
+function createFleet(root,ground){
+  const slots=[],hues=[],tint=new T.Color()
+  function arc(n,color,point,offset){
+    for(let i=0;i<n;i++){
+      const [x,y,z]=point((i+offset)/n)
+      slots.push(x,y,z,(i*.618+slots.length*.077)%1)
+      tint.setHex(color)
+      hues.push(tint.r,tint.g,tint.b)
+    }
+  }
+  for(const offset of [0,.5]){
+    arc(18,ice,f=>[.788*cos(turn*f),-.117+.788*sin(turn*f),0],offset)
+    // The back section of the orbit is eclipsed by the globe.
+    arc(19,amber,f=>{
+      const a=-1.035+5.212*f,x=1.68*cos(a)
+      return [x,-.191+.239*x-.321*sin(a),.511*sin(a)]
+    },offset)
+    arc(3,mint,f=>[.041*f,.661+.263*f,0],offset)
+    for(const side of [-1,1])arc(6,side===1?0x91ff91:mint,f=>{
+      const a=f*turn,x=.367*(1-cos(a))
+      return [side*x,.841+.509*x+.139*sin(a),.064*sin(a)]
+    },offset)
+  }
+  const geometry=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry())
+  geometry.setAttribute('slot',new T.InstancedBufferAttribute(new Float32Array(slots),4))
+  geometry.setAttribute('hue',new T.InstancedBufferAttribute(new Float32Array(hues),3))
+  const settings={value:new T.Vector4()}
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,toneMapped:false,uniforms:{settings},
+    vertexShader:`
+      attribute vec4 slot;
+      attribute vec3 hue;
+      varying vec2 coord;
+      varying vec3 dye;
+      varying float alpha;
+      uniform vec4 settings;
+      void main(){
+        float age=settings.x;
+        float rise=smoothstep(0.,2.24,age-.68*slot.w);
+        float land=smoothstep(8.2,10.65,age-.33*slot.w);
+        float lift=mix(rise-land,1.,settings.y);
+        float angle=6.2831853*slot.w;
+        vec3 start=vec3(1.968*sin(angle),.17,1.968*cos(angle));
+        vec3 target=vec3(-.482*slot.x-.876*slot.z,2.617+slot.y,.876*slot.x-.482*slot.z);
+        vec3 center=mix(start,target,lift);
+        float sway=(1.-settings.y)*sin(age*1.84+angle);
+        center.y+=.023*lift*sway;
+        vec4 eye=modelViewMatrix*vec4(center,1.);
+        coord=position.xy*2.;
+        float size=mix(.318,.417,settings.z)*clamp(-eye.z/12.,.81,1.9);
+        eye.xy+=size*position.xy;
+        alpha=smoothstep(.0,.77,age)*(1.-smoothstep(10.18,11.,age));
+        alpha*=smoothstep(.55,1.45,-eye.z)*(.94+.058*sway);
+        dye=hue;
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      varying vec2 coord;
+      varying vec3 dye;
+      varying float alpha;
+      uniform vec4 settings;
+      void main(){
+        float r=length(coord);
+        float hull=1.-smoothstep(.318,.416,r);
+        float led=1.-smoothstep(.19,.274,r);
+        float glow=pow(max(0.,1.-r),2.);
+        vec3 ink=mix(dye,vec3(.012,.026,.054),hull);
+        ink=mix(ink,dye,led)+vec3(.26)*max(0.,1.-6.*r);
+        gl_FragColor=vec4(ink,alpha*max(hull,glow*(.64+.36*settings.w)));
+        #include <colorspace_fragment>
+      }`
+  })
+  const mesh=new T.Mesh(geometry,material)
+  mesh.name='열 번째 주민 · 고리 행성과 새싹'
+  mesh.frustumCulled=false
+  mesh.position.set(dock.x,ground.height(dock.x,dock.z)+.397,dock.z)
+  mesh.visible=false
+  root.add(mesh)
+  return {
+    update(age,reduced,low,night){
+      mesh.visible=age>0&&age<11
+      geometry.instanceCount=slots.length/(low?8:4)
+      settings.value.set(age,+reduced,+low,night)
+    },
+    hide(){mesh.visible=false},
+    dispose(){mesh.removeFromParent();geometry.dispose();material.dispose()}
+  }
+}
+
+const welcomeSpots=[
+  [160.15,162.69],[159.79,164.09],[160.14,165.48],[161.49,166.29],
+  [161.26,161.18],[160.4,160.02],[159.33,158.64]
+]
+function garland(k,height,gain){
+  const r=.184*gain
+  for(let i=0;i<14;i++){
+    const a=i*turn/14,x=-.251+r*cos(a),y=height+r*sin(a)
+    k.leaf(i%2?0x70b548:0x2b7962,x,y,.241,.044*gain,.069*gain,.03*gain,0,0,a)
+    if(i%2===0)k.leaf(i%4?0xffca53:0xee754d,x,y,.279,.047*gain,.051*gain,.036*gain)
+  }
+  k.light(amber,-.251,height-r,.269,.089*gain,.044*gain,.051*gain)
+}
+
+function walk(k,ground,index,joined,time,player,fx,fete){
   const {box,oval,light}=k
   const laneR=index<4 ? .55 : 1.25,bend=PI*laneR,circuit=2*(straight+bend)
   // Spread the file out smoothly into four patrol positions. The final phase
   // depends only on saved simulation time and the resident's permanent ID.
   const order=index%4
-  let d=9+(3-order)*circuit/4+time*stride
+  let d=9+(3-order)*circuit/4+time*stride+shifts[order]
   if(joined!==undefined){
     const age=(time-joined)*stride,lead=age+order*spacing*stride
     const gap=circuit/4-spacing*stride
-    const laps=Math.round((d-age+(order-1.5)*gap)/circuit)
+    const laps=Math.round((d-age+(order-1.5)*gap-shifts[order])/circuit)
     d=age+(d-age-laps*circuit)*smooth(7,63,lead)
   }
   // The open hatch faces north. Turn east onto the planted avenue before
   // joining the appropriate lane, with enough room for a second wave.
   const left=laneX-laneR,gate=dock.x+corner
   const enter=aisle+arc+(index<4?4.21:3.87)
-  let x,z,yaw,rest=0
+  let x,z,yaw,rest=0,duty=null,pace=d
   if(d<aisle){
     x=dock.x
     z=dock.z-1.39-d
@@ -689,10 +960,12 @@ function walk(k,ground,index,joined,time,player,fx){
     let s=(d-enter+circuit-bend*.5)%circuit
     const shift=(s-2.06)*4/circuit,u=shift-Math.floor(shift)
     const stop=joined===undefined?1:smooth(43,63,(time-joined+order*spacing)*stride)
-    const q=Math.max(0,.8-u)
-    const eased=u<.12?u*u/.1632:u<.68?(u-.06)/.68:1-q*q/.1632
-    s=(s+(eased-u)*circuit*.25*stop+circuit)%circuit
-    rest=(smooth(.68,.82,u)-smooth(.965,1,u))*stop
+    const q=Math.max(0,.68-u)
+    const eased=u<.11?u*u/.1254:u<.57?(u-.055)/.57:1-q*q/.1254
+    const pause=(eased-u)*circuit*.25*stop
+    s=(s+pause+circuit)%circuit
+    pace+=pause
+    rest=(smooth(.56,.70,u)-smooth(.928,1,u))*stop
     if(s<straight){
       x=laneX+laneR;z=north+s;yaw=0
     }else if(s<straight+bend){
@@ -704,16 +977,45 @@ function walk(k,ground,index,joined,time,player,fx){
       const a=(s-2*straight-bend)/laneR
       x=laneX-laneR*cos(a);z=north-laneR*sin(a);yaw=PI-a
     }
-    const face=(x>laneX?PI/2:-PI/2)-yaw
+    if(x<laneX)duty=z>167?garden:kiosk
+    const face=(duty?Math.atan2(duty.x-x,duty.z-z):PI/2)-yaw
     yaw+=Math.atan2(sin(face),cos(face))*rest
+  }
+  let welcome=0,wreath=0,waveTime=time
+  if(fete){
+    const {age,reduced}=fete
+    const hold=smooth(2.79,4.14,age)-smooth(6.85,8.18,age)
+    const gather=smooth(0,4.14,age)-smooth(6.85,11,age)
+    welcome=smooth(2.81+order*.204,4.3,age)-smooth(6.48,7.99-order*.193,age)
+    if(index===0||index===4)wreath=welcome
+    waveTime=reduced?0:age*.476+index*.252
+    if(!reduced){
+      // Sample both ends of a patrol while the group is standing still.
+      // This keeps the lines continuous when normal activity resumes.
+      const [u,v]=welcomeSpots[index],dx=u-x,dz=v-z
+      x+=dx*gather
+      z+=dz*gather
+      const direction=age<5.5?1:-1
+      const walkTo=Math.atan2(dx*direction,dz*direction)
+      const face=Math.atan2(dock.x-x,dock.z-z)
+      const aim=walkTo+Math.atan2(sin(face-walkTo),cos(face-walkTo))*hold
+      yaw+=Math.atan2(sin(aim-yaw),cos(aim-yaw))*smooth(0,.24,gather)
+      rest*=1-smooth(0,.15,gather)
+      pace+=direction*Math.hypot(dx,dz)*gather
+    }
   }
   const floor=ground.height(x,z)
   const onDeck=d<aisle
   const y=onDeck?T.MathUtils.lerp(ground.height(dock.x,dock.z)+.399,floor,smooth(1.24,aisle,d))
     +.395*(1-smooth(0,1.05,d)):floor+.024
   if(fx)fx.shadow(x,y+.031,z,.796,.48)
-  const phase=d*turn*Math.round(circuit)/circuit,step=sin(phase)*(1-rest),hip=.606+.029*Math.abs(step)
-  const trim=badges[index],wave=player&&Math.hypot(player.x-x,player.z-z)<2.96?1:0
+  const phase=pace*turn*Math.round(circuit)/circuit
+  const gait=(1-rest)*(1-welcome)
+  const step=sin(phase)*gait,hip=.606+.029*Math.abs(step)-.035*rest
+  const hello=smooth(.21,.64,d)*(1-smooth(1.97,2.76,d))
+  const near=player?1-smooth(1.72,3.25,Math.hypot(player.x-x,player.z-z)):0
+  const wave=Math.max(welcome,hello,near*smooth(2.68,3.26,d))*(1-rest)
+  const trim=badges[index]
   k.origin(x,y,z,yaw)
   box(slate,0,hip,0,.299,.162,.252)
   oval(shell,0,hip+.209,0,.212,.265,.172)
@@ -722,32 +1024,47 @@ function walk(k,ground,index,joined,time,player,fx){
   light(mint,0,hip+.211,.193,.152,.028,.019)
   box(slate,0,hip+.235,-.165,.298,.393,.137)
   box(trim,0,hip+.282,-.24,.251,.172,.045)
+  box(dark,0,hip+.446,0,.304,.079,.273)
+  box(dark,0,hip+.046,0,.349,.088,.291)
+  if(fx){
+    box(metal,0,hip+.045,.152,.082,.063,.031)
+    box(shell,0,hip+.149,-.244,.187,.057,.036)
+    for(const side of [-1,1]){
+      box(shell,side*.149,hip+.211,-.192,.049,.348,.127)
+      light(amber,side*.099,hip+.311,-.269,.034,.048,.022)
+    }
+  }
+  if(hello>0)k.origin(x,y,z,yaw+.381*hello)
   oval(shell,0,hip+.61,0,.23,.237,.227)
   oval(dark,0,hip+.613,.089,.211,.173,.173)
-  oval(glass,0,hip+.609,.115,.202,.142,.159)
-  light(ice,.069,hip+.662,.262,.068,.029,.019)
+  oval(visor,0,hip+.609,.115,.202,.142,.159)
+  light(ice,.076,hip+.67,.252,.048,.021,.019)
+  box(slate,0,hip+.815,.081,.173,.061,.066)
+  light(amber,0,hip+.815,.119,.127,.036,.019)
   for(const side of [-1,1]){
-    const leg=step*side,toe=leg*.192,lift=Math.max(0,side*cos(phase))*.103*(1-rest)
+    box(trim,side*.223,hip+.631,0,.044,.131,.097)
+    if(fx)box(metal,side*.246,hip+.624,0,.022,.069,.061)
+  }
+  if(hello>0)k.origin(x,y,z,yaw)
+  for(const side of [-1,1]){
+    const leg=step*side,toe=leg*(onDeck ? .151 : .198),lift=Math.max(0,side*cos(phase))*(onDeck ? .137 : .106)*gait
     const knee=.356+lift*.65,reach=toe*.5+.05+lift*.6
-    const contact=onDeck?0:ground.height(x+side*.093*cos(yaw)+toe*sin(yaw),
+    const contact=onDeck?ground.height(dock.x,dock.z)+.397+deckStep(d+toe)-y:ground.height(x+side*.093*cos(yaw)+toe*sin(yaw),
       z-side*.093*sin(yaw)+toe*cos(yaw))-floor
-    const ankle=.09+lift+contact
-    box(slate,side*.093,(hip+knee)*.5,reach*.5,.131,Math.hypot(hip-knee,reach),.137,0,-Math.atan2(reach,hip-knee))
-    box(shell,side*.093,(knee+ankle)*.5,(reach+toe)*.5,.143,Math.hypot(knee-ankle,reach-toe),.151,0,Math.atan2(reach-toe,knee-ankle))
-    box(trim,side*.093,knee,reach,.144,.113,.161)
-    box(dark,side*.093,ankle,toe+.031,.158,.167,.22)
-    oval(trim,side*.217,hip+.338,0,.095,.099,.111)
-    const liftArm=side===1&&wave
-    const pitch=liftArm?-2.56-.213*sin(time*8):leg*.442-.127-.83*rest
-    const armY=hip+.307,armZ=-.034
-    box(shell,side*.251,armY-.196*cos(pitch),armZ-.196*sin(pitch),.119,.415,.137,0,pitch)
-    oval(slate,side*.251,armY-.422*cos(pitch),armZ-.422*sin(pitch),.078,.098,.082)
-    box(trim,side*.223,hip+.631,0,.035,.131,.097)
+    const ankle=.093+lift+contact,offset=side*.093
+    span(k,slate,offset,hip,0,offset,knee,reach,.136)
+    span(k,shell,offset,knee,reach,offset,ankle,toe,.146)
+    box(trim,offset,knee,reach,.147,.106,.162)
+    box(dark,offset,ankle,toe+.031,.158,.166,.225)
+    if(fx){
+      box(slate,offset,knee,reach+.069,.107,.076,.054)
+      box(metal,offset,ankle-.067,toe+.036,.163,.049,.231)
+      box(shell,offset,ankle+.016,toe+.112,.144,.083,.094)
+    }
+    sleeve(k,side,leg,hip,trim,wave,rest,waveTime,fx,wreath)
   }
-  if(rest>.85&&!wave){
-    box(dark,0,hip+.115,.338,.458,.203,.029,0,-.5)
-    light(mint,0,hip+.115,.32,.37,.128,.026,0,-.5)
-  }
+  if(wreath>.01)garland(k,hip-.071+.311*wreath,wreath)
+  if(rest>.79&&welcome<.1)service(k,duty,duty?Math.hypot(duty.x-x,duty.z-z):0,time,hip)
 }
 
 export function createSettlers(scene,ground){
@@ -756,10 +1073,12 @@ export function createSettlers(scene,ground){
   root.visible=false
   scene.add(root)
   const joined=[]
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const celebration={age:null,reduced:false}
   const clip=new T.Matrix4(),view=new T.Frustum()
   const town=new T.Box3(new T.Vector3(153,3,155),new T.Vector3(168,11,179))
   const approach=new T.Box3(new T.Vector3(143,4,150),new T.Vector3(159,28,172))
-  let kit,fx,layout,last,drive,flight,roster,detail
+  let kit,fx,fleet,layout,last,drive,flight,roster,detail
   function reset(){
     root.visible=false
     layout=null
@@ -769,6 +1088,8 @@ export function createSettlers(scene,ground){
     detail=false
     flight=null
     roster=0
+    celebration.age=null
+    fleet?.hide()
   }
   reset()
   function render(e,t,time,hour,low=false,context={}){
@@ -778,13 +1099,15 @@ export function createSettlers(scene,ground){
       return
     }
     const arrival=t.station&&Number.isFinite(t.arrival)?t.arrival:null
+    const age=arrival===null&&t.station&&Number.isFinite(t.celebration)&&
+      t.celebration>=0&&t.celebration<11?t.celebration:null
     const n=Math.min(7,t.settlers||0)
     const clock=Number.isFinite(t.elapsed)?t.elapsed:time
     const seconds=14*arrival
     let count=n
     if(arrival!==null)for(let j=0;j<t.incoming&&n+j<7;j++){
       const walking=seconds-firstOut-j*spacing
-      if(walking<0)break
+      if(walking<-.326)break
       joined[n+j]=clock-walking
       count++
     }
@@ -804,7 +1127,8 @@ export function createSettlers(scene,ground){
     const dist=camera?.position ? (camera.position.x-laneX)**2+(camera.position.z-165)**2 : 0
     const close=dist<((low?17:26)+(detail?3:0))**2
     const rebuild=layout!==lots||close!==detail
-    if(!rebuild&&low&&flight===arrival&&roster===n&&time>=last&&time-last<1/24)return
+    const changed=(age===null)!==(celebration.age===null)
+    if(!rebuild&&!changed&&low&&flight===arrival&&roster===n&&time>=last&&time-last<1/24)return
     if(t.powered&&Number.isFinite(last))drive+=Math.max(0,time-last)
     last=time
     flight=arrival
@@ -818,10 +1142,19 @@ export function createSettlers(scene,ground){
     }
     machinery(kit,ground,t,drive)
     fx.begin()
+    celebration.age=age
+    celebration.reduced=!!reduced?.matches
+    let poseTime=clock
+    if(age!==null){
+      fleet??=createFleet(root,ground)
+      fleet.update(age,celebration.reduced,low,night)
+      if(!celebration.reduced)poseTime+=11*smooth(4.18,6.8,age)-age
+    }else fleet?.hide()
     if(detail)lamplight(fx,ground,lots,night)
     if(arrival!==null)transport(kit,ground,seconds,fx,low)
     if(dist<(low?1600:3600)||arrival!==null){
-      for(let i=0;i<count;i++)walk(kit,ground,i,joined[i],clock,context.pilot,detail?fx:null)
+      const fete=age===null?null:celebration
+      for(let i=0;i<count;i++)walk(kit,ground,i,joined[i],poseTime,context.pilot,detail?fx:null,fete)
     }
     fx.finish()
     kit.flush(rebuild)
@@ -830,6 +1163,7 @@ export function createSettlers(scene,ground){
     reset()
     kit?.dispose()
     fx?.dispose()
+    fleet?.dispose()
     root.removeFromParent()
   }
   return {render,reset,dispose}

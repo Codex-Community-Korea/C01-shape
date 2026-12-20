@@ -103,10 +103,12 @@ export function createTracks(scene,ground){
   // Survey samples are immutable. Cache the length, stride phase and corner
   // once per new sample. Do not retain the old head after a 4096-point shift.
   const legs=new WeakMap()
-  let lastTrail,head,tail,size,cx,cz
+  let lastTrail,head,tail,size,cx,cz,lastHeight
   function update(player,trail){
-    const n=trail.length
-    if(lastTrail===trail&&size===n&&head===trail[0]&&tail===trail[n-1]&&
+    const n=trail.length,revision=ground.excavation?.revision
+    // A drill can change the ground under a cached sole or tyre while
+    // both the player position and the recorded trail stay unchanged.
+    if(lastHeight===revision&&lastTrail===trail&&size===n&&head===trail[0]&&tail===trail[n-1]&&
       Math.abs(player.x-cx)<4&&Math.abs(player.z-cz)<4)return
     const resume=lastTrail===trail&&tail?trail.lastIndexOf(tail):-1
     for(let i=Math.max(1,resume+1);i<n;i++){
@@ -116,6 +118,7 @@ export function createTracks(scene,ground){
       legs.set(b,{d,u,v,start:prev?prev.start+prev.d:0,bend:join(prev,u,v)})
     }
     lastTrail=trail
+    lastHeight=revision
     size=n
     head=trail[0]
     tail=trail[n-1]

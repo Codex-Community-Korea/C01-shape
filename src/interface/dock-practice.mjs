@@ -131,8 +131,10 @@ export function createDockPractice({root,renderer,sound,close}){
       if(phase!==status.phase){
         phase=status.phase
         if(phase!=='approach')clear()
-        if(phase==='docked')sound.play('fit')
+        if(phase==='capture')sound.play('accept')
+        if(phase==='docked')sound.play('hatchClose')
         if(phase==='retry')sound.play('remove')
+        if(phase==='approach')sound.play('comm')
       }
       hud.dataset.phase=phase
     }

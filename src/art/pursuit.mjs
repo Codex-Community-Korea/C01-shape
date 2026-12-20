@@ -1,3 +1,4 @@
+import {academyHoops} from './academy.mjs'
 import * as T from 'three'
 import {createPursuitView as createFormation} from '../race/pursuit-view.mjs'
 import {createCraft} from '../pilot/craft.mjs'
@@ -265,7 +266,8 @@ export function createPursuitView(){
   const origin=vector(),forward=vector()
   const formation=createFormation(scene,{camera,origin})
   let pilot,index,lastShip,lastTime,lastHeight,nose=0
-  function render(p,time,low=false){
+  let school
+  function render(p,time,low=false,lesson){
     const s=p.ship
     if(!s)return
     const id=validIndex(s.index)?s.index:0
@@ -300,7 +302,9 @@ export function createPursuitView(){
     camera.updateProjectionMatrix()
     pilot.root.rotation.set(pitch+.03,-bearing,0,'YXZ')
     pilot.update({speed:s.speed,boosting:s.boosting,bank:bank+finite(p.roll)})
-    field(origin,forward,speed,time,low,p.target,camera)
+    if(lesson)school??=academyHoops(scene)
+    school?.(lesson,origin)
+    field(origin,forward,speed,time,low,p.target??lesson?.target,camera)
     background.update(camera,time,speed,low)
     formation.update(p,now,low)
     gates.render(p,origin,bearing,camera,time,formation.radius)

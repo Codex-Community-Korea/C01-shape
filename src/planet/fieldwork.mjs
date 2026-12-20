@@ -20,13 +20,54 @@ function relief(ground,home,sign,wrap){
   return offset??[0,10]
 }
 
+// Rank survey points in the district's height frame. The low C01 coastline
+// and mesa use a different vertical origin. Their centre represents level
+// 31 on the survey scale. Always return the actual terrain height for play.
+function districtPoint(ground,home,wrap,delta,resources){
+  const base=ground.height(home.x,home.z)
+  const offset=base<23?31-base:0
+  let best=Infinity,chosen
+  function consider(dx,dz){
+    const travel=Math.hypot(dx,dz)
+    if(travel<9||travel>39||travel>=best)return
+    const level=ground.height(wrap(home.x+dx),wrap(home.z+dz))+offset
+    let penalty
+    switch(home.id){
+      case 'sea':penalty=8*Math.max(level-23,0);break
+      case 'basalt':penalty=7*Math.max(41-level,0);break
+      default:penalty=.7*Math.abs(level-31)
+    }
+    if(travel+penalty<best){
+      best=travel+penalty
+      chosen=[dx,dz]
+    }
+  }
+  if(home.id==='polar'){
+    // Older hosts expose one surface vein (ice-10) in this district.
+    if(!resources)return [-7,-13]
+    for(const ore of resources){
+      if(ore?.kind==='ice'&&!ore.depth&&position(ore))consider(delta(ore.x-home.x),delta(ore.z-home.z))
+    }
+  }else{
+    for(let dx=-39;dx<=39;dx++){
+      const edge=Math.floor(Math.sqrt(39*39-dx*dx))
+      for(let dz=-edge;dz<=edge;dz++)consider(dx,dz)
+    }
+  }
+  return chosen??[0,0]
+}
+
 // The landing map uses permanent habitats. The outer world has its own
 // survey districts, independent of where animals happen to be standing.
-function plan(ground,wrap){
+function plan(ground,wrap,delta,outer,resources){
   const districts=ground.districts
   const homeFor=(id,key)=>districts?.find(d=>d.id===id)??species.find(a=>a.key===key)
-  const summit=relief(ground,homeFor('basalt','horn'),1,wrap)
-  const basin=relief(ground,homeFor('sea','tide'),-1,wrap)
+  const summit=homeFor('basalt','horn'),basin=homeFor('sea','tide')
+  const sample=home=>districtPoint(ground,home,wrap,delta,resources)
+  const ridge=outer?sample(summit):relief(ground,summit,1,wrap)
+  const bottom=outer?sample(basin):relief(ground,basin,-1,wrap)
+  const ice=outer?sample(homeFor('polar','frost')):[-7,-13]
+  const cave=outer?[[5,25],[19,25],[19,52]]:[[-13,-4],[-1.45,-4],[0,8]]
   function site(id,key,record,points){
     const home=homeFor(id,key)
     const steps=points.map(([action,hint,dx=0,dz=0])=>{
@@ -37,21 +78,21 @@ function plan(ground,wrap){
   }
   return [
     site('lava','whisker','남쪽 출구에서 서쪽으로 보낸 소리가 들린다. 두 통로가 이어져 있다.',[
-      ['echo',districts?'동굴 서쪽 입구에서 음파 보내기':'서쪽 바위에서 음파 보내기',-13,-4],
-      ['echo','동굴 안쪽 아치에서 반사음 채집',-1.45,-4],
-      ['echo','남쪽 출구에서 탈출 경로 확인',0,8]
+      ['echo',outer?'동굴 서쪽 입구에서 음파 보내기':'서쪽 바위에서 음파 보내기',...cave[0]],
+      ['echo',outer?'갈림길에서 되돌아오는 음파 측정':'동굴 안쪽 아치에서 반사음 채집',...cave[1]],
+      ['echo','남쪽 출구에서 탈출 경로 확인',...cave[2]]
     ]),
     site('polar','frost','녹은 얼음에서 산소 기포가 올라왔다.',[
-      ['mine','빙원에서 도보 드릴로 얼음 채취',-7,-13],
+      ['mine','빙원에서 도보 드릴로 얼음 채취',...ice],
       ['hold',districts?'빙원 기준점에서 시료 녹이기':'서리부리 서식지에서 시료 녹이기']
     ]),
     site('sea','tide','분지의 바닥과 해안에 같은 무늬가 남아 있다. 이곳도 바다였다.',[
       ['hold',districts?'해안 거점에서 기준 수위 측정':'물갈퀴고둥 옆에서 기준 수위 측정'],
-      ['hold','분지 바닥으로 내려가 깊이 측정',...basin]
+      ['hold','분지 바닥으로 내려가 깊이 측정',...bottom]
     ]),
     site('basalt','horn','도약하는 순간 신호가 산등성이를 넘었다.',[
-      ['hold','능선에서 송신기 교정',...summit],
-      ['jump','교정한 능선에서 Space로 점프 중 송신',...summit]
+      ['hold','능선에서 송신기 교정',...ridge],
+      ['jump','교정한 능선에서 Space로 점프 중 송신',...ridge]
     ]),
     site('volcano','coal','두 관측선이 만나는 화구 동쪽에서 희미한 전파가 잡힌다.',[
       ['aim','첫 관측점에서 분화구를 향해 수신'],
@@ -68,7 +109,7 @@ function plan(ground,wrap){
   ]
 }
 
-export function createFieldwork(ground){
+export function createFieldwork(ground,resources){
   const size=ground.size??SIZE
   const outer=size===1536
   const wrap=v=>v-size*Math.floor(v/size)
@@ -79,26 +120,33 @@ export function createFieldwork(ground){
     return (Math.round(Math.atan2(east,north)*180/Math.PI)+360)%360
   }
   const direction=degrees=>compass[Math.round(degrees/45)%8]+' '+degrees+'°'
-  const sites=plan(ground,wrap)
+  const sites=plan(ground,wrap,delta,outer,resources)
+  const byId=new Map(sites.map(s=>[s.id,s]))
   const counts=new Map()
   const discovered=new Set()
   const seen=id=>discovered.has(id)
   // Restoring the map or resuming Y preserves the drawing, but it does not
   // rejoin an old drive. Older hosts only supply trail and recording.
-  function recordedFrom(frame,home){
+  function driveTrace(frame,home){
     const {trail,active}=frame.survey
-    if(active===false||!Array.isArray(trail))return false
+    const result={passed:false,count:0}
+    if(active===false||!Array.isArray(trail))return result
     let next=frame
     for(let i=trail.length-1;i>=0;i--){
       const p=trail[i]
+      // A short hop is a map break only. The next landed fix starts a new
+      // segment itself when the recorder has actually lost the rover.
+      if(outer&&p?.rover&&p.air)continue
       if(!position(p)||!p.rover||p.air||p.grounded===false)break
       const span=distance(p,next)
       if(span>(outer?12:5)||Math.abs(p.y-next.y)>4)break
-      if(trail.length-i>=6&&distance(p,home)<6)return true
+      result.count++
+      if((outer||result.count>=6)&&distance(p,home)<6)result.passed=true
+      if(result.passed&&result.count>=6)break
       if(p.start)break
       next=p
     }
-    return false
+    return result
   }
   function visit(p){
     if(!position(p))return null
@@ -110,6 +158,10 @@ export function createFieldwork(ground){
     return null
   }
   let focus,elapsed,held,retry
+  function interrupt(){
+    // A menu interrupts a continuous measurement without advancing the wind.
+    held=0
+  }
   function clear(){
     focus=null
     elapsed=held=retry=0
@@ -145,17 +197,33 @@ export function createFieldwork(ground){
     return sites.filter(s=>counts.get(s.id)===s.steps.length)
       .map(({id,name,record})=>({id,name,record}))
   }
-  // Host maps pressed (edge) and held (level) to the field action. Pass
-  // rig.heading in radians and survey.state. minedIce is the actual foot
-  // deposit, either just harvested or already depleted on this save.
+  // On the frontier, select a discovered district by its centre. A tracked
+  // but distant district must not block a different local investigation.
+  function localTarget(frame){
+    let closest=null,limit=64
+    for(const point of targets()){
+      const d=distance(byId.get(point.id).home,frame)
+      if(d>=64)continue
+      if(point.id===frame.siteId)return point
+      if(d<limit){closest=point;limit=d}
+    }
+    return closest
+  }
+  // Host maps both field keys to pressed (edge) and held (level). A new
+  // drilled vein is an event for one tick. Recovery uses a distinct source
+  // supplied by the host from the checkpoint's depleted deposit IDs.
   function update(frame,dt){
     const out={target:null,hint:'',advanced:false,reward:null,archive:false,startRecording:false,meter:0,window:null}
-    if(!frame||!Number.isFinite(dt)||dt<=0||![frame.x,frame.y,frame.z].every(Number.isFinite)){
-      held=0
+    if(!frame||!Number.isFinite(dt)||dt<=0||![frame.x,frame.y,frame.z].every(Number.isFinite)||
+        (outer&&(frame.interactive===false||frame.paused||frame.menu||frame.dead))){
+      interrupt()
       return out
     }
     let range=Infinity
-    for(const point of targets()){
+    if(outer){
+      out.target=localTarget(frame)
+      if(out.target)range=distance(out.target,frame)
+    }else for(const point of targets()){
       if(frame.siteId!=null&&point.id!==frame.siteId)continue
       const d=distance(point,frame)
       if(frame.riding&&point.id==='red'&&point.step>1&&d<64){
@@ -166,9 +234,10 @@ export function createFieldwork(ground){
     }
     const t=out.target
     if(!t){clear();return out}
-    const site=sites.find(s=>s.id===t.id)
+    const site=byId.get(t.id)
     const hint=message=>{out.hint=message;return out}
     const radius=distance(site.home,frame)
+    out.siteDistance=radius
     // Positive heightDelta means the destination is higher. A positive
     // waterDelta measures depth below the previously surveyed coast.
     out.distance=range
@@ -195,7 +264,11 @@ export function createFieldwork(ground){
       held=0
       return hint((drive?'R 로버 탑승':'R 하차 후 도보 조사')+' · '+(inZone?task:approach))
     }
-    if(drive&&(frame.grounded===false||!Number.isFinite(frame.speed)))return hint('로버를 지면에 정차하세요.')
+    if(drive&&(!Number.isFinite(frame.speed)||(!outer&&frame.grounded===false)))return hint('로버를 지면에 정차하세요.')
+    if(drive&&frame.survey?.full){
+      out.needSpace=true
+      return hint('기록 한도 도달 · 지도에서 기록 공간을 확보하세요.')
+    }
     if(!inZone&&t.action!=='mine'&&!(drive&&t.step>1)){
       held=0
       return hint(approach)
@@ -206,12 +279,14 @@ export function createFieldwork(ground){
         break
       case 'mine': {
         const ice=frame.minedIce
-        if(!position(ice)||ice.kind!=null&&ice.kind!=='ice'||frame.grounded===false||
-          distance(ice,site.home)>46||distance(ice,frame)>8){
-          if(!inZone)return hint(approach)
-          return hint('얼음 광맥 조준 · 멈춰서 좌클릭 길게')
-        }
-        break
+        const fresh=position(ice)&&(ice.kind==null||ice.kind==='ice')&&
+          distance(ice,site.home)<=46&&distance(ice,frame)<=8
+        const old=frame.recoveredIce
+        const recovered=outer&&position(old)&&old.kind==='ice'&&old.id==='ice-10'&&
+          distance(old,t)<.01&&distance(old,frame)<=2.85
+        if(frame.grounded!==false&&(fresh||recovered))break
+        if(outer?range>=7:!inZone)return hint(approach)
+        return hint('얼음 광맥 조준 · 멈춰서 좌클릭 길게')
       }
       case 'aim':
       case 'hold': {
@@ -235,6 +310,7 @@ export function createFieldwork(ground){
         }
         const duration=aiming?1.15:1.25
         held=frame.held?held+dt:0
+        out.duration=duration
         out.meter=Math.min(1,held/duration)
         if(held+1e-9<duration)return hint(task+' · '+duration+'초 길게 누르기')
         out.meter=1
@@ -248,7 +324,7 @@ export function createFieldwork(ground){
       case 'wind': {
         const center=[.24,.72,.47][t.step-1]
         const rate=2.15+.38*(t.step-1)
-        out.meter=Math.sin(elapsed*rate/2)**2
+        out.meter=outer?.5-.5*Math.cos(rate*elapsed):Math.sin(elapsed*rate/2)**2
         out.window={min:center-.145,max:center+.145}
         if(!frame.pressed)return hint(elapsed<retry?'다시 시도하세요.':t.hint+' · 밝은 구간에 누르기')
         if(out.meter<out.window.min||out.meter>out.window.max){
@@ -266,8 +342,10 @@ export function createFieldwork(ground){
         out.meter=Math.min(1,radius/28)
         const route=outer?'서쪽 골짜기 270°':'황무지 주행'
         if(!frame.survey?.recording)return hint('Y로 주행 기록 재개 · 거점을 지나세요.')
+        const trace=driveTrace(frame,site.home)
+        if(outer&&radius>10&&!trace.passed)return hint('황무지 거점을 다시 지나세요 · '+horizontal)
         if(radius<28)return hint(route+' · '+Math.floor(radius)+' / 28 m')
-        if(!recordedFrom(frame,site.home))return hint('기록을 켜고 거점부터 다시 주행 · '+horizontal)
+        if(!trace.passed||trace.count<6)return hint('기록을 켜고 거점부터 다시 주행 · '+horizontal)
         if(!(speed*3.6>=15))return hint('W 가속 · '+Math.floor(speed*3.6)+' / 15 km/h')
         break
       }
@@ -290,5 +368,7 @@ export function createFieldwork(ground){
     return hint(site.steps[t.step].hint)
   }
   reset()
-  return {reset,save,targets,update,visit,seen,records}
+  return {reset,save,targets,update,visit,seen,records,interrupt,
+    // Fixed at generation, including hidden and completed steps.
+    steps:sites.flatMap(site=>site.steps)}
 }

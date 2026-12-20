@@ -8,7 +8,7 @@ const totalTime = receipt => receipt.elapsed + (receipt.penalty ?? 0)
 // One training session. Only the host ledger can persist results or unlock the ending.
 export function createTraining() {
   let startGate = 0, selected = 0, distance = null, track = base, rehearsing = false
-  const bests = new Map()
+  const bests = new Map(), stats=new Map()
   const seen = new Set()
   const bestKey = () => JSON.stringify([track,distance ?? 5160,startGate])
 
@@ -65,20 +65,38 @@ export function createTraining() {
     return () => { ({startGate,selected,distance,track,rehearsing}=before) }
   }
 
+  function replay(receipt){
+    if(!receipt?.practice||receipt.track!==track||receipt.distance!==distance||
+       receipt.startGate!==startGate||receipt.outcome!=='failure'||
+       !Number.isInteger(receipt.passed)||receipt.passed<startGate||receipt.passed>=gateCount)return false
+    startGate=receipt.passed
+    rehearsing=true
+    return true
+  }
+
   function record(receipt) {
     const length = receipt?.distance ?? distance ?? 5160
     if (receipt?.practice !== true || receipt.escape || (receipt.track ?? base) !== track || receipt.startGate !== startGate ||
         !validDistance(length) || (distance !== null && distance !== length) ||
-        receipt.outcome !== 'success' || receipt.passed !== gateCount) return false
+        !Number.isInteger(receipt.passed)||receipt.passed<startGate||receipt.passed>gateCount||
+        !(receipt.outcome==='success'&&receipt.passed===gateCount||
+          receipt.outcome==='failure'&&receipt.passed<gateCount))return false
     const {id,score,elapsed,penalty=0} = receipt
     if (typeof id !== 'string' || !id.trim() || seen.has(id) ||
         !Number.isSafeInteger(score) || score < 0 ||
         !Number.isFinite(elapsed) || elapsed <= 0 ||
-        !Number.isFinite(penalty) || penalty < 0 || elapsed + penalty > 36 + 1e-8) return false
+        !Number.isFinite(penalty) || penalty < 0 || receipt.outcome==='success'&&elapsed + penalty > 36 + 1e-8) return false
     seen.add(id)
     // A replayed receipt from an excluded attempt stays excluded after R.
     if (rehearsing) return false
     distance = length
+    const data=stats.get(bestKey())??{attempts:0,wins:0,fastest:null,furthest:0}
+    data.attempts++
+    data.furthest=Math.max(data.furthest,receipt.passed-startGate)
+    stats.set(bestKey(),data)
+    if(receipt.outcome!=='success')return false
+    data.wins++
+    data.fastest=Math.min(data.fastest??Infinity,totalTime(receipt))
     const best = bests.get(bestKey())
     if (best && (score < best.score ||
         (score === best.score && totalTime(receipt) >= totalTime(best)))) return false
@@ -87,7 +105,8 @@ export function createTraining() {
   }
 
   return {
-    select,move,prepare,rewind,restart,record,captureSelection,
+    select,move,prepare,rewind,restart,replay,record,captureSelection,
+    get stats(){return {...stats.get(bestKey()),score:bests.get(bestKey())?.score}},
     get startGate(){ return startGate },
     get distance(){ return distance ?? 5160 },
     get track(){ return track },

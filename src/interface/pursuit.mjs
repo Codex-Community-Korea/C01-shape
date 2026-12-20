@@ -88,6 +88,7 @@ export function createPursuitHud(){
     <div class="pu-course"><span data-pu="range"></span><span data-pu="hold"></span></div>
     <div class="pu-meter"><i data-pu="meter"></i></div>
     <div class="pu-rule" data-pu="rule"></div>
+    <button type="button" data-act="begin-drill" hidden>60초 실습 시작</button>
    </div>
    <button type="button" data-act="skip-lessons" aria-keyshortcuts="Space" hidden>교습 건너뛰기 <kbd>Space</kbd></button>
    <div class="pu-guide">
@@ -102,6 +103,13 @@ export function createPursuitHud(){
   const {read,clear}=pursuitInput(hud)
   const skip=hud.querySelector('[data-act=skip-lessons]')
   const challenge=hud.querySelector('[data-chase=challenge]')
+  const drill=hud.querySelector('[data-act=begin-drill]')
+  const tasks=[
+    ['링 두 개 통과','W + G로 파란 링에 정렬하세요','가속과 정렬을 함께 누르세요'],
+    ['30 m/s 감속','속도를 낸 뒤 W를 놓고 S로 감속하세요','속도를 낸 뒤 가속을 놓고 감속하세요'],
+    ['선회하며 통과','링 통과 직전 A나 D로 기울이세요','링 통과 직전 ◁ 또는 ▷로 기울이세요'],
+    ['직선 부스트','수평 비행 중 Shift를 1초 유지하세요','수평 비행 중 부스트를 1초 유지하세요']
+  ]
   const touchSteps=[
     '가속을 길게 누르세요.',
     '◁ 또는 ▷를 길게 누르세요.',
@@ -119,7 +127,11 @@ export function createPursuitHud(){
     const touch=document.body.classList.contains('touch')
     const required=t?.required??5
     const range=t?.distance??0
-    const learning=!!lesson&&!lesson.done&&!t
+    const learning=!!lesson&&!t,phase=lesson?.phase
+    const ready=phase==='ready',timed=phase==='practice',free=phase==='free'
+    drill.hidden=!ready
+    const label=ready||timed||free?'자유비행':'교습 건너뛰기'
+    if(skip.firstChild.data!==label+' ')skip.firstChild.data=label+' '
     hud.classList.toggle('is-learning',learning)
     if(skip.hidden===learning)skip.hidden=!learning
     if(challenge.disabled!==learning)challenge.disabled=learning
@@ -133,6 +145,25 @@ export function createPursuitHud(){
     ui.boost.style.transform='scaleX('+clamp(ship.boost/100)+')'
     text('score',t?'최고 '+p.score+' PT':'')
     if(learning){
+      const {target:g,passed,missed,task,elapsed,goals,noticeLeft,completed}=lesson
+      const direction=Math.atan2(g.x-ship.x,ship.z-g.z)-ship.bearing
+      const turn=Math.atan2(Math.sin(direction),Math.cos(direction))
+      const bearing=Math.abs(turn)<.22?'다음 링':turn<0?'↖ 왼쪽':'오른쪽 ↗'
+      const distance=metres(Math.hypot(g.x-ship.x,g.y-ship.y,g.z-ship.z))
+      text('score',noticeLeft>0?lesson.notice:bearing+' '+distance)
+      if(ready||timed||free){
+        text('mode',ready?'교습 완료':timed?'무손상 실습':'자유 연습')
+        text('time',timed?Math.ceil(60-elapsed)+'초 남음':'')
+        text('range',ready?'조종 준비 완료':free?'실습 완료':tasks[task][0])
+        text('hold',ready?'5 / 5':free?completed+' / 4':(task+1)+' / 4')
+        text('rule',ready?'15초씩 네 과제 · 기체 손상 없음':
+          '통과 '+passed+'　이탈 '+missed+(timed?'　남은 과제 시간 '+Math.ceil(15*(task+1)-elapsed)+'초':''))
+        ui.meter.style.transform='scaleX('+(timed?clamp(lesson.progress):1)+')'
+        text('hint',ready?(touch?'실습 시작 또는 자유비행 선택':'W 실습 시작 · Enter 항로 목록'):
+          free?(touch?'재시작으로 60초 재도전':'R 재도전 · J 추격 · M 항로 목록'):
+          goals[task]?'과제 완료 · 다음 신호까지 자유롭게 비행하세요':tasks[task][touch?2:1])
+        return
+      }
       const {title,index,progress}=lesson
       text('range',title)
       text('hold',(index+1)+' / '+touchSteps.length+' 단계')

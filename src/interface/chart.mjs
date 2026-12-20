@@ -214,7 +214,8 @@ export function createChart(ground){
     const length=trip.survey.state.meters
     const route=`<strong>측량 ${measured}%</strong><span>경로 ${trail.length}점${Number.isFinite(length)?' · '+Math.round(length)+'m':''}</span><span>보급소 ${posts.length}개</span><span>표본 ${trip.collected}개</span>`
     const pinInfo=pin?'<span class="chart-pin-label"></span><button type="button" class="chart-pin-clear">핀 해제</button>':'<span class="chart-help">지도 클릭·터치로 탐사 핀 지정</span>'
-    const options=button('record',recording?'경로 기록 정지':'경로 기록 시작','Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
+    const recordLabel=trip.survey.state.full?'기록 공간 확보':recording?'경로 기록 정지':'경로 기록 시작'
+    const options=button('record',recordLabel,'Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
     const body=`<div class="chart-layout" tabindex="0" aria-label="탐사 지도와 관찰 기록">
       <div class="chart-map">
         <div class="chart-position">현재 위치 <strong>${current}</strong><b>${Math.round(p.x)} E / ${Math.round(p.z)} S</b></div>

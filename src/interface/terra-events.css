@@ -2,6 +2,8 @@
 .te-meteor{--te-mark:#ff966b;--te-sky:#57345e}
 .te-supply{--te-mark:#88f2d9;--te-sky:#187478}
 .te-geyser{--te-mark:#85daff;--te-sky:#17568c}
+.te-vortex{--te-mark:#ffb171;--te-sky:#ae583b;--te-drift:-5px}
+.te-herd{--te-mark:#ffb6dc;--te-sky:#714168}
 #sheet .dialog:has(#terraEvents){
   width:min(794px,100%);padding:clamp(17px,3vh,30px);
   background:linear-gradient(140deg,#173147fc,#0a1725fb);
@@ -80,6 +82,18 @@
   .te-live .te-scene{max-height:117px;margin-bottom:9px}
   .te-live h3{font-size:18px;margin:6px 0}
 }
+@media(max-width:510px) and (max-height:735px){
+  #sheet .dialog:has(#terraEvents){padding:9px}
+  .dialog:has(#terraEvents) .eyebrow{display:none}
+  .te-choices{gap:4px}
+  .te-choice{padding:5px 8px;grid-template-columns:23% minmax(0,1fr) auto}
+  .te-choice .te-scene{max-height:56px}
+  .te-choice>span{gap:2px;font-size:11px}
+  .te-choice strong{font-size:14px}
+  .te-choice b{font-size:11px}
+  #terraEvents p{font-size:12px;margin:6px 0}
+  #terraEvents+.actions{margin-top:6px}
+}
 @media(max-height:480px){
   #sheet:has(#terraEvents){padding:6px}
   #sheet .dialog:has(#terraEvents){padding:10px}
@@ -100,6 +114,14 @@
 @media(min-width:511px) and (max-width:599px) and (max-height:480px){
   .te-supplies{justify-content:flex-end;margin-top:-22px;min-height:22px}
 }
+@media(min-width:511px) and (max-height:395px){
+  .te-choice{min-height:56px;grid-template-columns:24% minmax(0,1fr);gap:6px;padding:4px 7px}
+  .te-choice .te-scene{max-height:52px}
+  .te-choice i{display:none}
+  .te-choice>span{gap:1px;font-size:11px}
+  .te-choice strong{font-size:14px}
+  .te-choice b{font-size:11px}
+}
 
 /* The activity owns only the mission slot. A checkpoint underneath can keep
    updating, including the crop timer, without taking a second HUD row. */
@@ -112,5 +134,12 @@
 .te-signal small{font-size:.94em;font-weight:700;letter-spacing:.06em;color:var(--te-mark)}
 .te-signal time{color:var(--te-mark);font:700 1.05em var(--mono);text-align:right}
 .te-signal b{grid-column:1/-1;font-size:clamp(17px,2.8vmin,28px);line-height:1.2}
+.te-signal em{grid-column:1/-1;font-style:normal;font-size:.95em;color:#e0eef9}
+.te-signal em:empty{display:none}
 .te-signal kbd{font-family:inherit;background:#0815269c;color:var(--te-mark);border-color:currentColor}
 .te-signal:is(:hover,:focus-visible) kbd{background:var(--te-mark);color:#0c1823;text-shadow:none}
+@media(max-width:640px),(max-height:500px){
+  #hud #mission.te-active>.te-signal{gap:2px 5px}
+  .te-signal b{font-size:16px}
+  .te-signal kbd{font-size:11px;padding:2px 4px}
+}

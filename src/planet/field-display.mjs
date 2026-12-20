@@ -68,6 +68,7 @@ function readout(state,p){
 function instruction(state,p,riding,ready,touch){
   const t=state.target
   if((t.id==='red')!==!!riding)return (touch?'':'R ')+(riding?'하차':'탑승')
+  if(state.needSpace)return '지도 → 기록 공간 확보'
   if(t.action==='mine')return touch?'채취 길게':'좌클릭 길게'
   if(t.action==='drive')return '28m · 15 km/h'
   if(!state.showKey)return '5m 이내 접근'

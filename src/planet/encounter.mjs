@@ -1,11 +1,12 @@
 import { distance,wrap } from './terrain.mjs'
 import {species} from './fieldguide.mjs'
+import {waterAt} from './waterline.mjs'
 
 // The host owns flight equipment. An observation never modifies ship statistics.
 export function createEncounter(ground, home={x:144,z:134}, saved, animal=species[0], occupied=[]) {
   const id=(animal.key==='red'?'shell':animal.key)+':'+ground.seed+':'+wrap(home.x)+':'+wrap(home.z)
   let observed=saved?.id===id && saved.observed===true
-  let anchor={...home}, lastWater
+  let anchor={...home}, lastWater, lastLake
   let calm=0, pose='forage'
   // Only a real departure after being near counts. Loading a save or
   // moving a flooded anchor must not queue a greeting.
@@ -19,15 +20,18 @@ export function createEncounter(ground, home={x:144,z:134}, saved, animal=specie
       for(let i=0;i<count;i++){
         const a=2*Math.PI*i/count
         const x=wrap(home.x+Math.cos(a)*r),z=wrap(home.z+Math.sin(a)*r)
-        if(ground.height(x,z)>water+.12 && ground.slope(x,z)<.4 && !occupied.some(p=>distance(p,{x,z})<p.clearance)) {
-          anchor={x,z}
+        const point={x,z}
+        if(ground.height(x,z)>waterAt(ground,point,water)+.12 && ground.slope(x,z)<.4 && !occupied.some(p=>distance(p,point)<p.clearance)) {
+          anchor=point
           return
         }
       }
     }
   }
   function update(p,speed,dt,water=-Infinity) {
-    if(lastWater!==water) {
+    const lake=waterAt(ground)
+    if(lastWater!==water || lastLake!==lake) {
+      lastLake=lake
       const prior=anchor
       relocate(water)
       if(!anchor || !prior || distance(prior,anchor)>.001){

@@ -82,6 +82,15 @@ function chassis(){
       const angle=k*2.4,r=.09+k*.029
       part(pellet,k%2?0xb88a52:0x97663d,vec(x+r*cos(angle),.613,.029+1.79*r*sin(angle)),vec(.025,.017,.03),3)
     }
+    // Recessed collection bin between the drip connectors and the front rail.
+    box(ink,x,.634,.707,.752,.049,.22)
+    for(const side of [-1,1]){
+      box(steel,x,.666,.707+side*.108,.764,.084,.019)
+      box(copper,x,.711,.707+side*.108,.766,.018,.021)
+      box(steel,x+side*.374,.668,.707,.019,.082,.216)
+    }
+    box(ink,x,.669,.82,.17,.044,.015)
+    box(0x67ffe7,x,.669,.83,.108,.012,.005,2)
     plant(x,i,pipe,cap)
   }
 
@@ -149,8 +158,7 @@ function plant(x,i,pipe,cap){
     const p=fruitPosition(x,j)
     const point=vec(p.x,p.y+.176,p.z-.04)
     pipe(0x6eb24e,vec(x,p.y+.04,-.15),point,.012,4)
-    pipe(green,point,vec(p.x,p.y+.065,p.z),.011,4)
-    cap(0x609142,p.x,p.y+.09,p.z,.027,.017,.027,4)
+    pipe(green,point,vec(p.x,p.y+.092,p.z),.009,4)
   }
   const flower=top.clone().add(vec(-.036,.068,.023))
   pipe(green,top,flower,.012,4)
@@ -168,14 +176,15 @@ function foliage(){
   const c=new T.Color()
   function leaf(x,y,z,a,length,width,lift,tint){
     const start=positions.length/3
-    const curl=(rng()-.5)*width*.55
-    for(let i=0;i<=6;i++){
-      const t=i/6,reach=length*t
-      const spread=Math.max(.003,sin(t*PI)**.78*width)
-      const h=lift*t+length*.24*sin(PI*t)
+    const curl=(rng()-.5)*width*.85,twist=rng()-.5
+    for(let i=0;i<=9;i++){
+      const t=i/9,reach=length*t
+      const spread=Math.max(.002,sin(t*PI)**.78*width*(i%2?.906:1))
+      const h=lift*t+length*(.27*sin(PI*t)-.117*t*t*t)
       for(let j=-1;j<=1;j++){
         const w=spread*j+curl*t*t
-        positions.push(x+cos(a)*reach-sin(a)*w,y+h-Math.abs(j)*spread*.32,z+sin(a)*reach+cos(a)*w)
+        const fold=-Math.abs(j)*spread*.34+j*spread*twist*(.25+1.37*t)
+        positions.push(x+cos(a)*reach-sin(a)*w,y+h+fold,z+sin(a)*reach+cos(a)*w)
         uv.push(j,t)
         c.set(tint).multiplyScalar(.59+t*.59+(1-Math.abs(j))*.126)
         colors.push(c.r,c.g,c.b)
@@ -195,6 +204,9 @@ function foliage(){
       leaf(x,.754+j*.083,-.15,j*2.4+i*.43,.414-.205*k+.04*rng(),.138-.048*k,.115+.117*rng(),tint())
     }
     for(const side of [-1,1]){
+      // Paired leaflets on the front truss frame the fruit above the collar.
+      leaf(x-.014,1.505,.119,side<0?2.94:.32,.287,.09,.097+side*.046,tint())
+      leaf(x-.017,1.532,.218,side<0?3.61:-.47,.185,.065,.137-side*.035,tint())
       for(let j=0;j<6;j++){
         const t=.25+.127*j
         leaf(x+side*.217*t,.608+t*.652,-.15-.24*t,side*(j*2.35+.21),.232,.071,.102+.128*rng(),tint())
@@ -214,14 +226,17 @@ function foliage(){
 function finish(kind,weather){
   const leaves=kind==='leaves',frame=kind==='frame'
   const mat=new T.MeshStandardMaterial({vertexColors:kind!=='fruit',metalness:frame?.27:.02,
-    roughness:frame?.55:leaves?.68:.33,side:leaves?T.DoubleSide:T.FrontSide})
+    roughness:frame?.55:leaves?.68:.33,side:frame?T.FrontSide:T.DoubleSide})
   mat.customProgramCacheKey=()=>'glasshouse-'+kind
   mat.onBeforeCompile=shader=>{
     shader.uniforms.nursery=weather
     const common='varying vec3 bedPoint; varying vec2 blade; varying float surface;\nuniform vec4 nursery;\n'
-    shader.vertexShader=common+(frame?'attribute float detail;\n':'')+
+    shader.vertexShader=common+(leaves?'':'attribute float detail;\n')+
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+
-      (frame?'surface=detail;':leaves?'surface=5.;':'surface=6.;')+`
+      (leaves?`surface=5.;
+        float flutter=sin(nursery.w*1.63+position.y*7.4+position.x*4.1);
+        transformed.y+=.009*flutter*uv.y*uv.y;
+        transformed.x+=.004*flutter*uv.y;`:'surface=detail;')+`
       blade=uv;
       bedPoint=transformed;
       #ifdef USE_INSTANCING
@@ -242,12 +257,30 @@ function finish(kind,weather){
         float v=max(1.-smoothstep(.008,.043,d),(.62-.34*d)*(1.-smoothstep(.009,.049,vein)));
         float fade=1.-smoothstep(.006,.04,fwidth(blade.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.92,.32),v*.67*fade);
-        diffuseColor.rgb*=.68+.32*smoothstep(.58,1.52,bedPoint.y);
-      }else if(surface>5.5){
-        diffuseColor.rgb*=.71+.37*blade.y;
-        float calyx=.896-.146*pow(.5+.5*cos(blade.x*31.416),4.);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.342,.025),smoothstep(calyx-.01,calyx+.012,blade.y));
+        float fine=sin((blade.y*5.35-.77*d+.18*d*d)*31.416);
+        diffuseColor.rgb*=(.68+.32*smoothstep(.58,1.52,bedPoint.y))*(1.+.061*fine*fade);
+        diffuseColor.rgb+=vec3(.074,.121,.011)*smoothstep(.65,1.,d);
+      }else if(abs(surface-6.)<.5){
+        // The six ribs pick up warmer highlights and a faint mottled skin.
+        float a=blade.x*6.2831853,h=blade.y;
+        float rib=.5+.5*cos(a*6.+.52);
+        vec3 skin=vec3(sin(a),cos(a),h*2.)*34.;
+        float fleck=sin(skin.x+sin(skin.z*2.7))*cos(skin.y+skin.z);
+        float pore=sin(skin.x*3.4+skin.z*3.)*cos(skin.y*4.6+skin.z*5.1);
+        float fade=1.-smoothstep(.002,.018,fwidth(h));
+        diffuseColor.rgb*=(.61+.49*h)*(.83+.22*rib+.066*fleck*fade);
+        diffuseColor.rgb+=vec3(.115,.051,.007)*fade*smoothstep(.67,.98,pore+fleck*.18);
+        diffuseColor.rgb*=1.-.49*smoothstep(.71,.915,h);
+      }else if(abs(surface-7.)<.5){
+        float rib=1.-smoothstep(.0,.19,abs(blade.x-.5));
+        diffuseColor.rgb=mix(vec3(.042,.157,.009),vec3(.217,.456,.041),.6*blade.y+.4*rib);
+      }else if(surface>7.5){
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.94,.98),.21);
       }
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      if(surface>7.5)roughnessFactor=.115;
+      else if(surface>6.5)roughnessFactor=.64;
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       float lamp=nursery.x*(.075+.925*nursery.y);
@@ -258,8 +291,13 @@ function finish(kind,weather){
         vec3 warm=vec3(1.,.731,.401);
         totalEmissiveRadiance+=diffuseColor.rgb*warm*lamp*
           (surface>3.5?.32+.81*reach:.065+.21*reach);
-        if(surface>5.5)
+        if(abs(surface-6.)<.5)
           totalEmissiveRadiance+=lamp*vec3(.125,.027,.007);
+        if(surface>7.5){
+          float glint=smoothstep(.87,.998,dot(normal,vec3(-.41,.54,.735)));
+          float rim=pow(1.-clamp(normal.z,0.,1.),2.);
+          totalEmissiveRadiance+=vec3(.8,.94,1.)*(glint*1.7+rim*.36+.08);
+        }
       }
     `)
   }
@@ -340,31 +378,110 @@ function enclosure(weather){
   return new T.Mesh(geo,material)
 }
 
-function crops(weather){
-  const shape=new T.SphereGeometry(1,12,8)
-  const position=shape.attributes.position
-  for(let k=0;k<position.count;k++){
-    const x=position.getX(k),z=position.getZ(k),y=position.getY(k)
-    const lobes=1+.045*cos(5*Math.atan2(z,x))*(1-y*y)
-    position.setXYZ(k,x*lobes,y-.229*Math.pow(Math.max(0,y),16),z*lobes)
+// All twelve fruit share the same mesh, including the folded calyx and dew.
+// Weld normals across periodic UV seams so the front lobe has no hard edge.
+function tomato(){
+  const points=[],indices=[],uv=[],detail=[],seams=[]
+  function grid(cols,rows,kind,closed,sample){
+    for(let j=0;j<=rows;j++){
+      const start=detail.length
+      for(let i=0;i<=cols;i++){
+        const u=i/cols,v=j/rows,k=detail.length
+        points.push(...sample(u,v,j))
+        uv.push(u,v)
+        detail.push(kind)
+        if(i&&j)indices.push(k-cols-2,k-cols-1,k-1,k-1,k-cols-1,k)
+      }
+      if(closed)seams.push([start,start+cols])
+    }
   }
+  function skin(u,v){
+    const a=u*2*PI,b=(v-.5)*PI,h=sin(b)
+    const cleft=((1-cos(a*6+.52))*.5)**2
+    const r=cos(b)*(1.034-(.077+.15*h*h)*cleft)
+    const y=.935*h-.237*Math.max(0,h)**14+.113*Math.max(0,-h)**12
+      +.097*sin(b*2)*(.74-cleft)
+    return [r*sin(a),y,r*cos(a)]
+  }
+  grid(30,12,6,true,skin)
+  grid(8,2,7,true,(u,v)=>{
+    const r=.078+.132*(1-v)**3
+    return [r*sin(2*PI*u),.699+.327*v,r*cos(2*PI*u)-.056*v]
+  })
+  for(let j=0;j<6;j++){
+    const a=j*PI/3+.217,s=sin(a),c=cos(a)
+    const path=[[.034,.737,.064],[.212,.93,.141],[.423,.934,.119],
+      [.625,.81,.094],[.829,.672,.059],[.99,j%2?.76:.461,.003]]
+    grid(2,path.length-1,7,false,(u,v,i)=>{
+      const [r,h,w]=path[i],side=(1-2*u)*w+.121*sin(5*j+3*v)*v
+      return [r*s+side*c,h-Math.abs(1-2*u)*w*.46,r*c-side*s]
+    })
+  }
+  for(const [u,v,r] of [[.065,.62,.058],[.08,.59,.029],[.903,.496,.049],[.978,.37,.034],[.413,.57,.052]]){
+    const [x,y,z]=skin(u,v)
+    grid(7,4,8,true,(a,b)=>{
+      const ring=r*sin(b*PI)
+      return [x*1.018+ring*sin(a*PI*2),y*1.018-r*cos(b*PI),z*1.018+ring*cos(a*PI*2)]
+    })
+  }
+  // At a distance only the fruit silhouette survives. Share both index
+  // ranges in the same instance buffer to keep the original four draws.
+  const closeIndices=indices.length
+  grid(12,7,6,true,skin)
+  const shape=new T.BufferGeometry()
+  shape.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  shape.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  shape.setAttribute('detail',new T.Float32BufferAttribute(detail,1))
+  shape.setIndex(indices)
   shape.computeVertexNormals()
+  const normals=shape.attributes.normal
+  for(const [a,b] of seams){
+    const n=vec().fromBufferAttribute(normals,a).add(vec().fromBufferAttribute(normals,b)).normalize()
+    normals.setXYZ(a,n.x,n.y,n.z)
+    normals.setXYZ(b,n.x,n.y,n.z)
+  }
+  shape.setDrawRange(0,closeIndices)
+  return {shape,closeIndices}
+}
+
+function crops(weather,still){
+  const {shape,closeIndices}=tomato()
   const mesh=new T.InstancedMesh(shape,finish('fruit',weather),12)
   const pose=new T.Object3D(),tint=new T.Color(),ripe=new T.Color(0xf34226)
   const gold=new T.Color(0xffba38),green=new T.Color(0x8aca3c)
   const centers=Array.from({length:12},(_,k)=>fruitPosition((Math.floor(k/3)-1.5)*1.05,k%3))
   mesh.boundingSphere=new T.Sphere(vec(0,1.4,0),2.2)
-  let previous=-1
-  function update(amount){
+  let previous=-1,pickedAt=null
+  function reset(){
+    previous=-1
+    pickedAt=null
+  }
+  function update(amount,time,close){
+    if(close)shape.setDrawRange(0,closeIndices)
+    else shape.setDrawRange(closeIndices,shape.index.count-closeIndices)
     const step=Math.round(amount*90)
-    if(step===previous)return
+    // Only a full crop wrapping to the next cycle starts a harvest. A save
+    // restore, moving out of range and reduced motion all skip the effect.
+    if(!still&&previous-step>60)pickedAt=time
+    if(step===previous&&pickedAt===null)return
     previous=step
+    const elapsed=pickedAt===null?Infinity:time-pickedAt
+    if(elapsed>=1.04||elapsed<0)pickedAt=null
     for(let k=0;k<12;k++){
-      const age=clamp((amount-((k+6)*7%12)*.033)*1.63)
-      const radius=(k%3?.088:.118)*(.27+.73*age)
+      const order=(k+6)*7%12
+      const drop=pickedAt===null?1:clamp((elapsed-order*.027)/.51)
+      const age=drop<1?1:clamp((amount-order*.033)*1.63)
+      const scale=pickedAt===null?1:drop<1?1-clamp((drop-.71)/.29):clamp((elapsed-order*.027-.51)/.22)
+      const radius=(k%3?.088:.118)*(.27+.73*age)*Math.max(.001,scale)
       pose.position.copy(centers[k])
-      pose.position.y+=.094-.79*radius
-      pose.scale.set(radius,radius*1.03,radius)
+      pose.position.y+=.094-.735*radius
+      if(drop<1){
+        pose.position.y+=(.637-pose.position.y)*drop**2
+        pose.position.z+=(.707-pose.position.z)*drop
+        pose.position.x+=.069*sin(PI*drop)*cos(k*3)
+      }
+      pose.rotation.set(drop<1?drop*2:0,.28*sin(k*8),0)
+      pose.scale.setScalar(radius)
       pose.updateMatrix()
       mesh.setMatrixAt(k,pose.matrix)
       tint.copy(green).lerp(gold,clamp((age-.24)*2.45)).lerp(ripe,clamp((age-.68)*3.3))
@@ -372,7 +489,7 @@ function crops(weather){
     }
     mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
   }
-  return {mesh,update}
+  return {mesh,update,reset}
 }
 
 export function createGlasshouse(scene,ground){
@@ -386,13 +503,14 @@ export function createGlasshouse(scene,ground){
     root.position.set(x,ground.height(x,z),z)
     const frame=new T.Mesh(chassis(),finish('frame',weather))
     leaves=new T.Mesh(foliage(),finish('leaves',weather))
-    fruit=crops(weather)
+    fruit=crops(weather,still)
     glazing=enclosure(weather)
     root.add(frame,leaves,fruit.mesh,glazing)
     scene.add(root)
   }
   function reset(){
     lastTime=wet=0
+    fruit?.reset()
     if(root)root.visible=false
   }
   function render(e,t,time,hour,low=false,context={}){
@@ -401,6 +519,7 @@ export function createGlasshouse(scene,ground){
     const dx=delta(x-eye.x),dz=delta(z-eye.z)
     const range=Math.hypot(dx,dz)
     if(range>(low?54:88)&&t.shotTime==null){
+      fruit?.reset()
       if(root)root.visible=false
       return
     }
@@ -415,7 +534,8 @@ export function createGlasshouse(scene,ground){
     const near=range<(low?23:39)||t.shotTime!=null
     glazing.visible=near
     fruit.mesh.visible=near
-    if(near)fruit.update(t.crop??0)
+    if(near)fruit.update(t.crop??0,time,range<(low?6:12))
+    else fruit.reset()
   }
   function dispose(){
     if(!root)return

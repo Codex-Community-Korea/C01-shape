@@ -56,7 +56,7 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
   const normal=new T.Vector3(),up=new T.Vector3(0,1,0)
   const projection=new T.Matrix4(), previous=new T.Matrix4(), view=new T.Frustum()
   const medium=gridIndices(2),coarse=gridIndices(4)
-  let previousX,previousZ,lastLow,wasWide=false
+  let previousX,previousZ,lastLow,wasWide=false,lastRevision=0
   function allocate(){
     const plane=new T.PlaneGeometry(width,width,width,width)
     plane.userData.full=plane.index
@@ -77,6 +77,7 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
     const x0=coord(left),z0=coord(top)
     mesh.position.set(left-x0,0,top-z0)
     mesh.visible=true
+    mesh.userData.lastCut=lastRevision
     const neighbours=ground.districts.filter(s=>pigments[s.id]&&
       Math.hypot(delta(x0+24-s.x),delta(z0+24-s.z))<310)
     for(let j=0,k=0;j<=width;j++)for(let i=0;i<=width;i++,k++){
@@ -93,6 +94,7 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
       const ripple=Math.sin((x*51+z*42)*Math.PI*2/span)
       const grit=((Math.imul(x,135293)^Math.imul(z,738497))&255)/255
       shade.multiplyScalar(.85+.09*ripple+.12*Math.sin(y*4.5+.5*Math.sin(z*Math.PI/12))+.13*grit)
+      ground.excavation?.tint(shade,x,z)
       color.setXYZ(k,shade.r,shade.g,shade.b)
     }
     position.needsUpdate=color.needsUpdate=true
@@ -134,8 +136,11 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
       camera.updateMatrixWorld()
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     }
-    if(a===previousX&&b===previousZ&&low===lastLow&&wide===wasWide&&(!wide||projection.equals(previous)))return
+    const revision=ground.excavation?.revision??0
+    const changed=revision!==lastRevision
+    if(!changed&&a===previousX&&b===previousZ&&low===lastLow&&wide===wasWide&&(!wide||projection.equals(previous)))return
     wasWide=wide
+    lastRevision=revision
     lastLow=low
     previousX=a;previousZ=b
     // The aerial camera can see past the normal fog. Keep only the extra
@@ -161,12 +166,13 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
     for(const [key,[left,top,d]] of desired){
       // Crossing 1536 -> 0 moves the wrapped copies, not their vertices.
       let mesh=active.get(key)
-      if(mesh)mesh.position.set(left-coord(left),0,top-coord(top))
-      else{
+      if(!mesh){
         mesh=pool.pop()??allocate()
         populate(mesh,left,top)
         active.set(key,mesh)
-      }
+      }else if(changed&&ground.excavation.tileRevision(left,top,width)>mesh.userData.lastCut){
+        populate(mesh,left,top)
+      }else mesh.position.set(left-coord(left),0,top-coord(top))
       const geo=mesh.geometry
       geo.setIndex(d<(low?36:65)?geo.userData.full:d<(low?78:112)?medium:coarse)
       const rocks=mesh.children[0]

@@ -59,15 +59,16 @@ function gauge(label,value){
 function production(t){
   const due=t.harvestIn==null?(t.food>=99?'식량 보관 한도':'생산 중지'):
     t.harvestIn>0?(t.powered===false?'보온 재배 ':'다음 수확 ')+Math.ceil(t.harvestIn)+'초':'수확 준비'
-  const event=t.arrival!=null?'이주선 접근 '+percent(t.arrival)+'%':
+  const event=t.celebration!=null?'입주 기념 공연':t.arrival!=null?'이주 '+percent(t.arrival)+'%':
     t.comet!=null&&t.comet<1?'혜성 접근 '+percent(t.comet)+'%':
+    t.planted&&t.wetland<1?'수생원 복원 '+percent(t.wetland)+'%':
     t.breathable?'호흡 가능':t.rain>0?'비가 내리는 중':t.seeded?'파종 중':'파종 전'
   const facilities=['통신 기지',t.homes&&'돔 '+t.homes+'동',t.lab&&'연구소',t.factory&&'공장'].filter(Boolean)
   const beds=t.capacity?'이주민 '+t.settlers+' / '+t.capacity:'주거 돔 필요'
   const city=t.station?`<div class="terra-line"><strong>${beds}</strong><span>${facilities.join(' · ')}</span></div>`:''
   return `<div class="terra-line"><strong>테라포밍</strong><span>${event}</span></div>
     <div class="terra-bars">${gauge('대기',t.air)}${gauge('온도',t.warmth)}${gauge('물',t.water)}${gauge('생명',t.life)}</div>
-    <div class="terra-line"><strong>작물 ${percent(t.crop)}%</strong><span>${due}</span></div>
+    <div class="terra-line"><strong>작물 ${percent(t.crop)}%</strong><span>${t.wetland===1?'정화 +1 / 12초 · ':''}${due}</span></div>
     <div class="terra-stock">식량 <b>${t.food}</b>물 <b>${t.stockWater}</b>유리 <b>${t.glass}</b>목재 <b>${t.wood}</b></div>${city}`
 }
 
@@ -76,7 +77,7 @@ function status(vm,tools){
   return `<div class="terra-panel">
     ${landscape(vm)}
     <div class="terra-stats">
-      <div>잔여 전력<b>${vm.power} kW</b></div>
+      <div>잔여 전력<b>${Math.max(0,vm.power-(t?.utilities?.kw??0))} kW</b></div>
       <div>축전지<b>${percent(vm.reserve)}%</b></div>
       <div>주민<b>${vm.residents}명</b></div>
     </div>
@@ -113,8 +114,8 @@ export function createGardenHud(){
   function update(index,t,context={}){
     const breathing=t?.firstBreath>0
     const film=breathing||Number.isFinite(t?.shotTime)
-    const visible=t&&(film||index)&&!t.event&&context.phase==='walking'&&
-      !context.exploring&&!context.director&&!context.riding&&!context.busy
+    const visible=t&&(film||index&&!t.event&&!context.exploring)&&context.phase==='walking'&&
+      !context.director&&!context.riding&&!context.busy
     if(!visible){
       if(panel)reset()
       return
@@ -150,22 +151,29 @@ export function createGardenHud(){
     }
     skip=film&&typeof context.skip==='function'?context.skip:null
     if(skipButton.hidden!==!skip)skipButton.hidden=!skip
-    const scene=breathing?4:index||0
+    const field=t.focusScene==='field'&&t.event
+    const scene=breathing?4:field?field.kind:t.focusScene??index??0
     if(shown!==scene){
       shown=scene
-      const title=items[scene-1]??'기지 정원'
-      panel.firstElementChild.textContent=index?'테라포밍　0'+scene+' / 05':'테라포밍'
+      const title=field?field.title:scene==='festival'?'입주 기념 공연':scene==='reeds'?'호숫가 수생원':items[scene-1]??'기지 정원'
+      panel.firstElementChild.textContent=field?'기상·탐사':index?'테라포밍　0'+(Number.isInteger(scene)?scene:index)+' / 05':'테라포밍'
+      panel.querySelector('kbd').textContent=field&&!field.countered?'B 대응':'B 기지'
       panel.querySelector('strong').textContent=title
       panel.setAttribute('aria-label',title+' · 기지 건설 열기')
     }
     let text
-    if(breathing)text='이제 화성에서 숨을 쉴 수 있어요.'
+    if(field)text=field.countered?'대응 완료':field.hint
+    else if(scene==='festival')text='주민 10명 · 새 이웃을 환영합니다.'
+    else if(scene==='reeds')text=t.wetland===1?'갈대가 12초마다 물 하나를 정화합니다.':'수생원 복원 '+percent(t.wetland)+'%'
+    else if(breathing)text='이제 화성에서 숨을 쉴 수 있어요.'
     else if(!t.seeded)text=t.food>=2?'B · 파종기 설치':'식량 '+t.food+'/2 · '+(t.harvestIn??0)+'초 뒤 수확'
     else if(t.comet===null)text='B · 얼음 혜성 유도'
     else if(t.comet<1)text='착수까지 '+Math.ceil(18*(1-t.comet))+'초'
-    else if(index===3)text='호수 생성 · 물 +65%p'
-    else if(t.arrival!=null)text='이주선 도착까지 '+Math.ceil(14*(1-t.arrival))+'초'
+    else if(scene===3&&t.impact>0)text='호수 생성 · 물 +65%p'
+    else if(t.arrival!=null)text=t.arrival<.26?'착륙까지 '+Math.ceil(3.68-14*t.arrival)+'초':
+      t.arrival<.46?'해치 개방 · 계단 전개':t.arrival<.75?'이주민 '+t.incoming+'명 하선 중':'정착지로 이동 중'
     else if(t.settlers)text='주민 '+(3+t.settlers)+'명 · B 기지 보기'
+    else if(scene===3&&!t.planted)text='호수 완성 · B 수생원 조성'
     else if(!t.breathable)text='대기 '+percent(t.air)+'% · 잠시 멈추세요'
     else text='호흡 가능 · B 기지 보기'
     if(readout.textContent!==text)readout.textContent=text
@@ -196,7 +204,7 @@ export function baseMenu(vm){
   </div>`
   const actions=vm.actions.map(command).join('')+button('close','돌아가기','Esc')
   const demo=vm.admin===true?previews(vm.checkpoint):''
-  const links=[['operations','기상·탐사'],['utilities','생명 유지']].filter(([id])=>typeof vm[id]==='function')
+  const links=[['operations','기상·탐사'],['utilities','설비·보급']].filter(([id])=>typeof vm[id]==='function')
   const tools=links.length?`<div class="terra-tools">${links.map(([id,label])=>
     `<button type="button" data-terra-tool="${id}">${label}</button>`).join('')}</div>`:''
   dialog('MARS　 /　 '+(vm.terra?'TERRAFORM':'OUTPOST'),'기지 건설'+tag,demo+goal+status(vm,tools),actions,true)

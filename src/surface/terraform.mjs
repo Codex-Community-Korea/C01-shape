@@ -5,6 +5,7 @@ import {restoreUtilities} from './terra-utilities.mjs'
 // The original three buildings and their irrigation remain a complete first garden.
 // The wider biosphere has its own clocks, all measured in active simulation seconds.
 const harvest=7, firstDelay=1.65, impactTime=18, crossing=14, stable=111.25
+const wetlandTime=20,filterPeriod=12,festivalTime=11
 const supplyLimit=99
 const EPS=1e-8
 const clamp=(n,max=1)=>Number.isFinite(n)?Math.max(0,Math.min(n,max)):0
@@ -35,6 +36,8 @@ export function restoreGarden(e,stage){
   const settlers=Math.min(capacity,stock(s.settlers))
   const incoming=Math.min(capacity-settlers,4,stock(s.incoming))
   const harvested=Math.min(2,stock(s.harvested))
+  const wetland=seeded&&landed(s)&&Number.isFinite(s.wetland)?clamp(s.wetland,wetlandTime):null
+  const celebrating=homes===2&&settlers===capacity&&Number.isFinite(s.celebration)&&s.celebration<festivalTime
   e.terra={
     ...(stage==='upgrade'&&stock(s.checkpoint)>0&&s.checkpoint<=5?{checkpoint:s.checkpoint}:{}),
     harvested,food:stock(s.food),stockWater:stock(s.stockWater),glass:stock(s.glass),wood:stock(s.wood),
@@ -42,6 +45,8 @@ export function restoreGarden(e,stage){
     seeded,elapsed:seeded?clamp(s.elapsed,1e9):0,growth:seeded?clamp(s.growth,stable):0,
     comet:seeded&&Number.isFinite(s.comet)?clamp(s.comet,impactTime+4):null,
     rainStart:clamp(s.rainStart,1e9),
+    wetland,filter:wetland===wetlandTime?clamp(s.filter,filterPeriod)%filterPeriod:0,
+    celebration:celebrating?clamp(s.celebration,festivalTime):null,
     cut:seeded&&Array.isArray(s.cut)?[...new Set(s.cut.filter(i=>Number.isInteger(i)&&i>=0&&i<12))]:[],
     station,homes,settlers,incoming,arrival:incoming?clamp(s.arrival,crossing):null,
     lab:station&&s.lab===true,factory:station&&s.factory===true,seen:seeded&&s.seen===true
@@ -75,7 +80,24 @@ function produce(s,dt,active,sun){
   }
 }
 
-export function cultivate(e,dt,active,sun,notify){
+function growWetland(s,dt,notify){
+  // Roots take hold in the meltwater and then filter it without drawing power.
+  // Only seconds after the last patch has opened count towards a bottle.
+  if(s.wetland===null)return
+  if(s.wetland<wetlandTime){
+    const before=s.wetland
+    s.wetland=advance(s.wetland,dt,wetlandTime)
+    if(s.wetland<wetlandTime)return
+    dt=Math.max(0,dt-(wetlandTime-before))
+    notify('수생원 복원 완료 · 갈대가 12초마다 물 하나를 정화합니다.')
+  }
+  if(s.stockWater>=supplyLimit)return
+  const total=s.filter+dt,n=Math.floor((total+EPS)/filterPeriod)
+  s.stockWater=Math.min(supplyLimit,s.stockWater+n)
+  s.filter=s.stockWater===supplyLimit?0:Math.max(0,total-n*filterPeriod)
+}
+
+export function cultivate(e,dt,active,sun,notify,stage){
   const s=e.terra
   if(!s)return
   const before=s.harvested,hit=landed(s),air=breathable(e)
@@ -88,15 +110,25 @@ export function cultivate(e,dt,active,sun,notify){
   }
   s.elapsed+=dt
   s.growth=advance(s.growth,active*(s.lab?1.25:1),stable)
+  growWetland(s,dt,notify)
+  if(s.celebration!==null){
+    s.celebration=advance(s.celebration,dt,festivalTime)
+    if(s.celebration===festivalTime)s.celebration=null
+  }
   if(s.comet!==null){
     s.comet=advance(s.comet,dt,impactTime+4)
     if(Math.abs(s.comet-impactTime)<EPS)s.comet=impactTime
   }
   if(s.arrival!==null){
+    const beforeLanding=s.arrival
     s.arrival=advance(s.arrival,dt,crossing)
     if(s.arrival===crossing){
       s.settlers+=s.incoming
-      notify('착륙 완료 · 이주민 '+s.incoming+'명이 새집에 도착했습니다.')
+      if(s.homes===2&&s.settlers===(stage==='escape'?6:7)){
+        const age=Math.max(0,dt-(crossing-beforeLanding))
+        s.celebration=age<festivalTime?age:null
+        notify('열 번째 주민이 도착했습니다. 착륙장 위에서 드론이 인사합니다.')
+      }else notify('착륙 완료 · 이주민 '+s.incoming+'명이 새집에 도착했습니다.')
       s.incoming=0
       s.arrival=null
     }
@@ -120,6 +152,7 @@ export function gardenState(e,stage,night){
     glass:s.glass,stockWater:s.stockWater,wood:s.wood,cut:s.cut,
     comet:s.comet===null?null:clamp(s.comet/impactTime),
     impact:struck?clamp(1-(s.comet-impactTime)/4):0,rain,
+    wetland:(s.wetland??0)/wetlandTime,planted:s.wetland!==null,celebration:s.celebration,
     air:Math.min(struck?1:.83,fraction),warmth:clamp(s.growth/62),
     water:clamp(.35*clamp(s.growth/68)+(struck ? .65 : 0)),life:lifeLevel(s),
     breathable:breathable(e),station:s.station,homes:s.homes,lab:s.lab,factory:s.factory,
@@ -181,6 +214,9 @@ function orders(e,t,trees){
       if(!t.factory)add('factory','자동화 공장 건설','목재 3 · 유리 3',{wood:3,glass:3})
     }
     if(t.wood<3&&trees.length&&e.unlimited!==true)add('lumber','별꽃나무 수확','목재 +3')
+    if(landed(e.terra)&&!t.planted)add('wetland','호숫가 수생원 조성','식량 2 · 20초 뒤 물 정화',{food:2})
+    if(t.homes===2&&t.settlers===t.capacity&&t.celebration===null)
+      add('festival','입주 기념 공연','식량 1 · 드론 11초',{food:1},offline)
   }
   if(e.unlimited!==true){
     const missing=key=>list.some(a=>a.lines.some(l=>l.key===key&&l.have<l.need))
@@ -216,7 +252,13 @@ export function gardenMenu(e,t,trees){
   }else if(t.arrival!==null){
     stage='이주선 접근'
     headline='남동쪽 착륙장으로 가세요'
-    hint=Math.ceil((1-t.arrival)*crossing)+'초 뒤 이주민 '+t.incoming+'명이 내립니다. 착륙장 위치는 156 E / 162 S입니다.'
+    hint=(t.arrival<.26?'이주선이 내려오고 있습니다. ':t.arrival<.46?'수송선 문이 열리고 있습니다. ':
+      t.arrival<.75?'이주민 '+t.incoming+'명이 내리고 있습니다. ':'새 주민이 마을로 가고 있습니다. ')+
+      '착륙장 위치는 156 E / 162 S입니다.'
+  }else if(t.celebration!==null){
+    stage='입주 기념 공연'
+    headline='열 번째 이웃을 맞이합니다'
+    hint='착륙장 위 작은 불빛들을 따라가 보세요. 저녁빛 아래에서도 공연을 다시 열 수 있습니다.'
   }else if(!t.station){
     stage='첫 숲'
     headline=t.life<=.45?'별꽃나무가 자라고 있습니다':'통신 기지를 세우세요'
@@ -237,7 +279,9 @@ export function gardenMenu(e,t,trees){
   }else{
     stage='이주 도시'
     headline='화성에 열 명이 살고 있습니다'
-    hint='남동쪽의 새 마을을 만나 보세요. 밤에는 기지 위로 오로라가 펼쳐집니다.'
+    hint=!t.planted?'서쪽 호수에 수생원을 조성하면 전력 없이 물을 얻습니다.':
+      t.wetland<1?'수생원이 자라고 있습니다. '+Math.ceil((1-t.wetland)*wetlandTime)+'초 뒤 물을 정화하기 시작합니다.':
+      '수생원이 12초마다 물 하나를 정화합니다. 설비·보급에서 물병을 챙기세요.'
   }
   if(!t.powered&&t.harvestIn===null&&!t.breathable){
     headline='축전지가 소진됐습니다'
@@ -269,6 +313,14 @@ export function gardenAction(e,t,trees,action,placement){
     case 'base-home':next.homes++;break
     case 'base-lab':next.lab=true;message='연구소 가동 · 대기 안정 속도 +25%';break
     case 'base-factory':next.factory=true;message='자동화 공장 가동 · 식량 생산 속도 두 배';break
+    case 'base-wetland':
+      next.wetland=next.filter=0
+      message='수생원 조성 · 20초 뒤부터 서쪽 호수의 갈대가 물을 정화합니다.'
+      break
+    case 'base-festival':
+      next.celebration=0
+      message='입주 기념 공연 · 남동쪽 착륙장 위를 보세요.'
+      break
     case 'base-invite':
       next.incoming=Math.min(4,t.capacity-s.settlers)
       next.arrival=0

@@ -1,4 +1,5 @@
 import {usePost} from '../planet/post-site.mjs'
+import {createCavePassage} from '../planet/cave-passage.mjs'
 import {makeStation} from '../planet/supplies.mjs'
 import {delta,distance,wrap,SIZE} from '../planet/terrain.mjs'
 import {createRelays} from '../planet/relay.mjs'
@@ -28,6 +29,7 @@ function clearOfShip(p,margin){
 }
 export function createExpedition(ground,notify){
   const relays=createRelays(ground)
+  const passage=createCavePassage(ground)
   let revision=0
   let survey,park,riding,yaw,speed,charge,carried,returned,steer,travel,animal,campSites
   function reset(saved){
@@ -56,7 +58,7 @@ export function createExpedition(ground,notify){
       const d=distance(p,center)
       return d<radius+m&&(!from||d<=distance(from,center))
     }
-    return clearOfShip(p,m)&&
+    return passage.clear(p,m,from)&&clearOfShip(p,m)&&
       (depth<=0||from&&depth<rampDepth(from))&&
       !e.buildings.some(b=>hits(b,1.72))&&
       !campSites.some(b=>hits(b,b.radius+.1))&&
@@ -77,6 +79,7 @@ export function createExpedition(ground,notify){
       const r=changeRide({ground,player,park,yaw:yaw+attempt*Math.PI/2,speed,riding,animal,posts:survey.state.posts})
       if(r.reason)return notify(r.reason)
       if(riding&&!free(r.park,board,e,roverRadius))return notify('시설에서 조금 더 떨어져 주차하세요.')
+      if(!passage.clear(riding?r.player:park,0,player))continue
       if(riding&&!free(r.player,board,e))continue
       riding=r.riding
       park=r.park
@@ -105,7 +108,7 @@ export function createExpedition(ground,notify){
     const p=board.pilot
     if(riding||board.phase!=='walking'||!p.grounded)return notify('내려서 평지에 발을 디딘 뒤 다시 시도하세요.')
     if(action==='tow'){
-      const site=findTowSite(ground,p,q=>!free(q,board,e))
+      const site=findTowSite(ground,p,q=>!free(q,board,e)||!passage.clear(q,0,p))
       if(!site)return notify('가까운 평지가 없습니다. 조금 이동한 뒤 다시 시도하세요.')
       park=site
       yaw=p.heading
@@ -205,6 +208,7 @@ export function createExpedition(ground,notify){
   function roll(){const d=travel;travel=0;return d}
   reset()
   return {reset,save,service,relays,get revision(){return revision},commands,toggle,drive,chargeParked,next,roll,recover,setAnimal(pos){animal=pos},
+    walkPassage:passage.walk,
     canStand(point,board,e){return free(point,board,e,.22)},
     setSites(sites){campSites=sites??[]},
     get survey(){return survey},get park(){return park},get riding(){return riding},

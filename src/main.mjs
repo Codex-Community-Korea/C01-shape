@@ -2,6 +2,7 @@ import {WebGLRenderer} from 'three'
 import {bindings,connect,fitView} from './pilot/controls.mjs'
 import {createRadio} from './art/radio.mjs'
 import {createWorld} from './surface/world.mjs'
+import {surveyTrimCount} from './planet/survey.mjs'
 import {createTitle} from './art/title.mjs'
 import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
 import {groundRequested,mountPlanetChoice,showPlanetChoice,planetShortcut,switchPlanet} from './planet/planet-choice.mjs'
@@ -24,7 +25,7 @@ import {createPursuit} from './race/pursuit.mjs'
 import {createPursuitView} from './art/pursuit.mjs'
 import {createPursuitHud,pursuitDebrief} from './interface/pursuit.mjs'
 import {tracks} from './race/tracks.mjs'
-import {createLessons} from './race/lessons.mjs'
+import {createAcademy} from './race/academy.mjs'
 import {createRace} from './race/race.mjs'
 import {createTraining} from './race/training.mjs'
 import {createFlightAudio} from './race/audio.mjs'
@@ -44,6 +45,7 @@ import './interface/terraform.css'
 import './interface/hud.css'
 import './interface/suit.css'
 import './interface/chart.css'
+import {decodeFit} from './pilot/kite-fit.mjs'
 import {mountSortie} from './sortie/index.mjs'
 import {createCraft} from './pilot/craft.mjs'
 import * as pilot from './pilot/flight.mjs'
@@ -378,10 +380,13 @@ function open(name){
   }
   if(name==='testdeck')trial.deck()
   if(name==='hangar'){
-    if(practice||trial.active||demoId)hangar(selected,loadout(),practice,training.startGate,{distance:training.distance,track:training.track})
+    if(practice||trial.active||demoId)hangar(selected,loadout(),practice,training.startGate,{distance:training.distance,track:training.track,stats:training.stats})
     else{
       selected=0
-      const economy=world.work.economy
+      // Refit from a receipt is a preview until departure. Checkpoints (including
+      // pagehide) must continue to reference the equipment that actually flew.
+      const current=world.work.economy
+      const economy=fromResult?{...current,kite:fromResult.kite??current.kite}:current
       bay=kiteBay({economy,muted:radio.muted,low,ground:stage==='surface'&&!fromResult,
         onInstall(id){
           if(stage!=='surface'||fromResult||!world.nearShip()||!world.work.install(id))return false
@@ -390,7 +395,8 @@ function open(name){
         },
         onChange(next){
           economy.kite={frame:next.frame,weapon:next.weapon,barrier:next.barrier}
-          checkpoint()
+          if(fromResult)fromResult.kite=economy.kite
+          else checkpoint()
         }
       })
     }
@@ -402,6 +408,7 @@ function open(name){
     if(practice){
       summary.practiceBest={[training.startGate]:training.best}
       summary.rehearsing=training.rehearsing
+      summary.trainingStats=training.stats
     }
     debrief(summary.last,summary,practice?null:{...world.checkpoint(),signals},practice?'':saveWarning)
     if(!practice&&!trial.active&&!demoId){
@@ -435,8 +442,12 @@ function open(name){
   if(name==='workbench')workbench(world.work,world.suit)
   if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
+  if(name==='trail-limit')dialog('SURVEY','경로 기록이 가득 찼습니다',
+    '<p>가장 오래된 경로 '+surveyTrimCount.toLocaleString('ko-KR')+'점을 지우면 기록을 이어갈 수 있습니다. 지운 경로는 복구할 수 없습니다.</p>'+
+    '<p>측량한 지역과 보급소, 조사 기록은 그대로 유지됩니다.</p>',
+    button('close','그대로 두기','Esc','primary')+button('trim-trail','오래된 경로 지우고 기록 재개'))
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')manual(stage,stage==='surface'&&world.trip.riding)
+  if(name==='guide')manual(stage,stage==='surface'&&world.trip.riding,kiteActive())
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (practice&&stage==='flight'&&!voyage.link.race.result?
       button('practice-rewind',voyage.link.race.next?'직전 게이트로':'출발점에서 연습','기록 제외')+
@@ -462,7 +473,8 @@ function open(name){
   }
 }
 function flightPractice(rewind=false){
-  const startGate=rewind?training.rewind(voyage.link.race):training.restart()
+  if(rewind==='result'&&!training.replay(voyage.link.summary().last))return
+  const startGate=rewind==='result'?training.startGate:rewind?training.rewind(voyage.link.race):training.restart()
   voyage=createReturn()
   voyage.link.launch({repaired:false,upgrades:loadout()},{
     index:selected,practice:true,startGate,distance:training.distance,track:training.track,progress:{seed:1220}
@@ -472,8 +484,10 @@ function flightPractice(rewind=false){
 }
 function freeFlight(retry=false,teach=false){
   close()
-  if(!retry)lessons=teach?createLessons():null
-  else if(!lessons?.state.done)lessons?.reset()
+  cockpit.unlock()
+  aligned=false
+  if(!retry)lessons=teach?createAcademy():null
+  else lessons?.reset()
   if(retry)pursuit.restart()
   else pursuit=createPursuit({index:selected,modules:loadout(),seed:1220})
   pursuitView??=createPursuitView()
@@ -492,7 +506,8 @@ async function launchKite(){
   const e=world.work.economy
   selected=0
   voyage.link.launch(e,{index:0,escape:true,distance:5160,
-    kiteFit:encodeFit(e.upgrades,e.kite),progress:{seed:1220,surveySignals:signals}})
+    kiteFit:encodeFit(e.upgrades,fromResult?.kite??e.kite),progress:{seed:1220,surveySignals:signals}})
+  if(fromResult?.kite)e.kite=fromResult.kite
   fly(true)
 }
 function fly(launchScene=false){
@@ -600,7 +615,11 @@ function combat(){
     if(report?.status==='clear')toast('돌파 성공　·　'+report.score.toLocaleString('ko-KR')+'점　·　'+report.kills+'격파')
   }
   try{
+    // The sortie owns a copy of the loadout. Battle upgrades never spend ground inventory.
+    const carried=!titleEntry&&!practice&&!demoChapter&&!demoId&&!trial.active&&world?.work.economy
+    const gear=receipt?.kiteFit?decodeFit(receipt.kiteFit):carried?.kite
     sortie=mountSortie(root,{pilot,intercept,createCraft},{
+      ...(carried?{bag:{...carried.bag},weapon:gear?.weapon,barrier:gear?.barrier}:{}),
       index:titleEntry?1:receipt?.index??selected,
       modules:titleEntry?undefined:{...(receipt?.modules??loadout())},
       selectable:titleEntry,low,muted:radio.muted,onFinish
@@ -670,7 +689,21 @@ function act(action){
     case 'demo-repair':case 'demo-launch':enterDemo(action.slice(5));break
     case 'demo-retry':if(demoId)enterDemo(demoId);break
     case 'lessons':if(practice)freeFlight(false,true);break
-    case 'skip-lessons':lessons?.skip();break
+    case 'skip-lessons':if(stage==='pursuit')lessons=null;break
+    case 'begin-drill':
+      if(stage==='pursuit'&&lessons?.state.phase==='ready')lessons.start(pursuit)
+      break
+    case 'practice-replay':
+      if(practice&&modal==='result')flightPractice('result')
+      break
+    case 'academy-routes':
+      if(!practice)break
+      change('intro',title)
+      training.restart()
+      voyage=createReturn()
+      fromResult=false
+      open('hangar')
+      break
     case 'freeflight':if(practice)freeFlight();break
     case 'pursuit-retry':freeFlight(true);break
     case 'end-pursuit':pursuit.abort();open('pursuit-result');break
@@ -715,16 +748,26 @@ function act(action){
     case 'abort':finishFlight(voyage.link.abort());break
     case 'surface':returnToMars();break
     case 'point':case 'scan':close();world.point(action==='point');break
-    case 'tool-1':world.work.toggleDrill();break
+    case 'tool-1':if(!world.endPractice())world.work.toggleDrill();break
     case 'tool-2':case 'tool-3':case 'tool-4':
       toast(world.suit.use(['oxygen','kit','water'][Number(action.at(-1))-2]).message)
       break
     case 'chart':case 'lumi':case 'workbench':case 'base':case 'maintenance':open(action);break
     case 'relay':case 'tow':close();world.service(action);checkpoint();break
     case 'recover':close();world.recover();checkpoint();break
-    case 'record':world.trip.survey.toggle();world.chart();break
+    case 'record':
+      if(world.trip.survey.state.full)open('trail-limit')
+      else {world.trip.survey.toggle();world.chart()}
+      break
+    case 'trim-trail':
+      if(modal==='trail-limit'){
+        world.trip.survey.trimAndRecord()
+        open('chart')
+      }
+      break
     case 'settings':case 'guide':case 'pause':open(action);break
     case 'close':
+      if(modal==='trail-limit'){open('chart');break}
       if(modal==='chapters'&&demoChapter){
         open(voyage.link.race?.result&&stage==='flight'?'result':'pause')
         break
@@ -847,21 +890,22 @@ function tick(dt){
   }else if(stage==='pursuit'){
     if(f.pressed.has('KeyC')){pursuit.abort();open('pursuit-result');return}
     if(f.pressed.has('KeyR')){freeFlight(true);return}
-    const learning=lessons&&!lessons.state.done
-    if(learning){
-      if(f.pressed.has('Space'))lessons.skip()
-      if(f.align&&!f.x)f.guide={x:pursuit.ship.x,y:0,z:pursuit.ship.z-210}
-    }
-    if(!learning&&f.pressed.has('KeyJ')&&pursuit.mode==='free'){pursuit.challenge();pursuitView.reset();radio.play('scan')}
-    if(pursuit.step(f,dt))open('pursuit-result')
-    else if(learning&&lessons.step(f,pursuit.ship,dt).done){
+    if(f.pressed.has('KeyM')||lessons&&f.pressed.has('Enter')){act('academy-routes');return}
+    if(f.pressed.has('Space'))lessons=null
+    aligned=!!f.align&&!f.x
+    if((!lessons||lessons.state.done)&&f.pressed.has('KeyJ')&&pursuit.mode==='free'){
+      lessons=null
+      pursuit.challenge()
+      pursuitView.reset()
       radio.play('scan')
-      toast('조종 교습 완료')
     }
+    if(lessons)lessons.step(pursuit,f,dt)
+    else if(pursuit.step(f,dt))open('pursuit-result')
   }else if(stage==='surface'){
     const settlement=settling(),defending=settlement&&world.defense.active
     if(settlement&&!defending&&f.pressed.has('Digit5')){open('colony');return}
     f.story=journey.mode!=='explore'
+    f.surfacePractice=!settlement&&!demoRestricted()&&!demoChapter&&!trial.camera&&!trial.hidden&&!trial.paused
     f.settlementLocked=settlement&&!colony.state.pad
     f.defending=defending
     world.step(f,dt)
@@ -879,6 +923,9 @@ function tick(dt){
     const {link}=voyage
     const race=link.race
     if(practice&&!race.result){
+      if(f.pressed.has('KeyM')){act('academy-routes');return}
+      // Allow the player to inspect the route before opening the throttle.
+      if(!race.elapsed&&!(f.z>0||f.boost||f.pressed.has('KeyC')||f.pressed.has('Backspace')||f.pressed.has('KeyR')))return
       if(f.pressed.has('Backspace')){flightPractice(true);return}
       if(f.pressed.has('KeyR')){flightPractice();return}
     }
@@ -912,7 +959,8 @@ function render(){
     }else cockpit.update(null)
   }else if(stage==='liftoff')world.liftoff(elapsed/3,time,selected,low)
   else if(stage==='pursuit'){
-    pursuitView.render(pursuit,time,low)
+    pursuitView.render(pursuit,time,low,lessons?.state)
+    cockpit.update(pursuit,!!modal,aligned,lessons?.state)
     pursuitHud.update(pursuit,lessons?.state)
   }
   else if(screen===approach)approach.render(time,low)
@@ -961,7 +1009,12 @@ function frame(now){
     if(lastDraw!==null)invalidate()
     radio.update({stage,time,paused:true})
     if(stage==='flight')cockpit.update(voyage.link.race,true)
-    if(kiteActive())kiteScene.silence()
+    if(stage==='pursuit')cockpit.update(pursuit,true,false,lessons?.state)
+    if(kiteActive()){
+      kiteScene.silence()
+      if(modal==='result'&&!document.hidden&&kiteScene.settle(dt))
+        renderer.render(kiteScene.scene,kiteScene.camera)
+    }
   }
   // The lab uses real draw intervals, independent of refresh rate and time scale.
   trial.update(drawDt)
@@ -975,7 +1028,7 @@ function snapshot(){
     ...(settling()?{demoChapter,colony:colony.save(),objective:colony.objective(colonyStatus()),
       defense:world.defense.snapshot()}:{}),
     kite:kiteActive()?{...deck.snapshot(),fit:(splash?.race??r)?.kiteFit,altitude:r?.ship.y,verticalSpeed:r?.ship.vy??0,flipping:!!r?.ship.flipping}:world?.work.economy.kite,
-    docking:bay?.docking?.()??null,sortie:sortie?.snapshot(),practice,selected,arrival,rehearsing:practice&&training.rehearsing,
+    docking:bay?.docking?.()??null,sortie:sortie?.snapshot(),practice,selected,arrival,trainingStats:practice?training.stats:undefined,rehearsing:practice&&training.rehearsing,
     splashdown:!!splash,lesson:stage==='pursuit'?lessons?.state:null,
     pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,
     flight:r&&{track:r.track,distance:r.distance,escape:r.escape,centered:r.centered,offCourse:r.offCourse,gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},

@@ -2,9 +2,9 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const tau=Math.PI*2
-const sun=new T.Vector3(-.52,.23,-1).normalize()
-const planet=new T.Vector3(.19,-1,-.48)
-const radius=.94
+const sun=new T.Vector3(.77,.51,-.72).normalize()
+const planet=new T.Vector3(.23,0,-1)
+const radius=15300/24600
 const tangent=Math.sqrt(planet.lengthSq()-radius*radius)
 
 function randomStream(){
@@ -23,7 +23,7 @@ function orbitalSky(random){
   grains.needsUpdate=true
   const material=new T.ShaderMaterial({
     uniforms:{grains:{value:grains},sunDir:{value:sun},centre:{value:planet},
-      horizon:{value:tangent},drift:{value:new T.Vector2()}},
+      horizon:{value:tangent},drift:{value:new T.Vector2()},frost:{value:0}},
     side:T.BackSide,depthWrite:false,
     vertexShader:`
       varying vec3 vRay;
@@ -36,7 +36,7 @@ function orbitalSky(random){
       uniform sampler2D grains;
       uniform vec3 sunDir,centre;
       uniform vec2 drift;
-      uniform float horizon;
+      uniform float horizon,frost;
       float grain(vec2 p){return texture2D(grains,p/128.).r;}
       float clouds(vec2 p){
         mat2 spin=mat2(1.74,1.12,-1.12,1.74);
@@ -50,20 +50,20 @@ function orbitalSky(random){
         float h=dot(ray,centre);
         float edge=h-horizon;
         float separation=length(ray-sunDir);
-        float light=1./(1.+separation*separation*16.);
+        vec3 daylight=normalize(vec3(.78,.4,.17));
         vec2 nebula=vec2(ray.x-.6*ray.z,ray.y+.31*ray.x)*3.5;
         float band=exp(-7.*abs(ray.y+.29*ray.x-.21*ray.z-.39));
         float starDust=grain(nebula)*.68+.32*grain(nebula*4.);
         vec3 colour=vec3(.002,.004,.013)+vec3(.013,.025,.053)*starDust;
-        colour+=band*starDust*starDust*vec3(.12,.15,.27);
+        colour+=band*starDust*starDust*vec3(.12,.15,.27)*(.45+clouds(nebula*6.));
         vec3 sunlight=vec3(1.,.66,.33);
-        colour+=sunlight*(.19*light+.35*exp(-separation*7.)+
-          2.8*exp(-separation*32.)+8.*(1.-smoothstep(.035,.037,separation)));
-        colour+=vec3(.47,.69,1.)*.11*exp(-abs(ray.y-sunDir.y)*350.-separation*8.);
+        float bloom=exp(-separation*separation*47.);
+        colour+=sunlight*(.89*bloom+4.5*exp(-separation*separation*2110.));
+        colour+=vec3(1.,.91,.81)*2.1*exp(-abs(ray.y-sunDir.y)*720.-separation*11.);
         if(edge>0.){
           float d=h-sqrt(max(0.,h*h-horizon*horizon));
           vec3 normal=normalize(d*ray-centre);
-          vec2 pos=vec2(normal.x,normal.z+.2*normal.y)*18.+drift;
+          vec2 pos=mat2(.825,-.565,.565,.825)*normal.xy*10.+drift;
           float ridge=clouds(pos);
           vec2 bend=vec2(ridge,grain(pos*.8))*1.7;
           float dunes=clouds((pos+bend)*vec2(2.8,6.1));
@@ -75,18 +75,21 @@ function orbitalSky(random){
           vec2 cell=pos*1.7;
           vec2 index=floor(cell);
           float seed=grain(index+vec2(.5));
-          vec2 valley=fract(cell)-.5;
-          float crater=length(valley)-(.03+.20*seed);
-          float wall=(1.-smoothstep(.0,.04,abs(crater)))*smoothstep(.58,.81,seed);
+          vec2 valley=fract(cell)-.5+.4*(vec2(grain(index+12.),grain(index-19.))-.5);
+          float crater=length(valley)-(.03+.18*seed);
+          float wall=(1.-smoothstep(.0,.038,abs(crater)))*smoothstep(.64,.91,seed);
           ground*=1.-wall*(valley.x*1.6+valley.y);
           ground*=.83+.34*grain(pos*65.);
-          float day=smoothstep(-.17,.65,dot(normal,sunDir));
-          float haze=exp(-3.8*abs(dot(normal,ray)));
-          colour=mix(ground*(.041+day*1.25)+vec3(.006,.005,.012),
-                     vec3(1.,.43,.16)*(.17+.83*day),haze);
+          float day=dot(normal,daylight);
+          float haze=pow(1.-clamp(-dot(normal,ray),0.,1.),4.);
+          colour=ground*(vec3(.035,.042,.06)+1.53*pow(max(day,0.),.74));
+          colour+=mix(vec3(1.,.34,.11),vec3(.25,.52,1.),haze)*
+            (.04+.62*haze)*smoothstep(-.32,.42,day);
         }
-        float rim=exp(-abs(edge)*47.)+.42*exp(-abs(edge)*170.);
-        colour+=mix(vec3(.16,.33,.61),vec3(1.7,.95,.48),light)*rim;
+        float lit=smoothstep(-.3,.45,dot(normalize(h*ray-centre-.00001*ray),daylight));
+        float rim=exp(-abs(edge)*240.)+.32*exp(-abs(edge)*80.);
+        colour+=vec3(.21,.43,.86)*lit*rim;
+        colour=mix(colour,vec3(.144,.251,.345),frost*.36);
         gl_FragColor=vec4(colour,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -101,17 +104,17 @@ function orbitalSky(random){
 function motes(random,stars){
   const coords=[],rgb=[],point=new T.Vector3()
   const colour=new T.Color()
-  const total=stars?8500:630
+  const total=stars?9600:630
   for(let i=0;i<total;i++){
     if(stars){
       const y=random()*2-1, az=random()*tau, r=Math.sqrt(1-y*y)
       point.set(Math.cos(az)*r,y,Math.sin(az)*r)
-      if(point.dot(planet)>tangent-.036 || point.distanceTo(sun)<.055)continue
+      if(point.dot(planet)>tangent-.036 || point.distanceTo(sun)<.055){i--;continue}
       point.multiplyScalar(4210+random()*240)
     }else point.set(random()*380,random()*380,random()*380)
     point.toArray(coords,coords.length)
     colour.setHex(i%5===0?0xffc29a:i%3===0?0x89afff:0xe4f4ff)
-    colour.multiplyScalar(stars ? .18+random()**5*2.9 : .15+random()*.65)
+    colour.multiplyScalar(stars ? .10+random()**12*1.93 : .15+random()*.65)
     colour.toArray(rgb,rgb.length)
   }
   const geo=new T.BufferGeometry()
@@ -144,8 +147,28 @@ function motes(random,stars){
   return points
 }
 
-// Merge the hinges, cells, foil bands and dish. All three probes share the
-// resulting buffers. The long solar wings lie tangent to the collection area.
+// The right panel pivots about its own hinge. Two displacement fields encode
+// the sine and cosine of a rigid rotation without rebuilding any buffers.
+function hinges(g){
+  const {position,normal,color}=g.attributes
+  const attributes=[position,normal,color]
+  const [p,n,c]=attributes.map(a=>Array.from({length:3},
+    ()=>new T.Float32BufferAttribute(new Float32Array(a.count*3),3)))
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i)
+    if(x>=9){
+      const dx=x-9,z=position.getZ(i),nx=normal.getX(i),nz=normal.getZ(i)
+      p[0].setXYZ(i,dx,0,z)
+      p[1].setXYZ(i,z,0,-dx)
+      n[0].setXYZ(i,nx,0,nz)
+      n[1].setXYZ(i,nz,0,-nx)
+    }
+    if(Math.abs(x)>47 && color.getR(i)>.98)c[2].setXYZ(i,8.6,2.4,.32)
+  }
+  g.morphTargetsRelative=true
+  g.morphAttributes={position:p,normal:n,color:c}
+}
+
 function hardware(broken){
   const pieces=[],pose=new T.Object3D(),tint=new T.Color()
   function add(shape,colour,x,y,z,rx=0,ry=0,rz=0){
@@ -161,41 +184,54 @@ function hardware(broken){
   }
   const box=(c,w,h,d,...p)=>add(new T.BoxGeometry(w,h,d),c,...p)
   const foil=0xe4a04b, casing=0xe5e3d8,rail=0x293948
-  const size=broken?1:3.7
-  box(rail,5,2*size,4,0,0,0)
-  for(const sign of [-1,1]){
-    const n=broken?(sign<0?1:3):7
-    const y=sign*(size+1+n*1.03)
-    box(casing,.7,3,.7,0,sign*size,0)
-    box(rail,6.45,n*2.06+.28,.35,0,y,0)
-    for(let i=0;i<n;i++)for(let j=-1;j<2;j++){
-      if(broken && i===n-1 && j===1)continue
-      const row=sign*(size+2+i*2.06)
-      box((i+j)%2?0x235688:0x294071,1.94,1.91,.52,j*2.09,row,0)
-      box(0x8ab1c9,1.94,.035,.54,j*2.09,row,0)
-    }
-    for(const side of [-1,1])box(casing,.18,n*2.06+.35,.41,3.22*side,y,0)
-    box(foil,5.35,.43,4.38,0,sign*(size-.15),0)
-    box(foil,.6,2*size-.9,4.05,sign*2.25,0,0)
-  }
   if(!broken){
+    box(rail,10.5,13,10.5,0,0,0)
+    box(casing,17.9,1.65,1.65,0,0,0)
+    box(casing,11,1.9,11,0,7.55,0)
+    for(const sign of [-1,1]){
+      box(foil,10.9,.7,10.9,0,sign*5.6,0)
+      box(foil,1.1,10.6,10.65,sign*4.42,0,0)
+      const centre=sign*28.5
+      box(rail,39,12,.65,centre,0,0)
+      for(const side of [-1,1])box(casing,39,.22,.99,centre,side*5.92,0)
+      for(let k=0;k<10;k++){
+        const x=sign*(11+k*3.88)
+        for(const side of [-1,1]){
+          box((k+side)%3?0x235688:0x294071,3.7,5.52,.78,x,side*2.93,0)
+          box(0x7fa9c4,3.7,.055,.81,x,side*2.93,0)
+        }
+      }
+      box(0xff7021,.98,1.3,1.38,47.76*sign,0,0)
+    }
     const dish=new T.LatheGeometry([new T.Vector2(.1,0),new T.Vector2(1.42,.23),
       new T.Vector2(2.9,1.1),new T.Vector2(2.94,1.22),new T.Vector2(1.34,.32),new T.Vector2(.1,.1)],20)
-    add(dish,casing,0,0,2,Math.PI/2)
-    add(new T.CylinderGeometry(.12,.2,2.3,8),rail,0,0,3.2,Math.PI/2)
-    box(foil,.67,.67,.7,0,0,4.4)
+    add(dish,casing,0,.75,5.25,Math.PI/2)
+    add(new T.CylinderGeometry(.12,.2,2.3,8),rail,0,.75,6.45,Math.PI/2)
+    box(foil,.67,.67,.7,0,.75,7.65)
   }else{
+    box(rail,5,2,4,0,0,0)
+    for(const sign of [-1,1]){
+      const count=sign<0?1:3
+      box(casing,.7,3,.7,0,sign,0)
+      box(rail,6.45,count*2.06+.28,.35,0,sign*(2+count*1.03),0)
+      for(let i=0;i<count;i++)for(let j=-1;j<2;j++){
+        if(i===count-1 && j===1)continue
+        box((i+j)%2?0x235688:0x294071,1.94,1.91,.52,j*2.09,sign*(3+i*2.06),0)
+      }
+      box(foil,5.35,.43,4.38,0,sign*.85,0)
+    }
     box(foil,7.9,.23,.6,1.2,-.12,2.3,.17,.28,.41)
     box(casing,3.3,1,.15,-1.3,.55,2.2,.19,.31,-.51)
   }
   const result=mergeGeometries(pieces)
   for(const part of pieces)part.dispose()
+  if(!broken)hinges(result)
   return result
 }
 
 function beaconMaterial(){
   return new T.ShaderMaterial({
-    uniforms:{time:{value:0},strength:{value:1},pickup:{value:0}},
+    uniforms:{time:{value:0},strength:{value:1},pickup:{value:0},collect:{value:false}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
       varying vec2 plane;
@@ -206,17 +242,32 @@ function beaconMaterial(){
     fragmentShader:`
       varying vec2 plane;
       uniform float time,strength,pickup;
+      uniform bool collect;
       void main(){
-        float r=length(plane);
-        float angle=atan(plane.y,plane.x);
-        float ticks=step(.92,fract(angle*7.6394));
-        float arc=step(.13,fract(angle*1.90986-time*.075));
-        float hot=exp(-abs(r-66.)*.77);
-        float guide=exp(-abs(r-66.)*.16);
-        float pulse=exp(-abs(r-51.-mod(time*13.,15.))*.9);
-        float ink=.08*guide+arc*(hot*.92+.19*guide)+ticks*step(abs(r-72.),3.)*.8+.34*pulse;
-        vec3 lamp=mix(vec3(.03,1.9,2.5),vec3(.46,3.4,1.35),step(.001,pickup));
-        gl_FragColor=vec4(lamp,clamp(ink*strength*(1.-pickup),0.,1.));
+        if(strength<.9)discard;
+        float alpha=0.;
+        vec3 tint=vec3(.46,1.32,1.26);
+        if(collect){
+          float d=2.+16.*pickup*(2.-pickup);
+          float w=max(.075,fwidth(length(plane))*.75);
+          for(int i=0;i<12;i++){
+            float a=float(i)*2.4;
+            float v=(float(i)-5.5)/6.;
+            vec2 ray=vec2(cos(a)*sqrt(1.-v*v),v)*d;
+            float along=clamp(dot(plane,ray)/dot(ray,ray),1.,1.75);
+            float stroke=length(plane-ray*along);
+            alpha=max(alpha,1.-smoothstep(w*.18,w,stroke));
+          }
+          alpha*=.95*(1.-pickup)*(1.-pickup);
+        }else{
+          float yaw=.7*time;
+          vec2 q=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*plane;
+          float edge=abs(q.x)/(.76+.24*abs(cos(time)))+abs(q.y);
+          alpha=1.-smoothstep(1.55,1.6+fwidth(edge),edge);
+          tint*=q.x<0. ? .7 : 1.6;
+        }
+        if(alpha<.002)discard;
+        gl_FragColor=vec4(tint,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -232,12 +283,14 @@ export function createSurveyView(scene){
   scene.add(root)
   const sky=orbitalSky(random),dust=motes(random,false)
   skybox.add(sky,dust,motes(random,true))
-  const key=new T.DirectionalLight(0xffdebb,2.8)
-  key.position.copy(sun)
+  const key=new T.DirectionalLight(0xffecd8,4.7)
+  key.position.set(-7,5,-4)
   skybox.add(key,key.target)
+  const originalFog=scene.fog
+  const frost=new T.FogExp2(0x839eb0,0)
   const probeGeometry=hardware(false)
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.45,roughness:.54,side:T.DoubleSide})
-  const halo=new T.RingGeometry(48,80,112)
+  const halo=new T.RingGeometry(.001,80,64)
   const probes=Array.from({length:3},(_,i)=>{
     const probe=new T.Mesh(probeGeometry,metal)
     const ring=new T.Mesh(halo,beaconMaterial())
@@ -254,27 +307,44 @@ export function createSurveyView(scene){
   function update(state,clock=state?.elapsed??0){
     if(disposed)return
     root.visible=!!state?.ship
-    if(!root.visible)return
+    if(!root.visible){
+      if(scene.fog===frost)scene.fog=originalFog
+      return
+    }
     const {ship,signals,elapsed}=state
-    const time=Number.isFinite(clock)?clock:elapsed
     skybox.position.copy(ship)
     dust.material.uniforms.origin.value.copy(ship)
     sky.material.uniforms.drift.value.set(ship.x*.000067,-ship.z*.000067)
+    const mist=T.MathUtils.smoothstep(-ship.z,1760,2140)*
+      (1-T.MathUtils.smoothstep(-ship.z,2460,2880))
+    sky.material.uniforms.frost.value=mist
+    frost.density=.00168*mist
+    if(scene.fog===originalFog && !originalFog)scene.fog=frost
     for(const [i,{probe,ring}] of probes.entries()){
       const signal=signals[i]
       probe.visible=!!signal
       if(!signal){ring.visible=false;continue}
       const side=i===1?-1:1
+      const dz=ship.z-signal.z
+      probe.visible=dz<1580 && dz>-440
       probe.position.set(signal.x+side*64,signal.y-14,signal.z)
-      probe.rotation.set(.13*Math.sin(.19*time+i),.32*side+.15*Math.cos(.17*time+i),-.2*side)
+      probe.rotation.set(.23*side,-.13,.12+i*.53+.35*Math.sin(elapsed*.49+i))
+      const fold=i===0?1.52*(1-T.MathUtils.smoothstep(elapsed,1.8,4.5)):0
+      const phase=(elapsed+i)%1.44
+      const weights=probe.morphTargetInfluences
+      weights[0]=Math.cos(fold)-1
+      weights[1]=Math.sin(fold)
+      weights[2]=phase<.15 || (phase>.27 && phase<.39) ? 1:0
       const age=signal.taken && state.lastSignalIndex===i ? elapsed-state.lastSignalTime : Infinity
-      ring.visible=!signal.taken || (age>=0 && age<.65)
-      const pickup=signal.taken && ring.visible?age/.65:0
+      ring.visible=!signal.taken || (age>=0 && age<.62)
+      const pickup=signal.taken && ring.visible?age/.62:0
       ring.position.copy(signal)
       ring.scale.setScalar(1+pickup*.68)
       const uniforms=ring.material.uniforms
       uniforms.strength.value=state.signalIndex===i || signal.taken?1:.54
-      uniforms.time.value=time
+      ring.layers.mask=probe.visible && uniforms.strength.value===1 ? 1 : 0
+      uniforms.time.value=elapsed+i
+      uniforms.collect.value=signal.taken
       uniforms.pickup.value=pickup
     }
     shard.visible=!!state.warning && !state.hit
@@ -294,6 +364,7 @@ export function createSurveyView(scene){
   function dispose(){
     if(disposed)return
     disposed=true
+    if(scene.fog===frost)scene.fog=originalFog
     scene.remove(root)
     const resources=new Set()
     root.traverse(o=>{

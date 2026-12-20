@@ -42,16 +42,20 @@ function profile(i){
 // The same gate coordinates drive the plan view and the playable course.
 function drawRoute(id,distance,startGate){
   const {gates}=createTrack(id,distance)
-  const offset=Math.max(1,...gates.map(g=>Math.abs(g.x)))
-  const points=gates.map(g=>[4-116*g.z/distance,18+13*g.x/offset])
-  const [cx,cy]=points[startGate]
   const heights=gates.map(g=>g.y)
   const relief=Math.round(Math.max(0,...heights)-Math.min(0,...heights))
-  const svg=`<svg viewBox="0 0 124 36" aria-hidden="true">
-      <path d="M4 18H120" stroke="#b3daed44" stroke-dasharray="3 4"/>
-      <polyline points="4,18 ${points.map(pt=>pt.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="2"/>
-      <circle cx="${cx}" cy="${cy}" r="3.6" fill="var(--orange)"/>
-    </svg>`
+  function chart(axis,baseline,color){
+    const scale=9/Math.max(1,...gates.map(g=>Math.abs(g[axis])))
+    const points=gates.map(g=>[32-170*g.z/distance,baseline-g[axis]*scale])
+    const [cx,cy]=points[startGate]
+    return `<path d="M32 ${baseline}H202" stroke="#b3daed44" stroke-dasharray="3 4"/>
+      <polyline points="32,${baseline} ${points.join(' ')}" fill="none" stroke="${color}" stroke-width="1.8"/>
+      <circle cx="${cx}" cy="${cy}" r="3" fill="#fff"/>`
+  }
+  const svg=`<svg viewBox="0 0 206 52" role="img" aria-label="항로 선회와 고도, 출발 게이트 ${startGate+1}">
+    <g font-size="11" fill="currentColor"><text x="0" y="17">선회</text><text x="0" y="43">고도</text></g>
+    ${chart('x',13,'#91f6ff')}${chart('y',39,'#ffba72')}
+  </svg>`
   return {svg,relief}
 }
 
@@ -97,12 +101,13 @@ function bindRoutes(sheet,id,distance,startGate,showList){
   toggle.addEventListener('click',()=>expand(list.hidden))
   if(showList)expand(true)
   panel.addEventListener('keydown',e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey||!['ArrowLeft','ArrowRight'].includes(e.code))return
+    if(e.altKey||e.metaKey||e.ctrlKey||!['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code))return
     e.preventDefault()
     e.stopPropagation()
     if(e.repeat)return
     body.scrollTop=0
-    panel.querySelector(e.code==='ArrowLeft'?'[data-act=track-prev]':'[data-act=track-next]').click()
+    panel.querySelector(['ArrowLeft','KeyA'].includes(e.code)?'[data-act=track-prev]':'[data-act=track-next]').click()
+    sheet.querySelector('[data-act=launch]')?.focus({preventScroll:true})
   })
 }
 
@@ -117,8 +122,11 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
     </button>`).join('')
   const stats=[['최고 속도',Math.round(active.maxSpeed)+' m/s'],['가속',Math.round(active.acceleration)+' m/s²'],
     ['선회',Math.round(active.turn*180/Math.PI)+'°/s'],['방어',active.shield+'회']]
+  const info=options.stats
+  const log=info?.wins?'완주 '+info.wins+'회 · 최단 '+info.fastest.toFixed(3)+'초 · 최고 '+info.score+'점':
+    info?.attempts?'도전 '+info.attempts+'회 · 최다 '+info.furthest+'개 통과':'첫 완주에 도전하세요'
   const route=practice
-    ? `게이트 ${gates.length}개 · 제한 시간 ${limit}초<span>기록 저장 안 함</span>`
+    ? `게이트 ${gates.length}개 · 제한 시간 ${limit}초<span>이번 세션 · ${log}</span>`
     : `${distance.toLocaleString('ko-KR')} m · 표식 ${gates.length}개 · 시간 제한 없음<span>중심 통과 +100 PT</span>`
   const training=practice?`<div class="training">
     ${trainingRoute(options.track,distance,startGate)}
@@ -147,7 +155,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
   const showList=focus!=='.track-toggle'&&previous?.querySelector('#routeList:not([hidden])')
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
     button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
-    (practice?button('lessons','조종 교습')+button('freeflight','자유비행'):'')+
+    (practice?button('lessons','조종 교습','60초 실습')+button('freeflight','자유비행'):'')+
     button('sortie','화성 돌파전')+button('close','취소','Esc'),true)
   if(practice)bindRoutes(sheet,options.track??tracks[0].id,distance,startGate,showList)
   const panel=sheet.querySelector('.hangar')

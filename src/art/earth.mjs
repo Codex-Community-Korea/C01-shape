@@ -256,7 +256,7 @@ function flightModel(model){
     }
     batch.instanceMatrix.needsUpdate=true
   }
-  return {root:model.root,update,dispose(){batch.dispose();model.dispose()}}
+  return {root:model.root,nozzles:jets,update,dispose(){batch.dispose();model.dispose()}}
 }
 
 // Three clears updateRanges after a transfer. Keep one reusable descriptor per
@@ -469,10 +469,11 @@ export function createOrbit({createModel=createCraft}={}){
   const dummy=new T.Object3D()
   const effect=burst(rand)
   const aiming=interception(scene)
+  scene.add(sky)
   const sectors=createSectors(scene)
   const layers=scene.getObjectByName('sectors')
   const streaks=slipstream(rand)
-  scene.add(sky,ambient,sun,fill,boulders,streaks.lines,effect.pieces)
+  scene.add(ambient,sun,fill,boulders,streaks.lines,effect.pieces)
   let model,index,previous,hits,lastImpact,ascent,aspect,zoneSource,zoneObjects
   const waterline=new T.Vector3(),lightRay=new T.Vector3(),inverse=new T.Quaternion()
   const pose={speed:0,boosting:false,bank:0}
@@ -532,19 +533,20 @@ export function createOrbit({createModel=createCraft}={}){
       aspect=camera.aspect
       camera.updateProjectionMatrix()
     }
+    ascent?.update(race,0,inside||!race.beacons?null:camera)
     const lens=Math.tan(camera.fov*Math.PI/360)
-    sky.material.uniforms.view.value.set(lens*camera.aspect,lens,skyYaw,pitch)
+    const eyePitch=-camera.rotation.x
+    sky.material.uniforms.view.value.set(lens*camera.aspect,lens,skyYaw,eyePitch)
     sky.material.uniforms.rear.value=rear
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
-    ascent?.update(race)
     sectors.update(race,time,low)
     if(layers?.visible)for(const batch of layers.children){
       if(!batch.visible||!batch.isInstancedMesh)continue
       limitUpload(batch.instanceMatrix,batch.count)
       limitUpload(batch.instanceColor,batch.count)
     }
-    const haze=distance===5160?1-T.MathUtils.smoothstep(-s.z,140,1090):0
+    const haze=distance===5160?1-T.MathUtils.smoothstep(-s.z,140,race.zoneTargets||race.beacons?1510:1090):0
     // Match the sun vector in ascent.mjs until its haze clears. Project it
     // through the rolled camera, then drift toward the orbital sun.
     lightRay.set(.19,.102,-1).applyQuaternion(inverse.copy(camera.quaternion).invert())
@@ -552,7 +554,7 @@ export function createOrbit({createModel=createCraft}={}){
     const depth=Math.min(-.025,lightRay.z)
     sky.material.uniforms.sun.value.set(
       T.MathUtils.lerp(-lightRay.x/depth+skyYaw*.72,.49,mix),
-      T.MathUtils.lerp(-lightRay.y/depth-pitch,.135+rear*1.8,mix))
+      T.MathUtils.lerp(-lightRay.y/depth-eyePitch,.135+rear*1.8,mix))
     sky.material.uniforms.water.value.set(high+altitude,back,impact,haze)
     ambient.intensity=1.41+pulse*1.48+arrival
     markers(race,s.z+back)
@@ -603,5 +605,16 @@ export function createOrbit({createModel=createCraft}={}){
     for(const geo of geometries)geo.dispose()
     scene.clear()
   }
-  return {scene,camera,render,dispose}
+  // Ignition owns the camera and airframe. Only advance the terrain and sky
+  // after its vertical climb to avoid overwriting that shot with chase pose.
+  function launchView(race,time){
+    ascent?.update(race,0)
+    const lens=Math.tan(camera.fov*Math.PI/360)
+    camera.getWorldDirection(lightRay)
+    const yaw=Math.atan2(lightRay.x,-lightRay.z)
+    const pitch=-Math.asin(T.MathUtils.clamp(lightRay.y,-1,1))
+    sky.material.uniforms.view.value.set(lens*camera.aspect,lens,yaw,pitch)
+    sky.material.uniforms.frame.value.x=time
+  }
+  return {scene,camera,render,launchView,dispose}
 }

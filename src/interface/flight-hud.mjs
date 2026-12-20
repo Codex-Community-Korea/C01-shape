@@ -133,7 +133,7 @@ export function createFlightHud(){
       hud.classList.toggle('fh-rehearsing',excluded)
       if(!escape)text('mode',(excluded?'기록 제외':training?'비행 연습':'지구 귀환')+'　/　'+(race.distance/1000).toFixed(2)+' km')
     }
-    if(escape)text('mode','화성 탈출　/　'+sectors[race.sector])
+    if(escape)text('mode','화성 탈출　/　'+(race.sectorLabel||sectors[race.sector]))
     if(race.next!==passed){
       passed=race.next
       for(const [i,mark] of marks.entries())mark.className=i<race.startGate?'skip':i<passed?'lit':i===passed?'next':''
@@ -157,7 +157,8 @@ export function createFlightHud(){
     }
     text('score',String(score).padStart(4,'0'))
     if(race.hits>hits){
-      hitStatus=penalty<race.penalty?(escape?'충돌 감속 · 기록 +2초':'충돌　−2초'):'보호막으로 충돌 흡수'
+      const delay=Math.round((race.penalty-penalty)*10)/10
+      hitStatus=delay>0?(escape?'충돌 감속 · 기록 +'+delay+'초':'충돌　−'+delay+'초'):'보호막으로 충돌 흡수'
       hits=race.hits
       penalty=race.penalty
       hitUntil=race.elapsed+.8
@@ -189,11 +190,16 @@ export function createFlightHud(){
     const braking=touch&&brake.classList.contains('down')
     if(touch&&!result){
       control(throttle,true,braking?'정렬':'가속 + 정렬',braking?'감속 중 정렬 유지':'가속 + 정렬 길게 누르기')
-      control(booster,fuel>0&&!braking,'부스트',!fuel?'부스트 소진 · 정밀 통과로 충전':
-        braking?'감속 중 부스트 사용 불가':'부스트')
+      const blocked=ship.kiteFrame&&(
+        ship.boostLock?'버튼을 놓아 충전':ship.boostCooldown>0?'냉각 중':
+        ship.damage?.engine>=.75?'엔진 손상':ship.repair?'수리 중':
+        ship.overheat?'과열':ship.flip?'회전 중':'')
+      const reason=blocked||(braking?'감속 중':!fuel?(ship.kiteFrame?'놓아서 충전':'정밀 통과로 충전'):'')
+      control(booster,!reason,'부스트',reason?'부스트 사용 불가 · '+reason:'부스트')
+      const arm=ship.kiteFrame?'무기':'미사일'
       control(fire,ship.ammo>0,!ship.ammo?'소진':reloading?'장전 중':'발사',
-        !ship.ammo?'미사일 소진':locked?'미사일 발사':
-          (reloading?'재장전 중':'표적 탐색 중')+' · 길게 누르면 잠금 후 미사일 발사')
+        !ship.ammo?arm+' 소진':locked?arm+' 발사':
+          (reloading?'재장전 중':'표적 탐색 중')+' · 길게 누르면 잠금 후 '+arm+' 발사')
     }
     const airborne=race.missiles.length>0
     const claimed=threat&&race.missiles.some(m=>m.target===threat.rock)
@@ -234,7 +240,7 @@ export function createFlightHud(){
       }else if(hit){hint=hitStatus;warning=true}
       else if(braking)hint='감속 중　·　놓으면 가속 가능'
       else if(escape){
-        if(ship.speed>50)hint=(touch?'가속 + 정렬 유지':'W + G 유지')+'　·　중심 통과 +100'
+        if(ship.speed>50)hint=(touch?'가속 + 정렬 유지':'W + G 유지')+'　·　중심 통과 +'+(race.beacons?125:100)
       }else if(dz<0){hint='게이트 이탈';warning=true}
       else if(Math.abs(dx)>race.radius&&dz<80&&dx*Math.sin(ship.course)<=0){
         hint=(dx>0?'오른쪽 ▷':'◁ 왼쪽')+(touch?'　정렬 유지':'　G 정렬')

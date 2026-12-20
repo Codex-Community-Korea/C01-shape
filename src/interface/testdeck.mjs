@@ -24,12 +24,65 @@ function toggle(id,label,on,key=''){
   return `<button data-act="test-${id}" aria-pressed="${!!on}">${label}${key}<span>${on?'켬':'끔'}</span></button>`
 }
 
-const symbols=[
-  '<path d="M12 8c-3-4-10 0-9 5s4 9 9 7c5 2 8-2 9-7S15 4 12 8Z M12 8q0-6 6-6-1 5-6 6Zm0 0L9 3"/>',
-  '<path d="M3 21h18M12 21v-7C6 14 3 11 3 6c6 0 9 3 9 8m0 0C11 7 14 3 21 3c0 6-3 10-9 11Z"/>',
-  '<circle cx="7" cy="15" r="4"/><path d="m4 12 9-9m-3 15L21 7m-9 1 5-5M2 22h20"/>',
-  '<path d="M2 8h12a3 3 0 1 0-3-3M4 12h15a3 3 0 1 0-3-3M2 16h10a3 3 0 1 1-3 3"/>',
-  '<path d="M2 21V10h6v11M8 21V5l5-3 3 3v16m0-8h6v8H2m10-12h.5m-.5 4h.5m-.5 4h.5"/>'
+// Keep each subject in the centre so the five previews also work at phone width.
+const rehearsals=[
+  // Greenhouse and the first fruit.
+  `<circle cx="91" cy="17" r="10" fill="#ffeba7"/>
+    <path fill="#9f5260" d="M0 23 23 17 44 26 64 28 94 24 108 15 128 22V44H0Z"/>
+    <path fill="#287572" stroke="#ffe3a5" stroke-width="1.6" d="M34 34a29 29 0 0 1 58 0Z"/>
+    <path fill="#82d4a8" d="M37 26q4-17 26-20L45 26zm15 0L68 7l5 3-12 16Z"/>
+    <path stroke="#fff1bb" opacity=".85" fill="none" d="M36 22h54M44 12h38M47 32Q48 9 63 5q15 4 16 27M63 6v18"/>
+    <path fill="#174439" d="M0 30 35 33Q41 22 50 28q7-14 16-5 9-9 17 4 10-4 14 7l31-7v17H0Z"/>
+    <path fill="#7cca66" d="M47 33Q37 34 38 24q10 2 9 9m25-9q-1-11 12-12-3 9-12 12m8 11q1-8 12-7-3 6-12 7"/>
+    <circle cx="54" cy="31" r="7" fill="#ffa13f"/><circle cx="77" cy="31" r="6" fill="#ff8352"/>
+    <circle cx="66" cy="30" r="9" fill="#ff5031"/>
+    <path fill="#a1de55" d="m66 21-3-6 5 5 6-2-4 4 3 4-7-3-6 2 3-4-4-2Z"/>
+    <path fill="#fff2a3" d="M60 30q0-4 4-4l-2 4ZM49 30q0-3 3-3l-1 3Z"/>
+    <path fill="#102b32" d="M0 35 35 37 45 34 59 39 77 39 96 33 128 36V44H0Z"/>`,
+  // Seed tower and a new canopy.
+  `<circle cx="55" cy="21" r="14" fill="#faffaf"/>
+    <path fill="#457d72" d="M0 18 31 23 43 17 58 29 87 19 98 21 121 13 128 15V44H0Z"/>
+    <path fill="#194b45" d="M0 22Q36 35 67 31T128 26V44H0Z"/>
+    <path fill="#28994e" d="M62 23q-8-5 1-11 0-6 7-6 7-8 13 2 9 1 8 10 4 8-12 9H66Z"/>
+    <path fill="#7bd954" d="M57 17q0-4 6-6 1-6 7-6 9-7 13 3 5 0 6 5l-13 7-4-4-9 4Z"/>
+    <path fill="#dcf972" d="M60 15q1-4 5-5 1-5 6-5 7-5 11 3L71 9Z"/>
+    <path fill="#153536" d="M69 36 71 26 63 18 73 23 76 12 76 23 85 17 76 27 79 36Z"/>
+    <path fill="#88d171" d="M0 35Q42 28 73 34T128 31V44H0Z"/>
+    <path fill="#092e3a" d="M0 34 38 38 48 35 50 16 54 9 58 16 60 35 79 37 108 32 128 34V44H0Z"/>
+    <path fill="#efffdb" d="M47 19h3v12l-4 4ZM58 19h3l1 16-4-4Z"/>
+    <path fill="#66fff2" d="m54 13 2 5-2 10-2-10Zm-6 19h12v2H48ZM35 29h2v2h-2zm7-5h2v2h-2zm52-3h2v2h-2Z"/>`,
+  // An ice comet strikes a lake.
+  `<path fill="#a1edff" d="M42 7h1v1h-1zm13 7h2v2h-2zm38 4h2v2h-2zm-59 1h1v1h-1zm36-15h1v1h-1Z"/>
+    <path fill="#315897" d="M0 20 19 22 36 14 55 28 84 24 95 19 117 24 128 15V44H0Z"/>
+    <path fill="#133751" d="M0 16 26 26 42 20 60 31 90 26 106 20 128 18V44H0Z"/>
+    <path fill="#36b9da" d="M0 30h128v14H0Z"/>
+    <path fill="#46dfff" d="M56 24Q61 14 112 0H88L65 16 103 0 71 26 60 31Z"/>
+    <path fill="#cfffff" d="M57 23 90 3 63 28Z"/>
+    <circle cx="61" cy="24" r="5.5" fill="#fffde6"/>
+    <path fill="#e4ffff" d="m44 25 12 5-4-9 10 9 12-8-5 8 13-3-10 5H47l6-1Zm8 9h18l-12 2Zm9 4h5l-7 2Z"/>
+    <path fill="#174672" d="M0 31 46 34 27 38 52 40 68 44H0Zm128-2L85 33l12 1-28 4 27 1-16 5h48Z"/>
+    <path fill="#a1edff" d="M35 36h12v1H35Zm37-1h8v1h-8zM38 15l-5 7 3-7Zm53-5-6 9 4-9Z"/>`,
+  // At the night–day boundary the helmet comes off.
+  `<path fill="#d9fcff" d="M50 4a7 7 0 1 0 6 11 8 8 0 0 1-6-11ZM36 16h2v2h-2zm5-11h1v1h-1zm17 2h1v1h-1Z"/>
+    <circle cx="83" cy="26" r="10" fill="#fff4ba"/>
+    <path fill="#365275" d="M0 18 29 27 45 20 62 29 78 32 96 23 106 25 119 16 128 20V44H0Z"/>
+    <path fill="#162f48" d="M0 25 38 29 61 38 94 33 128 24V44H0Z"/>
+    <path fill="#102137" stroke="#ffdc9a" stroke-width="1" d="M46 44q-2-8 11-13l2-7Q50 13 60 9q10-5 14 5l-1 3 4 3-3 2-1 6-6-1v4l11 7 2 6"/>
+    <path fill="#0a172b" d="M56 25Q46 11 60 6q9-4 16 5l-12 5-2 6Z"/>
+    <path fill="#95eeea" d="M50 30 69 33 73 30 75 34 69 37 50 34ZM43 35h6l1 7h-7Z"/>
+    <path fill="none" stroke="#fff" stroke-linecap="round" stroke-width="1.5" d="M78 22q9-1 13-7t9-3M80 25q8 1 16-5"/>`,
+  // A shuttle above the arrival terminal.
+  `<circle cx="73" cy="18" r="14" fill="#f6c7ff"/>
+    <path fill="#735793" d="M0 23h33V11h6v19h18V18h5v8h19V15h13v9h10V11h12v13h12v20H0Z"/>
+    <path fill="#29365c" d="M0 27h31v-6h9v10h7V14l5-4 4 4v19h9v-6h14V10l4-6 4 6v19h4V18h6v11h31v15H0Z"/>
+    <path fill="#82eeff" d="M50 16h2v12h-2zm31-5h4v2h-4zm0 4h4v2h-4zm0 4h4v2h-4zm12 2h2v7h-2Z"/>
+    <path fill="#ffa072" d="m62 21 4 15 4-15Z"/>
+    <path fill="#fff2bb" d="M64 22h4l-2 8Z"/>
+    <path fill="#e6efff" d="M58 23v-6l4-5q0-5 4-10 4 5 4 10l4 5v6l-5-3v3h-6v-3Z"/>
+    <path fill="#6870ae" d="M66 3q4 4 4 11l4 3v6l-5-3v2h-3Z"/>
+    <path fill="#233760" d="M63 9h6v3h-6zm0 12h6v3h-6Z"/>
+    <path fill="#111f3c" d="M0 33h39q6-15 17 0h15q12-21 23 0h34v11H0Z"/>
+    <path fill="#ffda86" d="M32 35h22v2H32zm42-3h15v2H74zM58 38h13v2H58zm37-3h16v2H95Z"/>`
 ]
 const terraKey=id=>'terra-'+id
 
@@ -56,7 +109,8 @@ export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra
   const launch=testStages.map(({label,id,detail},i)=>`<button data-act="test-start-${id}" data-point="${id}" class="td-place" title="${label}에서 시작">
     ${vista(i)}<i>0${i+1}</i><b>${label}</b><small>${detail}</small></button>`).join('')
   const garden=terraStages.map(({label,id,detail},i)=>`<button data-act="test-terra-${id}" data-point="${terraKey(id)}" title="${label}에서 시작 · ${detail}">
-    <svg viewBox="0 0 24 24" aria-hidden="true">${symbols[i]}</svg>
+    <svg viewBox="0 0 128 44" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${rehearsals[i]}</svg>
+    <i aria-hidden="true">0${id}</i>
     <b>${label}</b><small>${detail}</small></button>`).join('')
   const shots=testShots.map(s=>`<button data-act="test-shot-${s.id}" aria-pressed="${s.id===framing}">${s.label}</button>`).join('')
   const options=testStages.map(s=>`<option value="${s.id}">${s.label}</option>`).join('')+

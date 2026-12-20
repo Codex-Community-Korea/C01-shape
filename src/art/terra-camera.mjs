@@ -3,9 +3,15 @@ import {random} from '../planet/terrain.mjs'
 import {shuttlePosition} from './settlers.mjs'
 
 const {smoothstep,lerp,degToRad,radToDeg}=T.MathUtils
-const duration=[0,6.5,5,8,0,14]
+const duration={1:6.5,2:5,3:8,5:14,field:5.4,festival:11,reeds:7.5}
 export const shotDuration=index=>duration[index]??0
-const returnAt=[0,4.62,3.54,6.08,0,11.9]
+const returnAt={1:4.62,2:3.54,3:6.08,5:11.9,field:4.22,festival:9,reeds:5.85}
+// Height, setback, framing height, lens. The supply drop starts 19 m above
+// the ground, while eyes and feet are important for the animals at ground level.
+const fieldShots={
+  storm:[5.6,18,4.25,49],meteor:[3.4,16,5.7,58],supply:[3.16,11,1.1,46],
+  geyser:[3.2,11.6,3.15,49],vortex:[4.35,13.8,4.65,54],herd:[1.19,6.3,.7,40]
+}
 
 // The greenhouse sprinklers end east of the lake. Keep this small shower
 // around the basin, above its waterline, only for the landing shot.
@@ -112,7 +118,7 @@ export function createTerraCamera(scene,ground,{camera,pilot}={}){
     // Match the nucleus's curved trajectory, keeping the destination in
     // the lower half of frame until the ice breaks up on contact.
     const f=t.comet??1,q=1-f*(.69+.31*f)
-    const lead=.56+.37*dive
+    const lead=.56+.37*dive+.41*(1-smoothstep(f,.35,.83))
     target.set(116+42*q*lead,basinY+.66+(29-9*q)*q*lead,134-83*q*lead)
     if(t.rain>0){
       shower??=lakeShower(scene,ground)
@@ -137,11 +143,45 @@ export function createTerraCamera(scene,ground,{camera,pilot}={}){
     return 36+5*dock-5*exit+5*walk+9*town
   }
 
+  function field(a,s){
+    const x=a.groupX??a.x,z=a.groupZ??a.z
+    const [height,distance,look,lens]=fieldShots[a.kind]
+    const floor=ground.height(x,z),pan=smoothstep(s,0,4.5)
+    const h=a.kind==='supply'?Math.max(0,1-a.age/6):0
+    const lift=h*(14+5*h)
+    const angle=(a.kind==='meteor'?2.75:a.kind==='storm'?-.98:.26)+.48*pan
+    const r=distance*(1.18-pan*.22)
+    target.set(x+3*h*Math.sin(a.age*1.8),floor+look+lift,z+2*h)
+    eye.set(x+r*Math.sin(angle),floor+height+lift*.78,z+r*Math.cos(angle))
+    if(a.kind==='herd')target.lerp(temp.set(a.x,ground.height(a.x,a.z)+.58,a.z),.54*pan)
+    if(a.kind==='geyser'||a.kind==='vortex')target.y-=2.1*(1-smoothstep(a.age,2,4.5))
+    return lens+6*(1-pan)
+  }
+
+  function festival(s){
+    const rise=smoothstep(s,0,3.24),wide=smoothstep(s,5.4,9.2)
+    eye.set(151.7,deck+1.66,156.1)
+      .lerp(temp.set(148.18,deck+2.2,156.91),rise)
+      .lerp(temp.set(146.9,deck+3.06,153.4),wide)
+    target.set(156.25,deck+.76,161.5)
+      .lerp(temp.set(157.2,deck+2.02,162),rise)
+      .lerp(temp.set(158.2,deck+1.35,162.3),wide)
+    return 44-10*rise+10*wide
+  }
+
+  function reeds(s){
+    const drift=smoothstep(s,0,5.9),rise=smoothstep(s,3.2,6.1)
+    eye.set(123-4*drift,basinY+1.28+3.85*rise,138.84+2*drift)
+    target.set(119.7-4.15*drift,basinY+.75,136.7-3.38*drift)
+    return 43+11*rise
+  }
+
   function render(e,t,time,hour,low=false,context={}){
     reset()
-    const n=t?.checkpoint,s=t?.shotTime
+    const n=t?.focusScene??t?.checkpoint,s=t?.shotTime
     if(!duration[n]||!Number.isFinite(s)||s<0||s>=duration[n]||t.firstBreath>0||
       context.director||context.riding||context.busy||context.phase&&context.phase!=='walking'||
+      n==='field'&&!fieldShots[t.event?.kind]||
       n===2&&!e?.buildings?.[2])return
     lumi??=scene.getObjectByName('LUMI')
     sky??=scene.children.find(o=>o.material?.uniforms?.zenith?.value?.isColor)
@@ -155,16 +195,22 @@ export function createTerraCamera(scene,ground,{camera,pilot}={}){
     after=scene.onAfterRender
     scene.onAfterRender=finish
 
-    const lens=n===1?harvest(s):n===2?sow(e,t,s):n===3?lake(t,s,low):migration(t,s)
+    const lens=n==='field'?field(t.event,s):n==='festival'?festival(s):n==='reeds'?reeds(s):
+      n===1?harvest(s):n===2?sow(e,t,s):n===3?lake(t,s,low):migration(t,s)
     const back=smoothstep(s,returnAt[n],duration[n])
     const portrait=Math.max(1,1.2/Math.max(.52,camera.aspect))
     camera.fov=lerp(radToDeg(2*Math.atan(Math.tan(degToRad(lens*.5))*portrait)),fov,back)
     camera.zoom=lerp(1,zoom,back)
-    camera.position.copy(eye).lerp(position,back)
-    camera.position.y+=back*(1-back)*(n===5?7:4)
+    const span=eye.distanceTo(position)
+    // A remote survey across the map seam ends on a clean cut.
+    if(span>80)camera.position.copy(back<.5?eye:position)
+    else{
+      camera.position.copy(eye).lerp(position,back)
+      camera.position.y+=back*(1-back)*Math.max(n===5?7:4,.65*span)
+    }
     camera.position.y=Math.max(camera.position.y,ground.height(camera.position.x,camera.position.z)+.34)
     camera.lookAt(target)
-    camera.quaternion.slerp(rotation,back)
+    camera.quaternion.slerp(rotation,span>80?Number(back>=.5):back)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if(sky){

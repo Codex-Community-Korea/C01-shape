@@ -144,14 +144,14 @@ function prepareGarden(checkpoint,n){
     Object.assign(player,{x:124.1,z:139.4,yaw:-.42})
     return
   }
-  Object.assign(s,{elapsed:109,growth:109,comet:22,food:10})
+  Object.assign(s,{elapsed:109,growth:109,comet:22,food:10,wetland:10})
   if(n===4){
     Object.assign(player,{x:143.15,z:124.6,yaw:.21})
     checkpoint.hour=8
     return
   }
   Object.assign(s,{elapsed:160,growth:111.25,seen:true,station:true,homes:2,lab:true,factory:true,
-    settlers:4,incoming:3,arrival:0,stockWater:6,glass:3,wood:2})
+    settlers:4,incoming:3,arrival:0,stockWater:6,glass:3,wood:2,wetland:20})
   Object.assign(s.utilities,{water:true,oxygen:true,refinery:true,buffer:10,fuel:2})
   Object.assign(player,{x:151.8,z:158.1,yaw:2.04})
   checkpoint.hour=16

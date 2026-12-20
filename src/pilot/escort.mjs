@@ -33,11 +33,13 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
     }
     if(!prompt){
       prompt=document.createElement('div')
+      prompt.id='escortPrompt'
       prompt.style.cssText='top:34%;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:auto'
       const button=key=>{
         const el=document.createElement('button')
         el.type='button'
         el.style.cssText='margin:0 2px;padding:10px 12px;background:#071523e6;border:1px solid #a2d8ff70;border-radius:6px;color:#f4faff;font:650 13px system-ui;touch-action:manipulation'
+        el.addEventListener('pointerdown',event=>event.preventDefault())
         el.addEventListener('click',()=>{command(new Set([key]));el.blur()})
         prompt.append(el)
         return el
@@ -55,8 +57,9 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
     }
     if(prompt.dataset.action!==(action??'')){
       prompt.dataset.action=action??''
-      follow.textContent=action==='follow'?'G  동행 취소':'G  동행'
-      home.textContent=action==='home'?'P  복귀 취소':'P  기지 복귀'
+      const touch=document.body.classList.contains('touch')
+      follow.textContent=(touch?'':'G  ')+(action==='follow'?'동행 취소':'동행')
+      home.textContent=(touch?'':'P  ')+(action==='home'?'복귀 취소':'기지 복귀')
     }
   }
 

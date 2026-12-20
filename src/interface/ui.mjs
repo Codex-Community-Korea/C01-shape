@@ -10,8 +10,10 @@ export function icon(id,key=id){
   el(id).innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+paths[key]+'</svg>'
 }
 export function button(action,label,detail='',cls=''){
-  if(/^(?:Esc|Enter|Backspace|[A-Z]|₩|Shift \+ ₩)$/.test(detail)&&globalThis.document?.body?.classList?.contains('touch'))detail=''
-  return '<button data-act="'+action+'" class="'+cls+'">'+label+(detail?'<small>'+detail+'</small>':'')+'</button>'
+  const shortcut=/^(?:Esc|Enter|Backspace|[A-Z])$/.test(detail)?(detail==='Esc'?'Escape':detail):''
+  const attr=shortcut?' aria-keyshortcuts="'+shortcut+'"':''
+  if((shortcut||detail==='₩'||detail==='Shift + ₩')&&globalThis.document?.body?.classList?.contains('touch'))detail=''
+  return '<button data-act="'+action+'" class="'+cls+'"'+attr+'>'+label+(detail?'<small>'+detail+'</small>':'')+'</button>'
 }
 export function dialog(kicker,title,body,actions,wide=false){
   el('sheet').innerHTML='<div class="dialog '+(wide?'wide':'')+'" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="eyebrow">'+kicker+'</div><h2 id="modalTitle">'+title+'</h2>'+body+'<div class="actions">'+actions+'</div></div>'
@@ -124,8 +126,8 @@ export function bindMenu(act,radio){
       }else{
         let button
         if(code==='KeyR')button=command('retry')||command('pursuit-retry')||command('practice-restart')
-        else if(code==='Backspace')button=command('practice-rewind')
-        else if(code==='KeyC')button=command('abort')||command('end-pursuit')
+        else if(code==='Backspace')button=command('practice-rewind')||sheet.querySelector('[data-act="abort"][aria-keyshortcuts="Backspace"]')
+        else if(code==='KeyC')button=command('end-pursuit')||sheet.querySelector('[data-act="abort"][aria-keyshortcuts="C"]')
         else if(/^Digit[1-6]$/.test(code)&&sheet.querySelector('.hangar')){
           if(!e.repeat)act('ship-'+(Number(code.at(-1))-1))
           e.preventDefault()

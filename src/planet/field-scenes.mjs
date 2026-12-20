@@ -1,42 +1,64 @@
 import * as T from 'three'
 
-// A continuous rock shell joins the two mouths. Bend the cross sections
-// around the elbow, leaving the terrain itself as the walking surface.
-function tunnel({height,quad}){
-  const rings=[]
-  function section(x,z,angle){
-    const i=rings.length, nx=-Math.sin(angle),nz=Math.cos(angle)
-    const floor=Math.max(...[-3,-1.5,0,1.5,3].map(d=>height(x+nx*d,z+nz*d)))
-    const profile=[[-3.48,-1],[-3.38,.85],[-3.34,.94],[-3.39,2.52],[-2.88,3.63],
-      [-1.64,4.57],[0,4.89],[1.64,4.57],[2.88,3.63],[3.39,2.52],[3.34,.94],[3.38,.85],[3.48,-1]]
-    function contour(outer){
-      return profile.map(([d,h],j)=>{
-        const rough=Math.sin(2.4*i+.87*j)*.13
-        const fault=h<1?.34*Math.sin(4*i+Math.sign(d))+.13*Math.cos(3*i):0
-        const shift=d*(outer?1.23:1)+rough
-        const u=x+nx*shift,v=z+nz*shift
-        return [u,h<0?height(u,v)-1:floor+h+rough+fault+(outer?1.19+.32*Math.sin(i*2+j):0),v]
-      })
-    }
-    rings.push([contour(false),contour(true)])
+import {caveProfile} from './cave-passage.mjs'
+
+// Sweep nested contours along the exposed boundary of each bore. Both halves
+// of the junction meet at the same coordinates, including the vaulted roof.
+function tunnel({height,quad,triangle}){
+  const {north,south,branch,width,west,outer,axis,ceiling,roof}=caveProfile
+  const stone=[0x41334e,0x514662,0x493959,0x382d43,0x685070]
+  const lerp=(a,b,t)=>a+(b-a)*t
+  function point(x,z,y){
+    return [x,height(x,z)+y,z]
   }
-  const radius=4.65
-  for(let i=0;i<=6;i++)section(-radius-1.66*(6-i),-4,0)
-  for(let i=1;i<=7;i++){
-    const a=Math.PI*i/14
-    section(radius*(Math.sin(a)-1),-4+radius*(1-Math.cos(a)),a)
-  }
-  for(let i=1;i<=6;i++)section(0,radius-4+1.47*i,Math.PI/2)
-  const stone=[0x40354b,0x504265,0x473a55,0x322b45,0x655170]
-  for(const [i,[inner,outer]] of rings.entries()){
-    for(let k=0;k<inner.length-1;k++){
-      if(i===0||i===rings.length-1)quad(inner[k],outer[k],outer[k+1],inner[k+1],stone[k%5])
-      if(!i)continue
-      const [a,b]=rings[i-1]
-      const seam=(k===1||k===10)&&(i+k)%5!==0
-      quad(a[k],inner[k],inner[k+1],a[k+1],seam?0x72eade:stone[(i*3+k)%5],seam?.69:0)
-      quad(b[k],outer[k],outer[k+1],b[k+1],stone[(i+k*3)%5])
+  function strip(line,count,start,end){
+    const band=(r,h)=>Array.from({length:count+1},(_,i)=>{
+      const [x,z]=line(r,i/count)
+      return point(x,z,h)
+    })
+    const inner=[],outerSkin=[]
+    const steps=9
+    for(let i=0;i<=steps;i++){
+      const f=Math.sin(Math.PI*i/(2*steps))
+      inner.push(band(f*width,ceiling(f*width)))
+      outerSkin.push(band(f*outer,roof(f*outer)))
     }
+    for(const level of [3.2,1.12,.97,-.55]){
+      inner.push(band(width,level))
+      outerSkin.push(band(outer,level))
+    }
+    for(let k=1;k<inner.length;k++){
+      const a=inner[k-1],b=inner[k],c=outerSkin[k-1],d=outerSkin[k]
+      for(let j=0;j<count;j++){
+        const tone=(j*7+k*3)%stone.length
+        const seam=k===steps+3&&tone!==1
+        quad(a[j],a[j+1],b[j+1],b[j],seam?0x67cfd4:stone[tone],seam?.47:0)
+        quad(c[j],c[j+1],d[j+1],d[j],stone[(tone+2)%5])
+        // A sparse band of downward-facing crystals catches the pulse.
+        const [x,y,z]=a[j]
+        if(k>steps-2||Math.sin(23*x+41*z+k*127)<.968)continue
+        const tip=[x+.06,y-.42,z+.11]
+        const left=[x-.15,y+.17,z-.04],right=[x+.16,y+.15,z-.08],back=[x,y+.08,z+.18]
+        triangle(left,right,tip,0xaaf3f4,.8)
+        triangle(right,back,tip,0x44a8cb,.58)
+        triangle(back,left,tip,0x866bcb,.42)
+      }
+      if(start)quad(a[0],b[0],d[0],c[0],stone[k%5])
+      if(end)quad(a[count],b[count],d[count],c[count],stone[(k+1)%5])
+    }
+  }
+  for(const sign of [-1,1]){
+    const end=sign<0?north:south
+    for(const side of [-1,1]){
+      strip((r,t)=>{
+        const z=lerp(end,branch+(side<0?sign*r:0),t)
+        return [axis(z)+side*r,z]
+      },Math.abs(end-branch),true,false)
+    }
+    strip((r,t)=>{
+      const z=branch+sign*r
+      return [lerp(west,axis(z)-r,t),z]
+    },15,true,false)
   }
 }
 
@@ -66,14 +88,7 @@ function landforms(id,{height,quad,triangle}){
     }
   }
   if(id==='lava'){
-    tunnel({height,quad})
-    const wall=[0x423344,0x8b638e,0x675069,0x534559]
-    for(const side of [-1,1]){
-      spire(-13,-4+side*5.7,2.55,2.4,4.15+side,1.1,wall)
-      spire(-15,-4+side*4.75,1.35,1.55,1.72-.46*side,.36,wall)
-      spire(5.5*side,7.25,2.45,2.55,4.35-side,.1,wall)
-      spire(4.32*side,9,1.22,1.55,1.42+.51*side,.15,wall)
-    }
+    tunnel({height,quad,triangle})
   }else if(id==='polar'){
     // The drill at (-7,-13) and its approach from the south stay open.
     for(let i=0;i<19;i++){
@@ -193,7 +208,7 @@ export function createFieldScenes(scene,ground){
     pulse.value=1+.12*Math.sin(time*2.6)
     for(const {site,mesh} of sites){
       const x=delta(site.x-player.x),z=delta(site.z-player.z)
-      mesh.visible=x*x+z*z<124*124
+      mesh.visible=x*x+z*z<(site.id==='lava'?184:124)**2
       if(mesh.visible)mesh.position.set(player.x+x,0,player.z+z)
     }
   }

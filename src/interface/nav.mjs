@@ -31,7 +31,7 @@ function place(x,y,half,above,below,boxes){
 let observer,boxes=[],half=76,above=42
 function observeHud(pin){
   const label=pin.querySelector('b'),toast=el('toast'),hud=el('hud')
-  const blocked='#mission,#compass,#clock,#system,#cargo,#telemetry,#nearby,#tips,#suitHud,#stick,#tapkeys,#hotbar,#demoHud'
+  const blocked='#mission,#compass,#clock,#system,#cargo,#telemetry,#nearby,#tips,#suitHud,#stick,#tapkeys,#hotbar,#demoHud,#escortPrompt,#colonyTarget'
   const panels=new Set(document.querySelectorAll(blocked))
   observer=new ResizeObserver(()=>{
     if(hud.hidden)return

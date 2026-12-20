@@ -151,7 +151,7 @@ export function createDust(scene,ground) {
     }
   }
 
-  function update({time,height,player,walking}) {
+  function update({time,height,player,walking,recording=false}) {
     if (time===last) return
     if (time<last) reset()
     if (height>0 && height<6) {
@@ -164,6 +164,8 @@ export function createDust(scene,ground) {
     last = time
     altitude = height
     walk(time,walking ? player : undefined)
+    // The survey layer paints the permanent soles. Keep the moving sand.
+    if(recording){tracks.visible=false;tracks.count=slot=0}
 
     const x = player?.x ?? 144, z = player?.z ?? 144
     for (let i=0;i<live;) {

@@ -1,5 +1,10 @@
 // One square metre per cell. The mesh and ground contacts use the same diagonal.
-export const SIZE = 288
+import {createFrontier} from './frontier.mjs'
+import {districts} from './districts.mjs'
+
+// Select before the first mesh, physics body or campaign is allocated.
+const requested=new URLSearchParams(globalThis.location?.search??'').get('planet')
+export const SIZE = requested==='1536'?1536:288
 export function wrap(v) { return v - Math.floor(v / SIZE) * SIZE }
 export function delta(v) { return wrap(v + SIZE / 2) - SIZE / 2 }
 export function distance(a,b) { return Math.hypot(delta(a.x-b.x), delta(a.z-b.z)) }
@@ -10,7 +15,10 @@ export function random(seed) {
 const smooth = t => (t = Math.min(1,Math.max(0,t)), t*t*(3-2*t))
 const mix = (a,b,f) => a + (b-a)*f
 
-export function createTerrain(seed = 1220) {
+function landingTerrain(seed) {
+  const SIZE=288
+  const wrap=v=>v-Math.floor(v/SIZE)*SIZE
+  const delta=v=>wrap(v+144)-144
   const rng = random(seed)
   const grid = new Float32Array(SIZE*SIZE)
   const layers = [5,10,22,46,95].map(n => {
@@ -46,4 +54,11 @@ export function createTerrain(seed = 1220) {
     return Math.hypot(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5))
   }
   return {seed, size:SIZE, height, slope}
+}
+
+export function createTerrain(seed=1220,size=SIZE){
+  const core=landingTerrain(seed)
+  if(size===288)return core
+  if(size!==1536)throw new RangeError('행성 크기를 확인하세요.')
+  return {seed,size,districts,...createFrontier(seed,core,districts)}
 }

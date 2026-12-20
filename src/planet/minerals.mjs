@@ -7,20 +7,23 @@ export function crystalMaterial(){
   material.name='mineral-facets'
   material.customProgramCacheKey=()=>'mineral-facets'
   material.onBeforeCompile=shader=>{
-    const varyings='varying vec3 conePoint; varying vec4 veinSpace;\n'
+    const varyings='varying vec4 conePoint; varying vec4 veinSpace; varying vec3 growthAxis;\n'
     shader.vertexShader=varyings+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      conePoint=position;
       // Coordinates relative to the crystal centre, in units of its height.
       // Tile translations and camera movement never move the inclusions.
       #ifdef USE_INSTANCING
         mat3 basis=mat3(instanceMatrix);
-        float span=max(.001,length(basis[1]));
-        veinSpace=vec4(basis*position,length(basis[0]))/span;
-        veinSpace.y+=.24*(fract(dot(instanceMatrix[3].xz,vec2(2.17,3.61)))-.5);
+        vec2 origin=instanceMatrix[3].xz;
       #else
-        veinSpace=vec4(position,1.);
+        mat3 basis=mat3(1.);
+        vec2 origin=vec2(0.);
       #endif
+      float span=max(.001,length(basis[1]));
+      conePoint=vec4(position,span);
+      growthAxis=normalize(mat3(modelViewMatrix)*basis[1]);
+      veinSpace=vec4(basis*position,length(basis[0]))/span;
+      veinSpace.y+=.24*(fract(dot(origin,vec2(2.17,3.61)))-.5);
     `)
     shader.fragmentShader=varyings+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 eyeDir=normalize(vViewPosition);
@@ -46,9 +49,21 @@ export function crystalMaterial(){
       float bevel=1.-smoothstep(.0,.009+fwidth(gap),gap);
       float grazing=pow(1.-clamp(dot(eyeDir,normal),0.,1.),3.);
       float detail=1.-smoothstep(.045,.17,width);
-      float clear=exp(-4.6*path);
+      // Veins scale with each shard, absorption depends on distance in metres.
+      float clear=exp(-4.6*path*conePoint.w);
       outgoingLight*=mix(.63,1.12,clear);
       outgoingLight+=diffuseColor.rgb*(.12*clear+.16*grazing);
+      #if NUM_HEMI_LIGHTS > 0
+        // The far face slopes the other way along the growth axis. Sample
+        // the scene's day/night light in the ray's exit direction, including
+        // total internal reflection, without a background texture or pass.
+        vec3 backFace=reflect(normal,normalize(growthAxis));
+        vec3 exitDir=refract(incident,backFace,1.54);
+        if(dot(exitDir,exitDir)<.001)exitDir=reflect(incident,backFace);
+        float skyWeight=.5+.5*dot(exitDir,hemisphereLights[0].direction);
+        vec3 ambient=mix(hemisphereLights[0].groundColor,hemisphereLights[0].skyColor,skyWeight);
+        outgoingLight+=ambient*mix(diffuseColor.rgb,vec3(.73,.88,1.),.35)*clear*.16;
+      #endif
       outgoingLight+=detail*(diffuseColor.rgb*.41*vein+
         vec3(.35,.67,.92)*(.31*glint+.27*bevel));
       #include <opaque_fragment>

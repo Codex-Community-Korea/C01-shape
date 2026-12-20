@@ -1,3 +1,4 @@
+import {makeStation} from '../planet/supplies.mjs'
 import {delta,distance,wrap,SIZE} from '../planet/terrain.mjs'
 import {createRelays} from '../planet/relay.mjs'
 import {findTowSite,emergencySpeed} from '../planet/tow.mjs'
@@ -108,7 +109,8 @@ export function createExpedition(ground,notify){
       yaw=p.heading
       speed=steer=travel=0
       revision++
-      return notify('로버 회수 완료 · '+Math.ceil(distance(p,park))+' m · R 탑승')
+      const d=distance(p,park)
+      return notify('로버 회수 완료 · '+Math.ceil(d-1e-8)+' m · '+(d<=4?'R 탑승':'4 m 안에서 R 탑승'))
     }
     if(action!=='relay')return
     if(relays.remove(p)){
@@ -140,7 +142,7 @@ export function createExpedition(ground,notify){
     const i=sites.findIndex((s,i)=>distance(p,s)<=6&&!carried.includes(i)&&!returned.includes(i))
     if(i<0)return notify(sites.some(s=>distance(p,s)<=6)?'이곳의 시료는 이미 수집했습니다.':'표본 지점 6 m 안에 정차해 주세요.')
     carried.push(i)
-    notify(sites[i].name+' 시추 완료 · 착륙지에 반납하세요.')
+    notify(sites[i].name+' 시추 완료 · '+(SIZE===1536?next(p).name+' 안내 중':'착륙지에 반납하세요.'))
   }
   function commands(board,e,input){
     const p=board.pilot
@@ -150,7 +152,7 @@ export function createExpedition(ground,notify){
       const site={x:coordinate(p.x+2.15*Math.cos(angle)+Math.sin(angle)),z:coordinate(p.z+2.15*Math.sin(angle)-Math.cos(angle))}
       const retrieve=survey.state.posts.some(post=>distance(p,post)<=4)
       if(!retrieve&&(!free(site,board,e)||(!riding&&distance(park,site)<1.85)))notify('시설을 피해 평지에 설치하세요.')
-      else notify(survey.station(p,riding?speed:p.speed,undefined,site))
+      else notify(survey.station(p,riding?speed:p.speed,undefined,site,SIZE===1536?()=>makeStation(e):undefined))
     }
     if(riding&&input.pressed.has('KeyE'))drill(p,e)
   }

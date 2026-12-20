@@ -91,7 +91,9 @@ function outcrops({id,radius:r},height,rng) {
       w = island ? 1.1+rng()*1.55 : .09+rng()**2*.54
       h = w*(.6+rng()*.83)
       depth = w*(.53+rng()*.53)
-      lift = island ? 4.1+1.6*rng()+.74*w : 2.4+5*rng()+w
+      // Leave headroom for the rover camera on the eastern approach.
+      const floor = 2.4+2.1*smoothstep(x,r*.48,r*.67)
+      lift = island ? 4.1+1.6*rng()+.74*w : floor+(7.4-floor)*rng()+w
       tint.set(i%3 ? 0xb295ba : 0x77618a)
     } else if (id==='wind') {
       w *= 2.3

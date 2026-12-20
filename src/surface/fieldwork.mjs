@@ -1,10 +1,16 @@
 import {createFieldwork} from '../planet/fieldwork.mjs'
-import {distance} from '../planet/terrain.mjs'
+import {SIZE} from '../planet/terrain.mjs'
+import {signal} from '../planet/districts.mjs'
 
 // K is a surface-only action. The world owns the drill, rover recorder and HUD.
 export function createFieldSurvey(ground){
   const job=createFieldwork(ground)
-  const sites=new Map(job.targets().map(t=>[t.id,t]))
+  const size=ground.size??SIZE
+  const outer=size===1536
+  const delta=v=>v-size*Math.round(v/size)
+  const distance=(a,b)=>Math.hypot(delta(a.x-b.x),delta(a.z-b.z))
+  // Targets are only the currently visible and unfinished districts.
+  const siteCount=Object.keys(job.save().progress).length
   let revision=0,records=[],state
 
   function describe(player,riding,t,out){
@@ -24,30 +30,31 @@ export function createFieldSurvey(ground){
     }
     state={target:t,action:t?.action??null,range,near,showKey,hint,
       meter:out.advanced?0:out.meter,window:out.advanced?null:out.window,
-      turn:out.advanced?undefined:out.turn,records,archive:records.length===sites.size}
+      turn:out.advanced?undefined:out.turn,records,archive:records.length===siteCount}
   }
 
   function reset(saved){
     job.reset(saved)
-    const {progress}=job.save()
-    // Only restore text for a completed site on this world and seed.
-    const restored=new Map()
+    const {progress,discovered=[]}=job.save()
+    // Keep the player's journal order, using only validated completion text.
+    const completed=new Map(job.records().map(r=>[r.id,r]))
+    records=[]
     if(Array.isArray(saved?.records)){
       for(const entry of saved.records){
-        const site=sites.get(entry?.id)
-        if(!site||progress[site.id]!==site.total||restored.has(site.id))continue
-        const {record}=entry
-        if(typeof record==='string'&&record.length>0&&record.length<=200&&!/[<>]/.test(record)){
-          restored.set(site.id,{id:site.id,name:site.name,record})
-        }
+        const record=completed.get(entry?.id)
+        if(!record)continue
+        records.push(record)
+        completed.delete(record.id)
       }
     }
-    records=[...restored.values()]
-    revision=Object.values(progress).reduce((sum,n)=>sum+n,0)
+    records.push(...completed.values())
+    revision=Object.values(progress).reduce((sum,n)=>sum+n,discovered.length)
     describe(null,false,null,{meter:0,window:null})
   }
 
   function step(player,input,dt,{riding=false,heading,survey,minedIce,siteId}={}){
+    const discovered=outer&&Number.isFinite(dt)&&dt>0?job.visit(player):null
+    if(discovered)revision++
     // A successful foot drill hit can be closer to another habitat than to
     // the marked ice vein. The field module validates both hit distances.
     if(!riding&&minedIce)siteId=job.targets().find(t=>t.action==='mine')?.id??siteId
@@ -56,6 +63,7 @@ export function createFieldSurvey(ground){
       yaw:heading,riding,survey,minedIce,siteId,
       pressed:input.pressed?.has('KeyK'),held:input.held?.has('KeyK')
     },dt)
+    out.discovered=discovered
     let target=out.target
     if(out.advanced){
       revision++
@@ -70,5 +78,7 @@ export function createFieldSurvey(ground){
     return {...job.save(),records:records.map(r=>({...r})),archive:state.archive}
   }
   reset()
-  return {reset,step,save,targets:job.targets,get state(){return state},get revision(){return revision}}
+  return {reset,step,save,targets:job.targets,seen:job.seen,
+    signal:player=>outer?signal(player,job.seen):'',
+    get state(){return state},get revision(){return revision}}
 }

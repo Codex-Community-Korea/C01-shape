@@ -1,3 +1,4 @@
+import {districts} from '../planet/districts.mjs'
 import { SIZE, distance } from '../planet/terrain.mjs'
 
 export const labels = Object.freeze({
@@ -48,6 +49,7 @@ export function restoreEquipment(e) {
 }
 
 // Stable IDs let a save refer to a vein even if its position is adjusted.
+const pole=districts.find(site=>site.id==='polar')
 export const resources = Object.freeze([
   ['scrap-1',142.2,148], ['scrap-2',140.3,146.4], ['dust-1',140.3,143.7],
   ['iron-1',139.1,141.4], ['iron-2',138.1,139.7],
@@ -60,7 +62,9 @@ export const resources = Object.freeze([
   ['iron-7',154.6,143.1], ['iron-8',155.3,141.3],
   ['iron-9',133,148], ['iron-10',132.5,150],
   ['quartz-6',138,135.5], ['quartz-7',136,136.5], ['quartz-8',134.1,136], ['quartz-9',134.5,134],
-  ['ice-7',151,135], ['ice-8',153,136], ['ice-9',155,135], ['ice-10',132,51],
+  ['ice-7',151,135], ['ice-8',153,136], ['ice-9',155,135], SIZE===1536?['ice-10',pole.x-7,pole.z-13]:['ice-10',132,51],
+  // Only spend spare scrap on posts. The two repair pickups stay reserved.
+  ...(SIZE===1536?[['scrap-3',151,153],['scrap-4',149,149]]:[]),
   // The crater contains enough iron and titanium for both engine tiers.
   ['iron-11',140.1,192.8], ['iron-12',141.8,194.6], ['iron-13',144.4,194.9], ['iron-14',146.2,196.6]
 ].map(([id,x,z]) => Object.freeze({id,kind:id.split('-')[0],x,z})))

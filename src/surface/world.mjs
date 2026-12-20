@@ -1,3 +1,4 @@
+import {createSupplies} from '../planet/supplies.mjs'
 import {PerspectiveCamera,Scene,HemisphereLight} from 'three'
 import {createLander} from '../art/lander.mjs'
 import {createResidents} from '../art/residents.mjs'
@@ -63,6 +64,14 @@ export function createWorld({radio,tune,open,canvas}){
   const trip=createExpedition(ground,toast)
   const routes=createRoutes(ground), regions=createRegions(scene,ground)
   const guidance=createGuidance(ground), field=createFieldSurvey(ground)
+  const extended=SIZE===1536
+  const supplies=extended?createSupplies():null
+  function settle(){
+    if(!supplies)return ''
+    const items=supplies.receive(field.state.records,suit,work.economy.bag)
+    if(items.length)routeRevision++
+    return items.join(' · ')
+  }
   let guide=null,refreshAt=0,defending=false
   const impact=createImpact(scene,ground)
   const suit=createSuit(toast), suitHud=createSuitHud(suit)
@@ -102,6 +111,8 @@ export function createWorld({radio,tune,open,canvas}){
     pack.reset()
     routeRevision=0
     suit.reset(saved?.suit)
+    supplies?.reset(saved?.fieldwork?.paid)
+    settle()
     residents.reset()
     base.reset()
     nature.reset(saved?.nature,trip,saved?.player)
@@ -172,9 +183,10 @@ export function createWorld({radio,tune,open,canvas}){
     }
   }
   function showChart(){
+    settle()
     updateGuide(true)
     chart(boarding.pilot,trip,nature.state,routes.targets(),trip.relays.state.relays,pinnedRoute,{
-      pin:guidance.state.pin,guide,onPin,fieldTargets:field.targets(),records:field.state.records
+      paid:supplies?.save()??[],signal:field.signal(boarding.pilot),pin:guidance.state.pin,guide,onPin,fieldTargets:field.targets(),records:field.state.records
     })
   }
   function onPin(point){
@@ -218,6 +230,10 @@ export function createWorld({radio,tune,open,canvas}){
   function investigate(p,input,dt,minedIce){
     if(defending)return
     const survey=trip.survey.state
+    if(extended&&!trip.riding&&!minedIce&&work.economy.depleted.includes('ice-10')){
+      const polar=resources.find(r=>r.id==='ice-10')
+      if(polar&&distance(p,polar)<=2.85)minedIce=polar
+    }
     const result=field.step(p,input,dt,{riding:trip.riding,heading:rig.heading,survey,minedIce})
     if(result.startRecording&&!survey.recording){
       trip.survey.toggle()
@@ -225,10 +241,14 @@ export function createWorld({radio,tune,open,canvas}){
     }
     if(result.advanced){
       const t=result.target
-      toast(t.name+' '+t.step+'/'+t.total+' · '+(result.reward?.record??result.hint))
+      const award=result.reward?settle():''
+      toast(t.name+' '+t.step+'/'+t.total+' · '+(result.reward?.record??result.hint)+(award?' · '+award:''))
       radio.play(result.reward?'build':'scan')
+    }else if(result.discovered){
+      toast(result.discovered+' 발견 · N 지도에서 조사 지점을 확인하세요.')
+      radio.play('scan')
     }else if(input.pressed.has('KeyK')&&!field.state.near){
-      toast('N 지도에서 조사 지점을 확인하세요.')
+      toast(field.signal(p)||'N 지도에서 조사 지점을 확인하세요.')
     }
   }
   function step(input,dt){
@@ -320,7 +340,9 @@ export function createWorld({radio,tune,open,canvas}){
       if(input.pressed.has('Digit1'))toast(drillReady(e)?'드릴 Mk.III · 심층 채굴 가능':'드릴 · 광물을 조준하고 왼쪽 버튼을 길게 누르세요.')
       if(input.pressed.has('KeyQ'))clearInput()
       const pick=aim?.read(p,work)
-      work.aim(pick?.id,pick?.held)
+      const polar=extended&&!pick?.held&&(input.held.has('KeyE')||input.pressed.has('KeyE'))&&resources.find(r=>r.id==='ice-10')
+      const extract=polar&&distance(p,polar)<=2.85
+      work.aim(extract?polar.id:pick?.id,pick?.held)
     }
     const spent=e.depleted.length
     work.step(boarding,input,dt*(work.target?.kind?input.region.mining:1))
@@ -347,6 +369,13 @@ export function createWorld({radio,tune,open,canvas}){
   function point(face=true){
     if(trip.riding)return
     const p=boarding.pilot,node=work.focus(boarding)
+    const task=ground.districts&&field.state.near&&field.state.target
+    if(task&&face){
+      rig.face(Math.atan2(delta(task.x-p.x),delta(p.z-task.z)))
+      scanner.pulse()
+      radio.play('scan')
+      return
+    }
     const target=node?.id==='construct'?base.plots[work.tracking]:node
     if(face&&target)rig.face(Math.atan2(delta(target.x-p.x),delta(p.z-target.z)))
     scanner.pulse()
@@ -366,6 +395,7 @@ export function createWorld({radio,tune,open,canvas}){
     const p=boarding.pilot, walking=boarding.phase==='walking',seated=boarding.phase==='seated'
     updateGuide()
     const survey=walking&&!defending&&field.state.near&&!work.job?field.state:null
+    const nearbyTask=ground.districts&&!guide&&survey?.target
     const guideLabel=guide?guide.target.name+' · '+Math.ceil(guide.meters)+' m':''
     suitHud.update(walking&&!trip.riding)
     text('clock',String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour*60)%60).padStart(2,'0'))
@@ -383,10 +413,11 @@ export function createWorld({radio,tune,open,canvas}){
       const exploring=remote&&(remote===pinned||distance(p,remote)<18||trip.samples===3)
       const target=exploring?remote:normal,range=distance(p,target)
       const nearRoute=exploring&&range<18
-      const marker=nearRoute?target:guide?.next??target
-      text('headline',!nearRoute&&guide?guideLabel:exploring?target.name+' '+target.step+'/'+target.total:target.name)
-      html('goals','<span>표본 '+trip.collected+'/3</span><span>전력 '+Math.floor(trip.charge)+'%</span><span>측량 '+Math.floor(trip.survey.state.coverage.percent)+'%</span>')
-      html('cargo','보급 키트 '+(3-trip.survey.state.posts.length)+'　'+(trip.survey.active(p)?'충전 중':''))
+      const marker=nearRoute?target:guide?.next??(nearbyTask||target)
+      text('headline',nearbyTask?nearbyTask.name+' '+nearbyTask.step+'/'+nearbyTask.total:!nearRoute&&guide?guideLabel:exploring?target.name+' '+target.step+'/'+target.total:target.name)
+      const coverage=trip.survey.state.coverage.percent
+      html('goals','<span>표본 '+trip.collected+'/3</span><span>전력 '+Math.floor(trip.charge)+'%</span><span>측량 '+(extended?coverage.toFixed(1):Math.floor(coverage))+'%</span>')
+      html('cargo','보급 키트 '+trip.survey.state.kits+'　'+(trip.survey.active(p)?'충전 중':''))
       text('tips','W 가속　A D 조향　Space 제동　N 지도　Q 원정')
       show('nearby')
       const sampling=distance(p,normal)<(normal.home?9:6)
@@ -412,6 +443,10 @@ export function createWorld({radio,tune,open,canvas}){
     }
     if(e.repaired&&walking&&!tracking&&!wild)goals+='<span>발판에서 Enter 귀환</span>'
     if(!walking){title=seated?'KITE 01':boarding.phase==='boarding'?'탑승 중':'하선 중';goals=e.repaired?'엔진 정상 · 지구 귀환 가능':'좌측 엔진 손상'}
+    if(nearbyTask&&!wild&&!tracking){
+      title=nearbyTask.name+' '+nearbyTask.step+'/'+nearbyTask.total
+      goals='<span>'+nearbyTask.hint+'</span>'
+    }
     text('headline',title)
     html('goals',goals)
     html('cargo',cargo(e))
@@ -461,7 +496,7 @@ export function createWorld({radio,tune,open,canvas}){
     crew.pilot.rotation.y=-p.heading
     crew.lumi.position.set(l.x,l.y+.064*Math.sin(time*3.5),l.z)
     crew.lumi.rotation.y=yaw+Math.PI
-    dust.update({time,height,player:p,walking:boarding.phase==='walking'&&!trip.riding})
+    dust.update({time,height,player:p,recording:extended&&trip.survey.state.recording,walking:boarding.phase==='walking'&&!trip.riding})
     crew.update({time,speed:p.speed,grounded:p.grounded,mining:!!work.job,repairing:work.job?.repairing})
     pack.update(time,suit.state.thrusting&&crew.pilot.visible,low)
     const target=work.target
@@ -503,8 +538,10 @@ export function createWorld({radio,tune,open,canvas}){
   function checkpoint(stage='surface'){
     const seated=boarding.phase==='seated'||boarding.phase==='boarding'
     const p=seated?boarding.seat:boarding.phase==='exiting'?boarding.ramp.end:boarding.pilot
+    const fieldwork=field.save()
+    if(supplies)fieldwork.paid=supplies.save()
     return {seed:ground.seed,stage,hour,player:{x:p.x,z:p.z,yaw:trip.riding?trip.yaw:rig.heading,seated},
-      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save(),suit:suit.save(),pinnedRoute,routes:routes.save(),fieldwork:field.save()}
+      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save(),suit:suit.save(),pinnedRoute,routes:routes.save(),fieldwork}
   }
   function restore(saved){
     reset(saved)
@@ -527,7 +564,7 @@ export function createWorld({radio,tune,open,canvas}){
   function stamp(){
     const e=work.economy
     return [boarding.phase,e.depleted.length,e.repaired,e.drillWide,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,e.upgrades.missile,
-      trip.survey.state.coverage.percent,field.revision,
+      trip.survey.state.coverage.percent,trip.survey.state.recording,field.revision,
       suit.stamp(),trip.revision,routeRevision,nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
   }
   function recover(){

@@ -47,7 +47,7 @@ const onGround=p=>p&&!p.air&&p.grounded!==false
 function span(a,b){
   if(!onGround(a)||!onGround(b)||b.start||!!a.rover!==!!b.rover)return 0
   const d=Math.hypot(delta(b.x-a.x),delta(b.z-a.z))
-  return d>=.01&&d<=5?d:0
+  return d>=.01&&d<=(SIZE===1536?12:5)?d:0
 }
 
 // Distance along a tyre line to the intersection with its neighbour.

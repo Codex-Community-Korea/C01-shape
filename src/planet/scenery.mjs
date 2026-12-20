@@ -1,10 +1,12 @@
 import * as T from 'three'
 import {addTerrain} from './terrain-chunks.mjs'
+import {createSurfaceTiles} from './surface-tiles.mjs'
+import {createFieldScenes} from './field-scenes.mjs'
 import {createGeology} from './geology.mjs'
 import {crystalMaterial} from './minerals.mjs'
 import {createTracks} from './tracks.mjs'
 import {createHabitats} from './habitats/index.mjs'
-import { SIZE, random, delta } from './terrain.mjs'
+import {random} from './terrain.mjs'
 
 const skyVertex = `
 varying vec3 ray;
@@ -40,6 +42,8 @@ void main(){
 }`
 
 export function createScenery(scene, ground) {
+  const SIZE=ground.size
+  const delta=v=>v-SIZE*Math.floor((v+SIZE/2)/SIZE)
   const root = new T.Group()
   const rng = random(ground.seed + 83)
   const horizon = new T.Color()
@@ -82,51 +86,71 @@ export function createScenery(scene, ground) {
   scene.fog = fog
   scene.add(root,sky,key,key.target,fill)
   const geology=createGeology(ground)
-  const land = new T.PlaneGeometry(SIZE,SIZE,SIZE,SIZE).rotateX(-Math.PI/2)
-  const pos=land.attributes.position
-  const shades=new T.BufferAttribute(new Float32Array(pos.count*3),3)
-  const color=new T.Color(), dark=new T.Color('#763735'), sand=new T.Color('#ef995b')
-  for(let k=0;k<pos.count;k++) {
-    const x=pos.getX(k)+SIZE/2, z=pos.getZ(k)+SIZE/2
-    const y=ground.height(x,z), s=ground.slope(x,z)
-    pos.setXYZ(k,x,y,z)
-    color.copy(sand).lerp(dark,Math.min(.9,s*.52+Math.max(0,y-5)*.016))
-    geology.tint(color,x,z,y,s)
-    const layer = Math.sin(y*4.5+.5*Math.sin(z*.26))
-    color.multiplyScalar(.86+.11*Math.sin(x*.21+z*.17)+.14*layer+.12*rng())
-    shades.setXYZ(k,color.r,color.g,color.b)
+  const color=new T.Color()
+  function createLandingMesh(){
+    const land = new T.PlaneGeometry(SIZE,SIZE,SIZE,SIZE).rotateX(-Math.PI/2)
+    const pos=land.attributes.position
+    const shades=new T.BufferAttribute(new Float32Array(pos.count*3),3)
+    const dark=new T.Color('#763735'), sand=new T.Color('#ef995b')
+    for(let k=0;k<pos.count;k++) {
+      const x=pos.getX(k)+SIZE/2, z=pos.getZ(k)+SIZE/2
+      const y=ground.height(x,z), s=ground.slope(x,z)
+      pos.setXYZ(k,x,y,z)
+      color.copy(sand).lerp(dark,Math.min(.9,s*.52+Math.max(0,y-5)*.016))
+      geology.tint(color,x,z,y,s)
+      const layer = Math.sin(y*4.5+.5*Math.sin(z*.26))
+      color.multiplyScalar(.86+.11*Math.sin(x*.21+z*.17)+.14*layer+.12*rng())
+      shades.setXYZ(k,color.r,color.g,color.b)
+    }
+    // Re-use the opposite edge's colour without changing the seed sequence.
+    for(let k=0;k<=SIZE;k++){
+      shades.copyAt(k*(SIZE+1)+SIZE,shades,k*(SIZE+1))
+      shades.copyAt(SIZE*(SIZE+1)+k,shades,k)
+    }
+    land.setAttribute('color',shades)
+    land.computeVertexNormals()
+    return land
   }
-  // Re-use the opposite edge's colour without changing the seed sequence.
-  for(let k=0;k<=SIZE;k++){
-    shades.copyAt(k*(SIZE+1)+SIZE,shades,k*(SIZE+1))
-    shades.copyAt(SIZE*(SIZE+1)+k,shades,k)
-  }
-  land.setAttribute('color',shades)
-  land.computeVertexNormals()
   const surface = new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
   surface.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 rock;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrock=position;')
     shader.fragmentShader = 'varying vec3 rock;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
-      float speck=fract(sin(dot(floor(rock.xz*95.),vec2(12.913,37.719)))*4131.);
-      vec2 drift=rock.xz+sin(rock.zx*.75)*.33;
-      float bed=sin(rock.y*18.+drift.y*.6+sin(drift.x*.9));
-      float grit=fract(sin(dot(floor(drift*14.),vec2(44.19,75.23)))*19133.);
-      diffuseColor.rgb*=1.+.09*bed+.14*sin(drift.x*1.9+drift.y*1.14)
+      // Whole cycles in 96 metres close on both map sizes. Wrap the warped
+      // grit cells as well, including negative offsets at the tile edge.
+      const float k=6.28318530718/96.;
+      vec2 p=mod(rock.xz,96.);
+      float speck=fract(sin(dot(floor(p*95.),vec2(12.913,37.719)))*4131.);
+      vec2 drift=p+sin(p.yx*(11.*k))*.33;
+      float bed=sin(rock.y*18.+drift.y*(9.*k)+sin(drift.x*(14.*k)));
+      vec2 cell=mod(floor(drift*14.),96.*14.);
+      float grit=fract(sin(dot(cell,vec2(44.19,75.23)))*19133.);
+      diffuseColor.rgb*=1.+.09*bed+.14*sin(dot(drift,vec2(29.,17.)*k))
         -.34*step(.935,grit)*(1.-smoothstep(2.,16.,length(vViewPosition)));
-      float ripple=sin(rock.z*19.+2.*sin(rock.x*2.+rock.z*.8)+rock.x*4.);
+      float ripple=sin(dot(p,vec2(61.,290.)*k)+2.*sin(dot(p,vec2(31.,12.)*k)));
       diffuseColor.rgb*=1.+(.18*(speck-.5)+.045*ripple)*(1.-smoothstep(3.,16.,length(vViewPosition)));
     `)
   }
   const tile=new T.Group()
-  addTerrain(tile,land,surface)
+  const extended=ground.size>288
+  const stream=extended?createSurfaceTiles(root,ground,surface,geology):null
+  const formations=createFieldScenes(scene,ground)
+  if(extended){
+    // Preserve the original central rock and crystal distribution.
+    for(let i=0;i<289*289;i++)rng()
+  }else addTerrain(tile,createLandingMesh(),surface)
   const matrix = new T.Object3D()
+  const up=new T.Vector3(0,1,0), normal=new T.Vector3()
   function scatter(geometry, material, poses) {
     const mesh = new T.InstancedMesh(geometry,material,poses.length)
-    poses.forEach(([x,y,z,w,h,d,angle,tint],i) => {
+    poses.forEach(([x,y,z,w,h,d,angle,tint,dx,dz],i) => {
       matrix.position.set(x,y,z)
       matrix.scale.set(w,h,d)
-      matrix.rotation.set(.04*Math.sin(x),angle,.1*Math.sin(z))
+      if(dx===undefined)matrix.rotation.set(.04*Math.sin(x),angle,.1*Math.sin(z))
+      else{
+        matrix.quaternion.setFromUnitVectors(up,normal.set(-dx,1,-dz).normalize())
+        matrix.rotateY(angle)
+      }
       matrix.updateMatrix()
       mesh.setMatrixAt(i,matrix.matrix)
       mesh.setColorAt(i,color.set(tint))
@@ -135,13 +159,13 @@ export function createScenery(scene, ground) {
   }
   const rocks=[], crystals=[]
   for(let i=0;i<7900;i++) {
-    const x=rng()*SIZE, z=rng()*SIZE, y=ground.height(x,z)
+    const x=rng()*288, z=rng()*288, y=ground.height(x,z)
     const nearPad=(x-144)**2+(z-144)**2<15**2
     const size=(.05+rng()**5*.78)*(nearPad?.1:Math.abs(x-144)<4?.15:1)
     rocks.push([x,y-.1*size,z,size,size*(rng()*.65+.3),size*.82,rng()*6,['#a95636','#813b33','#bb6848','#804137'][i%4]])
   }
   for(let i=0;i<125;i++) {
-    const x=i===0?147:rng()*SIZE, z=i===0?139:rng()*SIZE
+    const x=i===0?147:rng()*288, z=i===0?139:rng()*288
     if(Math.abs(x-144)<3 || (x<145 && x>139 && z>129 && z<145)) continue
     for(let j=0;j<8;j++) {
       const u=x+rng()*1.9, v=z+rng(), h=.16+rng()**2*1.25
@@ -161,6 +185,12 @@ export function createScenery(scene, ground) {
   function updateRocks(x,z){
     if((x-lastX)**2+(z-lastZ)**2<16)return
     lastX=x;lastZ=z
+    // Outside the 288 m landing square, streamed tiles carry their own rocks.
+    // Include the 110 m view range and a margin for deposits across the edge.
+    if(extended && (Math.abs(delta(x-144))>262 || Math.abs(delta(z-144))>262)){
+      rubble.count=0
+      return
+    }
     const dst=rubble.instanceMatrix.array,rgb=rubble.instanceColor.array
     let count=0
     for(let i=0;i<rocks.length;i++){
@@ -189,6 +219,8 @@ export function createScenery(scene, ground) {
   const tracks=createTracks(scene,ground)
   function update(camera,hour,density=.016,player,time=hour*60,anchor,trail) {
     const {x,z}=camera.position
+    stream?.update(x,z)
+    formations.update(player??camera.position,time)
     updateRocks(x,z)
     if(player&&trail)tracks.update(player,trail)
     const cx=x+delta(SIZE/2-x)-SIZE/2, cz=z+delta(SIZE/2-z)-SIZE/2
@@ -216,12 +248,13 @@ export function createScenery(scene, ground) {
     habitats.update(camera,player,time,{day,horizon,zenith:uniforms.zenith.value,fill,fog},anchor)
   }
   return {update, updateShadow, resetShadow(){wasLit=false}, dispose(){
+    formations.dispose()
     habitats.dispose()
     tracks.dispose()
     scene.remove(root,sky,key,key.target,fill)
     key.shadow.dispose()
     if(scene.fog===fog) scene.fog=previousFog
-    const resources=new Set([sky.geometry,sky.material])
+    const resources=new Set([sky.geometry,sky.material,surface])
     root.traverse(o=>{if(o.isMesh){resources.add(o.geometry);resources.add(o.material);if(o.isInstancedMesh)o.dispose()}})
     resources.forEach(r=>r.dispose())
   }}

@@ -43,19 +43,22 @@ export function basalt({key,group,y,rng}){
         if(rng()<.36)layer(prism,0xffbd59,ledge+.038,.023,r*1.028,true)
       }
     }
-    for(let j=0;j<5;j++)for(let i=0;i<5;i++){
-      const x=-3.48+.92*i+(j%2)*.46,z=-6.63+.8*j
+    // The rover travels 4.45 m west of this habitat. Split the column
+    // field across the first lava echo at (0,-6), leaving a western entry.
+    const rows=[-9.75,-9.11,-8.47,-4.11,-3.47]
+    for(let j=0;j<rows.length;j++)for(let i=0;i<5;i++){
+      const x=-1.72+.74*i+(j%2)*.37,z=rows[j]
       const wave=.62+.27*Math.cos(1.76*i+.55*j)+.26*rng()
       const height=.15+(.5+3.08*(1-j/4))*wave
-      column(x,z,height,.515+.027*rng())
+      column(x,z,height,.414+.022*rng())
     }
     for(let j=0;j<6;j++){
-      const x=-3.53+.23*Math.sin(j),z=-2.81+j*.62
-      column(x,z,.36+rng()*.94,.32+rng()*.17)
-      drift(x+.42,z,.22,.17,0x565267)
+      const x=2.08+.12*Math.sin(j),z=-7.61+j*.62
+      column(x,z,.36+rng()*.94,.32+rng()*.12)
+      drift(x-.42,z,.22,.17,0x565267)
     }
     for(let i=0;i<17;i++){
-      const x=rng()*3.9-3.25,z=-2.94-rng()*.53
+      const x=rng()*3.45-1.75,z=-2.94-rng()*.53
       column(x,z,.07+rng()*.23,.1+rng()*.17)
     }
     return

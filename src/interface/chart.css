@@ -158,3 +158,29 @@
   .dialog.wide:has(#chart) .actions button{min-height:clamp(34px,10vh,44px);padding:4px 7px;gap:4px}
   .dialog.wide:has(#chart) .actions button[data-act=recover]{flex-wrap:wrap;gap:0 5px}
 }
+
+/* Expanded planet only. */
+.atlas-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;grid-column:1/-1;margin-bottom:8px}
+.atlas-controls{display:flex;align-items:center;gap:3px;color:#c7e1f3;font-size:13px;white-space:nowrap}
+.atlas-controls button{font-weight:700;background:#294157;padding:0 10px;min-height:34px;min-width:34px;outline-offset:-2px}
+.atlas-controls button:is(:hover,:focus-visible){background:#405b71}
+.atlas-controls [aria-pressed=true]{background:#8af6ed;color:#102433}
+.atlas-controls button:disabled{opacity:.45;cursor:default}
+.atlas-controls button[aria-label]{font-size:19px;padding:0}
+.atlas-controls span{min-width:56px;text-align:center;font:600 12px var(--mono,monospace)}
+.chart-plot.atlas:focus-visible::after{
+  left:calc((var(--pin-x) - var(--atlas-x)) * var(--atlas-zoom));
+  top:calc((var(--pin-z) - var(--atlas-z)) * var(--atlas-zoom))
+}
+@media(max-width:420px){
+  .atlas-controls{gap:2px;font-size:12px}
+  .atlas-controls button{padding:0 6px}
+  .atlas-controls span{min-width:48px;font-size:11px}
+}
+@media(max-height:540px){.atlas-heading{margin-bottom:0}}
+/* A very short viewport needs one scrollable column beside the action buttons. */
+@media(max-width:565px) and (orientation:landscape){
+  .dialog .chart-layout:has(.atlas){display:block}
+  .chart-layout:has(.atlas) .chart-info{overflow:visible;margin-top:12px}
+  .chart-map:has(.atlas) .chart-field{width:min(100%,calc(100vh - 194px))}
+}

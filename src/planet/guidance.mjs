@@ -1,26 +1,35 @@
 import {SIZE, wrap, distance} from './terrain.mjs'
+import {surveyPointLimit,segmentLimit} from './survey.mjs'
 
 const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p.z)
 const coord=n=>wrap(n)%SIZE
-const limit=4096
 // Wrapping through delta() can round 4.1 down by a few ulps.
 const crossingLimit=4.1-Number.EPSILON*SIZE
 
 // A stroke starts over after boarding, a pause or a discontinuity. Isolated
-// samples do not establish a passable trail. Survey v1 stores x,z only.
+// samples do not establish a passable trail. Older saves store x,z only.
 function strokes(ground,trail){
   const result=[]
-  let line=[]
-  for(const raw of trail.slice(-limit)){
-    if(!valid(raw)){line=[];continue}
+  let line=[],takeoff
+  const count=Math.min(trail.length,surveyPointLimit)
+  for(let i=0;i<count;i++){
+    const raw=trail[i]
+    if(!valid(raw)||raw.air||raw.grounded===false){
+      if(line.length>1)takeoff=line
+      line=[]
+      continue
+    }
     const x=coord(raw.x),z=coord(raw.z)
     const y=raw.y??ground.height(x,z)
     if(!Number.isFinite(y)){line=[];continue}
     const point={x,z,y,rover:!!raw.rover}
     const tail=line.at(-1)
-    if(tail&&(raw.start||tail.rover!==point.rover||distance(tail,point)>5||Math.abs(tail.y-y)>4))line=[]
+    if(tail&&(raw.start||tail.rover!==point.rover||distance(tail,point)>segmentLimit||Math.abs(tail.y-y)>4))line=[]
     line.push(point)
-    if(line.length===2)result.push(line)
+    if(line.length===2){
+      result.push({line,takeoff})
+      takeoff=null
+    }
   }
   return result
 }
@@ -35,17 +44,21 @@ function build(ground,trail){
     a.links.push([b,length])
     b.links.push([a,length])
   }
-  for(const line of strokes(ground,trail)){
+  for(const {line,takeoff} of strokes(ground,trail)){
     const first=nodes.length
     for(const point of line){
-      const node={point,links:[],cost:Infinity}
+      const node={point,line,links:[],cost:Infinity}
       if(nodes.length>first)connect(node,nodes.at(-1))
+      // A short jump can be narrower than the crossing radius. Do not
+      // reconnect its two lips as though they were a road junction.
+      const landing=takeoff&&distance(point,line[0])<crossingLimit
       let match,range=crossingLimit
       for(let dx=-6;dx<=6&&range>0;dx+=6)for(let dz=-6;dz<=6&&range>0;dz+=6){
         const group=cells.get(cell(point.x+dx,point.z+dz))
         if(!group)continue
         for(const other of group){
           if(Math.abs(point.y-other.point.y)>2)continue
+          if(landing&&other.line===takeoff&&distance(other.point,takeoff.at(-1))<crossingLimit)continue
           const gap=distance(point,other.point)
           if(gap<range){match=other;range=gap}
           if(!range)break
@@ -126,11 +139,10 @@ export function createGuidance(ground){
     }
     const direct={mode:'direct',target,next:target,meters,path:[]}
     if(meters<17||!Array.isArray(trail)||trail.length<2)return direct
-    // A full survey queue shifts at constant length. Compare the actual
-    // samples too, including the first retained point after an eviction.
-    const first=trail[Math.max(0,trail.length-limit)],last=trail.at(-1)
-    if(!cache||cache.trail!==trail||cache.count!==trail.length||cache.first!==first||cache.last!==last){
-      cache={trail,count:trail.length,first,last,nodes:directions(ground,trail,target)}
+    // Ignore excess samples in malformed data just as survey restoration does.
+    const count=Math.min(trail.length,surveyPointLimit),first=trail[0],last=trail[count-1]
+    if(!cache||cache.trail!==trail||cache.count!==count||cache.first!==first||cache.last!==last){
+      cache={trail,count,first,last,nodes:directions(ground,trail,target)}
     }
     const start=nearest(cache.nodes,player)
     if(!start?.next)return direct

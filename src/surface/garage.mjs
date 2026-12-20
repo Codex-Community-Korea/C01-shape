@@ -14,6 +14,11 @@ export function createGarage(scene,camera,ground,trip){
     last=time
     car.roll(trip.roll())
     car.update({time,speed:trip.speed,power:trip.charge,cargo:trip.cargo,steer:trip.steer})
+    while(posts.length<trip.survey.state.posts.length){
+      const model=post()
+      scene.add(model)
+      posts.push(model)
+    }
     posts.forEach((model,i)=>{
       const station=trip.survey.state.posts[i]
       model.visible=!!station

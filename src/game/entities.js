@@ -110,16 +110,36 @@ function exposed(p, v, t, centre, height, ownerId) {
 
 function alienEntry(a, p, v, end) {
   const r = a.animal ? a.r : a.boss ? 2.6 : a.hw + .35;
-  const x = wdelta(a.p.x, p.x), z = wdelta(a.p.z, p.z);
+  return bodyEntry(a.p, p, v, end, r, a.h * .5, Math.max(1, a.h * .5 / r));
+}
+
+function bodyEntry(centre, p, v, end, r, height, scale) {
+  const x = wdelta(centre.x, p.x), z = wdelta(centre.z, p.z);
   if (Math.abs(x) > end + r || Math.abs(z) > end + r) return Infinity;
   // Scale the original hit ellipsoid into a sphere for the ray test.
-  const scale = Math.max(1, a.h * .5 / r);
-  const y = (a.p.y + a.h * .5 - p.y) / scale, vy = v.y / scale;
+  const y = (centre.y + height - p.y) / scale, vy = v.y / scale;
   const c = x*x + y*y + z*z - r*r;
   if (c < 0) return 0;
   const dot = x*v.x + y*vy + z*v.z;
   const vv = v.x*v.x + vy*vy + v.z*v.z, disc = dot*dot - vv*c;
   return dot > 0 && disc > 0 ? (dot - Math.sqrt(disc)) / vv : Infinity;
+}
+
+// Use the same moving, squashable gel body for the reticle and the muzzle.
+export function jellyHit(p, v, end, ownerId) {
+  let hit = null;
+  for (const c of G.critters?.list ?? []) {
+    const { group, body } = c.m;
+    if (!group.visible || group.scale.x <= 0) continue;
+    const radius = .45 * group.scale.x * body.scale.x;
+    const half = .35 * group.scale.y * body.scale.y;
+    const height = half - .02;
+    const t = bodyEntry(c.p, p, v, end, radius, height, half / radius);
+    if (t > end || (t === end && hit) || !exposed(p, v, t, c.p, height, ownerId)) continue;
+    hit = { c, t };
+    end = t;
+  }
+  return hit;
 }
 
 function pilotEntry(p, v, end) {
@@ -458,9 +478,13 @@ export class Entities {
           travel = t; target = a;
         }
       }
+      const jelly = b.from === 'player' && jellyHit(b.p, b.d, travel, b.ownerId);
+      const popped = jelly && (jelly.t < travel || (!target && !cover));
+      if (popped) travel = jelly.t;
       b.p.addScaledVector(b.d, travel);
-      const hit = target || cover;
-      if (target?.animal) G.wildlife.hit(target.animal, b.dmg, b.p);
+      const hit = popped || target || cover;
+      if (popped) G.critters.pop(jelly.c, b.p);
+      else if (target?.animal) G.wildlife.hit(target.animal, b.dmg, b.p);
       else if (target) this.hurtAlien(target, b.dmg, b.p);
       else if (cover && !cover.structure && cover.id !== B.BARRIER) G.fx.sparks(b.p.x, b.p.y, b.p.z, b.color, 6, 4);
       if (b.from === 'player' && !hit) { // a few particles for a trail

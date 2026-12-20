@@ -120,6 +120,20 @@ export class Critters {
     }
   }
 
+  pop(c,point) {
+    const i=this.list.indexOf(c);
+    if(i<0)return;
+    this.list.splice(i,1);
+    this.scene.remove(c.m.group);
+    // Geometry is shared by all field jellies. Only materials are per animal.
+    const materials=new Set();
+    c.m.group.traverse(o=>{if(o.material)materials.add(o.material);});
+    for(const mat of materials)mat.dispose();
+    G.audio.play('hit',{volume:.5,pitch:1.5});
+    G.fx.burst(point.x,point.y,point.z,{n:18,speed:3.5,life:.44,size:.15,size1:.01,
+      color:[.45,2.3,2.7],gravity:6,up:true});
+  }
+
   // the player can pet a jelly with F; returns true when handled
   tryPet() {
     const P = G.player;

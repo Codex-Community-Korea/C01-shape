@@ -10,7 +10,7 @@ import { moveSuit } from './movement.js';
 import { EYE_HEIGHT, waterDepth, underWater, isSwimming, suitAir } from './immersion.js';
 import { collides, support, sweepCamera, cameraPlane } from './physics.js';
 import { traceStructure } from './contact-grid.js';
-import { shotCover } from './entities.js';
+import { shotCover, jellyHit } from './entities.js';
 import { groundContact } from './ground-contact.js';
 import { createAstronaut, createDrone, glowSprite } from '../render/characters.js';
 import { contactShadow } from '../render/contact-shadow.js';
@@ -621,6 +621,10 @@ export class Player {
     }
     this.aimPoint = hit ? o.clone().add(f.clone().multiplyScalar(hit.dist)) : o.clone().add(f.clone().multiplyScalar(60));
     const selected = G.inv.selected();
+    if (selected === 'blaster' && !masked && G.critters?.list.length) {
+      const jelly = jellyHit(o, f, hit?.dist ?? 60);
+      if (jelly && !shotCover(o, f, jelly.t)) this.aimPoint.copy(o).addScaledVector(f, jelly.t);
+    }
     const drill = selected === 'drill';
     const placing = ITEMS[selected]?.kind === 'block';
     const show = this.target && G.mode === 'play' && !G.buildings.ghost && !G.menu && !this.dead;

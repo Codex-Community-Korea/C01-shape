@@ -12,6 +12,7 @@ import { callsign, diagnosis, resampleHull } from './recovery.js';
 import { studyOn } from '../study.js';
 import { cut } from '../cuts.js';
 import { Boarding } from './egress.js';
+import { launchEngine } from '../audio/launch-engine.js';
 import { sweepCamera } from './physics.js';
 
 const ease=T.MathUtils.smoothstep;
@@ -205,7 +206,7 @@ export class Departure {
       root.add(glow);
       return root;
     });
-    this.loop=G.audio.loop('rocket',{volume:0,pitch:.68});
+    this.engine=launchEngine(G);
     this.dust=0;
     G.ui.cineText(callsign()+' 수직 이륙','궤도 탈출　/　붉은 협곡');
   }
@@ -220,8 +221,7 @@ export class Departure {
     pos.y+=3.8*lift**2+4.1*climb**3;
     this.ship.rotation.set(Math.PI/2*rise,Math.PI/2,0,'YXZ');
     this.ship.quaternion.slerp(this.body.quaternion,1-ease(t,.18,1.02));
-    this.loop.setPitch(.62+.53*burn+.48*rise);
-    this.loop.setVolume(.12+.66*burn);
+    this.engine?.climb(t);
     for(const tail of this.tails){
       tail.visible=burn>.04;
       tail.scale.z=tail.scale.x*(.05+burn*(.45+.86*rise+.033*Math.sin(t*61)));
@@ -241,7 +241,6 @@ export class Departure {
         color:[.63,.32,.17],color1:[.46,.29,.21],alpha:.54,additive:false});
       this.dust--;
     }
-    if(!this.lifted&&lift>0){this.lifted=true;G.audio.play('whoosh',{pitch:.68});}
     const rear=vec(0,3.4,14.2).applyQuaternion(this.ship.quaternion);
     cam.position.copy(pos).add(vec(6+t*1.42,5.35-lift*1.65,-12.4).lerp(rear,follow));
     cam.position.y+=.028*burn*Math.sin(t*47);
@@ -262,7 +261,10 @@ export class Departure {
       return true;
     }
     if(this.kind==='repair')this.weld(dt);
-    else if(this.boarding&&this.t<this.boarding.duration)this.boarding.update(this.t,dt,G.camera);
+    else if(this.boarding&&this.t<this.boarding.duration){
+      this.boarding.update(this.t,dt,G.camera);
+      this.engine?.board(this.boarding,this.boarding.duration-this.t);
+    }
     else {this.boarding?.dispose();this.climb(dt);}
     this.collars.update(this.kind!=='repair' || this.patched);
     this.lights?.aim(this.ship.position);
@@ -276,7 +278,8 @@ export class Departure {
     this.lights=null;
     this.boarding?.dispose();
     G.recovery.seat(false);
-    this.loop.stop(.12);
+    this.engine?.stop();
+    this.loop?.stop(.12);
     this.body.add(G.recovery.rig,this.collars.mounts);
     this.collars.update(true);
     this.wreck.hidden=false;this.wreck.model.group.visible=true;

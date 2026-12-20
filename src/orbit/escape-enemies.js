@@ -58,6 +58,13 @@ export function createEscapeEnemies(scene,g){
    g.zoneTargets.push(m)
   }
  }
+ // Keep the existing launch feedback and add the equipped weapon sound.
+ const onLaunch=g.onLaunch
+ g.onLaunch=()=>{
+  onLaunch?.call(g)
+  const mode=g.shipIndex===0?g.trial?.kit?.weapon:null
+  g.combatAudio?.(mode==='laser'||mode==='scatter'?mode:'missile')
+ }
  const gun=createGun(scene,g,hit)
  const supply=createSupply(scene,g,()=>gun.supply(true))
  // Reuse fighter slots to keep missile and replay identities stable.
@@ -153,6 +160,7 @@ export function createEscapeEnemies(scene,g){
   }
  }
  function fire(m){
+  g.combatAudio?.(m.kind==='bell'||m.kind==='ray'?'arc':'enemy')
   const gap=m.salvo.clearance()
   m.attacks++
   m.flash=flashTime
@@ -171,6 +179,7 @@ export function createEscapeEnemies(scene,g){
    // with a solid surface, so skip the barrier's scenery rebound.
    const incoming=g.shipIndex===0&&g.trial.kit?.barrier==='reflect'?g.v.clone():null
    chargeBarrier(g,normal)
+   g.combatAudio?.('shield')
    g.gun.hitEvent={at:g.time,x:m.lockX,y:m.lockY,loss:0,shield:true}
    if(incoming){
     g.v.copy(incoming)
@@ -184,6 +193,7 @@ export function createEscapeEnemies(scene,g){
   const before=g.lastStrike,velocity=g.v.toArray(),hull=g.damage.hull
   strike(g,normal,m.power,m.kind)
   if(g.lastStrike===before)return
+  g.combatAudio?.('hull')
   g.gun.hitEvent={at:g.time,x:m.lockX,y:m.lockY,loss:g.damage.hull-hull,shield:false}
   g.contactEvent={kind:m.kind,enemy:m.name,normal:normal.toArray(),velocity,speed:m.power}
   g.hit=.65;g.flash=1;g.msg=m.name+' 피격'

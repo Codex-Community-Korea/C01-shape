@@ -42,12 +42,15 @@ export function debrief(receipt,summary,ground,warning=''){
   const best=practice?summary?.practiceBest?.[start]:summary?.best
   const title=landed?'지구 귀환 성공':success?'구간 연습 완료':r.outcome==='abort'?'비행 중단':practice?'구간 연습 실패':'재도전 준비'
   const label=practice?'SIMULATOR　 /　 '+two(start+1)+' – 20':landed?'EARTH　 /　 SPLASHDOWN':'MARS　 /　 FLIGHT LOG'
-  const metrics=[['점수',number(r.score)+' PT'],['기록',duration(r)],['게이트',passed+' / '+(20-start)],['PERFECT',r.perfect??0]]
-  const record=best?`<span>${practice?'구간 최고':'최고 기록'}　${number(best.score)} PT · ${duration(best)}</span>`:''
+  const metrics=[['점수',number(r.score)+' PT'],['기록',duration(r)],
+    [r.escape?'표식':'게이트',passed+' / '+(20-start)],
+    r.escape?['중심 보너스',(r.centered??0)+' / 20']:['PERFECT',r.perfect??0]]
+  const record=practice&&summary?.rehearsing?'<span>구간 연습 · 이번 기록 제외</span>':best?`<span>${practice?'구간 최고':'최고 기록'}　${number(best.score)} PT · ${duration(best)}</span>`:''
   const body=`<div class="debrief ${success?'db-win':''}">
     ${warning?'<div class="db-warning" role="alert"></div>':''}
     <div class="db-track"><b>${ships[r.index].name}</b><span>${practice?two(start+1)+'번 게이트부터 연습':number(r.distance)+' m'}</span>
-      <span>충돌 ${r.hits??0}회${r.penalty?'　+'+r.penalty+'초':''}</span><span>격파 ${r.kills??0}개</span></div>
+      <span>충돌 ${r.hits??0}회${r.penalty?'　+'+r.penalty+'초':''}</span><span>격파 ${r.kills??0}개</span>
+      ${r.escape?`<span>PERFECT ${r.perfect??0}회</span>`:''}</div>
     <div class="db-rail" aria-hidden="true">${Array.from({length:20},(_,i)=>'<i class="'+(i<start?'skip':i<r.passed?'lit':'')+'"></i>').join('')}</div>
     <div class="db-stats">${metrics.map(([key,value])=>'<span>'+key+'<strong>'+value+'</strong></span>').join('')}</div>
     ${landed?homecoming(ground):briefing(r)}

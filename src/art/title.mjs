@@ -1,6 +1,7 @@
 import {Scene,Group,PerspectiveCamera,DirectionalLight,HemisphereLight} from 'three'
 import {createOrbit} from './orbit.mjs'
 import {createLander} from './lander.mjs'
+import {createReentry} from './reentry.mjs'
 
 export function createTitle() {
   const scene=new Scene(), camera=new PerspectiveCamera(36,1,.1,100)
@@ -24,5 +25,12 @@ export function createTitle() {
     pivot.position.set(-fall*3,.085*Math.sin(time*.83)-fall*5,-fall*10)
     kite.update({time,repaired:true,thrust:.17+fall*.82,gear:0})
   }
-  return {scene,camera,update}
+  let entry
+  function reentry(progress,time,low=false){
+    entry??=createReentry(scene,camera,kite)
+    update(time)
+    entry.render(progress,time,low)
+  }
+  function reset(){entry?.reset()}
+  return {scene,camera,kite,update,reentry,reset}
 }

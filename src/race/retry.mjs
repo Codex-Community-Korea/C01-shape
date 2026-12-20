@@ -29,6 +29,7 @@ function validLaunch(t) {
     count(t.index) && t.index<6 && levels(t.modules) && [2000,5160].includes(t.distance) &&
     Number.isFinite(t.radius) && t.radius>0 && t.phase==='escape' && t.seed===1220 &&
     typeof t.repaired==='boolean' && typeof t.practice==='boolean' &&
+    (t.escape===undefined || (t.escape===true && !t.practice && t.distance===5160 && t.radius===18)) &&
     gate(t.startGate) && (t.practice || (t.repaired && t.startGate===0))
 }
 
@@ -36,19 +37,21 @@ function validResult(r) {
   if (!validLaunch(r) || !count(r.passed) || r.passed<r.startGate || r.passed>20 ||
       !count(r.score) || !elapsed(r.elapsed) || !elapsed(r.penalty) ||
       !['hits','kills','perfect','shots'].every(k=>r[k]===undefined || count(r[k]))) return false
+  if (r.escape && (!count(r.centered) || r.centered>r.passed || r.perfect>r.centered)) return false
   if (r.outcome==='success') {
-    return r.reason==='landed' && r.passed===20 && r.elapsed>0 && total(r)<=36+1e-8
+    return r.reason==='landed' && r.passed===20 && r.elapsed>0 && (r.escape || total(r)<=36+1e-8)
   }
   if (r.passed===20) return false
   if (r.outcome==='abort') return r.reason==='abort'
-  return r.outcome==='failure' &&
+  return !r.escape && r.outcome==='failure' &&
     (r.reason==='missed' || (r.reason==='timeout' && total(r)>=36-1e-8))
 }
 
 function validRecord(s) {
   if (!object(s) || !count(s.wins) || !object(s.practiceBest)) return false
   if (s.ticket!==null && (!validLaunch(s.ticket) || !Object.hasOwn(s.ticket,'progress'))) return false
-  if (s.last!==null && (!validResult(s.last) || !s.ticket || s.ticket.id!==s.last.id)) return false
+  if (s.last!==null && (!validResult(s.last) || !s.ticket || s.ticket.id!==s.last.id ||
+      s.ticket.escape!==s.last.escape)) return false
   if (s.wins===0 ? s.best!==null : !validResult(s.best) || s.best.practice || s.best.outcome!=='success') return false
   return Object.entries(s.practiceBest).every(([start,r])=>
     validResult(r) && r.outcome==='success' && r.practice && String(r.startGate)===start)
@@ -97,14 +100,17 @@ export function createLedger(storage,key='starfall.escape.v1') {
     const {state}=read()
     return state.last ? null : state.ticket
   }
-  function begin({index=1,modules={},repaired=false,practice=false,startGate=0,
-                  distance=2000,radius=18,phase='escape',seed=1220,progress={}}) {
+  function begin({index=1,modules={},repaired=false,practice=false,startGate=0,escape=false,
+                  distance=escape?5160:2000,radius=18,phase='escape',seed=1220,progress={}}) {
     const {state,status}=read()
     if (status==='newer' || status==='corrupt') throw new Error('Cannot overwrite '+status+' flight save')
     const active=state.last ? null : state.ticket
     const ticket={id:active?.id ?? launchId(),index,
       modules:Object.fromEntries(slots.map(k=>[k, Object.hasOwn(modules,k)?modules[k]:0])),
       repaired,practice,startGate,distance,radius,phase,seed,progress:snapshot(progress)}
+    // The absence of this opt-in is the original timed ruleset. Keep old
+    // pending tickets byte-for-byte comparable and retry them under those rules.
+    if (escape!==false) ticket.escape=escape
     if (!validLaunch(ticket)) throw new TypeError('Invalid or unrepaired launch')
     if (active) {
       if (JSON.stringify(active)!==JSON.stringify(ticket)) throw new Error('Resolve pending flight first')
@@ -120,12 +126,14 @@ export function createLedger(storage,key='starfall.escape.v1') {
     const t=state.ticket
     if (!t || t.id!==id) return null
     if (state.last) return {...state.last,fresh:false}
+    if ((result.escape??false)!==(t.escape??false)) throw new TypeError('Flight mode does not match ticket')
     for (const k of ['index','startGate','practice','distance','radius','phase','seed']) {
       if (Object.hasOwn(result,k) && result[k]!==t[k]) throw new TypeError('Flight does not match ticket')
     }
     if (result.modules && slots.some(k=>result.modules[k]!==t.modules[k])) throw new TypeError('Flight modules changed')
     const {index,modules,practice,startGate,repaired,distance,radius,phase,seed}=t
     const receipt={id,index,modules,practice,startGate,repaired,distance,radius,phase,seed,penalty:0}
+    if (t.escape) Object.assign(receipt,{escape:true,centered:result.centered})
     for (const k of ['outcome','reason','passed','elapsed','score','penalty','hits','kills','perfect','shots']) {
       if (Object.hasOwn(result,k)) receipt[k]=result[k]
     }

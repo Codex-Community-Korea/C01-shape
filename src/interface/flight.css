@@ -28,6 +28,9 @@
 .fh-rail .skip {opacity:.32}
 .fh-time,.fh-score,.fh-guide {left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
 .fh-time {top:var(--top);color:#dcf1ff}
+.fh-time em {font-style:normal}
+.fh-escape .fh-gates [data-f=zone] {margin-left:.35em;color:var(--aqua)}
+.fh-escape .fh-label {letter-spacing:0}
 .fh-time span {display:block;letter-spacing:.12em}
 .fh-time b {display:inline-block;margin:0 0 0 .8em;font-size:2.1em;line-height:1.25}
 .fh-score {top:calc(var(--top) + 4.45em);color:var(--aqua);letter-spacing:.055em}
@@ -111,6 +114,11 @@
   .fh-guide strong {background:#071321b5;padding:5px 12px;border-radius:4px}
   .fh-lock {font-size:11px}
   .fh-threat:not(:empty) {font-size:12px}
+}
+@media(max-width:360px) {
+  .fh-escape .fh-label,.fh-escape .fh-time span {font-size:11px}
+  .fh-escape .fh-label {gap:6px}
+  .fh-escape .fh-rail {width:43vw}
 }
 @media(max-width:680px) and (max-height:460px) {
   .touch #flightHud {--instruments:calc(var(--bottom) + var(--btn)*2 + 8px)}

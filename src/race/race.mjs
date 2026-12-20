@@ -2,13 +2,16 @@ import { launch, stepFlight, flightTick, hitFlight, chargeBoost, finishFlight } 
 import { createCourse } from './course.mjs'
 import { moveCrossings, nextThreat } from './threat.mjs'
 import { lockTarget, launchMissile, stepMissiles } from './intercept.mjs'
+import { updateCorridor, escapeCrossing } from './escape.mjs'
 
 export { lockTarget }
 
 const EPS=1e-9
 const lerp=(a,b,t) => a+(b-a)*t
 
-export function createRace({index=1,modules={},radius=18,distance=2000,startGate=0,practice=false}={}) {
+export function createRace({index=1,modules={},radius=18,escape=false,distance=escape?5160:2000,startGate=0,practice=false}={}) {
+  if (typeof escape!=='boolean'||(escape && (practice||distance!==5160||radius!==18)))
+    throw new RangeError('Escape requires the full course and standard markers')
   const {gates,rocks}=createCourse(distance)
   if (!Number.isInteger(startGate) || startGate<0 || startGate>=gates.length || (startGate && !practice))
     throw new RangeError('Only practice can start at a later gate')
@@ -20,7 +23,8 @@ export function createRace({index=1,modules={},radius=18,distance=2000,startGate
   const bearing=Math.atan2(target.x-origin.x,origin.z-target.z)
   const ship=launch({index,modules,phase:'escape',x:origin.x,y:origin.y,z:origin.z,bearing})
   return {
-    ship,gates,rocks,next:startGate,startGate,practice,radius,distance,elapsed:0,limit:36,penalty:0,
+    ship,gates,rocks,next:startGate,startGate,practice,radius,distance,elapsed:0,limit:escape?Infinity:36,penalty:0,
+    escape,offCourse:false,deviation:0,routeX:origin.x,routeY:origin.y,sector:0,centered:0,
     crossingOffset,missiles:[],lastImpact:null,threat:null,
     roll:0,score:0,hits:0,kills:0,perfect:0,lastGate:null,lastShot:null,remainder:0,result:null
   }
@@ -34,6 +38,7 @@ function finish(r,outcome,reason) {
     const {index,modules,shots}=finishFlight(r.ship,outcome)
     const {elapsed,penalty,score,hits,kills,perfect,practice,startGate}=r
     r.result={outcome,reason,distance:r.distance,passed:r.next,elapsed,penalty,score,hits,kills,perfect,practice,startGate,index,modules,shots}
+    if (r.escape) Object.assign(r.result,{escape:true,centered:r.centered})
   }
   return r
 }
@@ -98,6 +103,7 @@ function tick(r,input) {
     r.elapsed+=fraction*flightTick
     if (Math.abs(r.elapsed+r.penalty-r.limit)<1e-10) r.elapsed=r.limit-r.penalty
     for (const k of ['x','y','z']) s[k]=lerp(p[k],s[k],fraction)
+    if (r.escape) updateCorridor(r)
     finish(r,outcome,reason)
   }
   if (deadline()<=EPS) return stop(0,'failure','timeout')
@@ -107,19 +113,24 @@ function tick(r,input) {
   const controls=steer(r,input,goal)
   controls.fire=!!target
   stepFlight(s,controls,flightTick,goal)
+  if (r.escape && updateCorridor(r,p)) s.z=p.z
   if (s.shots>shots) launchMissile(r,p,target)
   const events=[]
+  if (r.escape) {
+    const crossing=escapeCrossing(r,p,g)
+    if (crossing) events.push(crossing)
+  }
   for (const rock of r.rocks) {
     if (rock.hit || rock.destroyed) continue
     const t=contact(p,s,rock)
     if (t<=1) events.push({t,rock})
   }
-  if (p.z>=g.z && s.z<=g.z && p.z>s.z) {
+  if (!r.escape && p.z>=g.z && s.z<=g.z && p.z>s.z) {
     const t=(p.z-g.z)/(p.z-s.z)
     const offset=Math.hypot(lerp(p.x,s.x,t)-g.x,lerp(p.y,s.y,t)-g.y)
     if (offset<=r.radius) events.push({t,offset})
   }
-  if (s.z<=g.z-135) events.push({t:p.z<=g.z-135 ? 0 : (p.z-g.z+135)/(p.z-s.z),miss:true})
+  if (!r.escape && s.z<=g.z-135) events.push({t:p.z<=g.z-135 ? 0 : (p.z-g.z+135)/(p.z-s.z),miss:true})
   events.sort((a,b)=>a.t-b.t)
   for (const {t,rock,offset,miss} of events) {
     if (t>deadline()+EPS) return stop(Math.max(0,deadline()),'failure','timeout')
@@ -132,10 +143,14 @@ function tick(r,input) {
       if (hitFlight(s)==='impact') r.penalty+=2
       if (deadline()+EPS<t) return stop(t,'failure','timeout')
     } else {
-      const perfect=Math.cos(g.bank-s.bank-r.roll)>=Math.cos(.20)
-      r.lastGate={index:r.next,at:r.elapsed+t*flightTick,offset,perfect}
+      const centered=offset<=r.radius
+      const perfect=centered && Math.cos(g.bank-s.bank-r.roll)>=Math.cos(.20)
+      r.lastGate={index:r.next,at:r.elapsed+t*flightTick,offset,perfect,centered}
       r.next++
-      r.score+=100
+      if (centered) {
+        r.centered++
+        r.score+=100
+      }
       if (perfect) {
         r.perfect++
         r.score+=25
@@ -147,6 +162,7 @@ function tick(r,input) {
   if (deadline()<=1+EPS) return stop(Math.min(1,Math.max(0,deadline())),'failure','timeout')
   advance(1)
   r.elapsed+=flightTick
+  if (r.escape) updateCorridor(r)
   r.threat=nextThreat(r)
 }
 

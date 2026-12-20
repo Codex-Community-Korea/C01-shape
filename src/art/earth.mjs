@@ -2,6 +2,7 @@ import * as T from 'three'
 import {createCraft} from '../pilot/craft.mjs'
 import {lockTarget} from '../race/race.mjs'
 import {createAscent} from '../race/ascent.mjs'
+import {createSectors} from '../race/sectors.mjs'
 
 const tau=Math.PI*2
 const clamp=x=>Math.max(0,Math.min(1,x))
@@ -335,6 +336,7 @@ export function createOrbit(){
   const dummy=new T.Object3D()
   const effect=burst(rand)
   const aiming=interception(scene)
+  const sectors=createSectors(scene)
   const traces=new T.BufferGeometry(),points=new T.BufferAttribute(new Float32Array(108*6),3)
   traces.setAttribute('position',points)
   const streaks=new T.LineSegments(traces,new T.LineBasicMaterial({color:0xb6eaff,transparent:true,depthWrite:false}))
@@ -388,6 +390,7 @@ export function createOrbit(){
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
     ascent.update(race)
+    sectors.update(race,time,low)
     const haze=distance===5160?1-T.MathUtils.smoothstep(-s.z,140,1090):0
     // Match the sun vector in ascent.mjs until its haze clears. Project it
     // through the rolled camera, then drift toward the orbital sun.
@@ -443,6 +446,7 @@ export function createOrbit(){
   function dispose(){
     model?.dispose()
     ascent?.dispose()
+    sectors.dispose()
     map.dispose()
     const geometries=new Set()
     scene.traverse(o=>{

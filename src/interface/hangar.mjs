@@ -38,30 +38,44 @@ function profile(i){
     </g></svg>`
 }
 
-export function hangar(index=0,modules={},practice=false,startGate=0){
-  const {ship:active,gates,limit,distance}=createRace({index,modules,practice,startGate,distance:5160})
+export function hangar(index=0,modules={},practice=false,startGate=0,options={}){
+  const {ship:active,gates,limit,distance}=createRace({
+    index,modules,practice,escape:!practice,startGate:practice?startGate:0,
+    distance:practice&&options.distance===2000?2000:5160
+  })
   const cards=ships.map(({name},i)=>
     `<button class="bay" data-act="ship-${i}" aria-pressed="${index===i}">
       ${profile(i)}<span><b>${name}</b><small>${plans[i][4]}${i===0?'<em>추천</em>':''}</small></span>
     </button>`).join('')
   const stats=[['최고 속도',Math.round(active.maxSpeed)+' m/s'],['가속',Math.round(active.acceleration)+' m/s²'],
     ['선회',Math.round(active.turn*180/Math.PI)+'°/s'],['방어',active.shield+'회']]
-  const selectGate=practice?`<div class="gate-step">
-    <button data-act="gate-prev" aria-label="이전 게이트">−</button>
-    <span>출발 게이트 <b>${String(startGate+1).padStart(2,'0')}</b> / ${gates.length}</span>
-    <button data-act="gate-next" aria-label="다음 게이트">+</button>
+  const route=practice
+    ? `게이트 ${gates.length}개 · 제한 시간 ${limit}초<span>기록 저장 안 함</span>`
+    : `${distance.toLocaleString('ko-KR')} m · 표식 ${gates.length}개 · 시간 제한 없음<span>중심 통과 +100 PT</span>`
+  const training=practice?`<div class="training">
+    <div class="gate-step">
+      <button data-act="gate-prev" aria-label="이전 게이트">−</button>
+      <span>출발 게이트 <b>${String(startGate+1).padStart(2,'0')}</b> / ${gates.length}</span>
+      <button data-act="gate-next" aria-label="다음 게이트">+</button>
+    </div>
+    <div class="distances" role="group" aria-label="레이스 거리">
+      ${[5160,2000].map(m=>`<button data-act="distance-${m}" aria-pressed="${distance===m}">${m.toLocaleString('ko-KR')} m</button>`).join('')}
+    </div>
     </div>`:''
   const hints=document.body.classList.contains('touch')
     ? ['<strong>가속 + 정렬</strong>을 계속 누르세요.','◁ ▷ 선회','↶ ↷ 롤','부스트는 짧게',active.ammo&&'미사일 '+active.ammo+'발']
     : ['<strong>W + G 유지</strong> 자동 정렬','A/D 선회','Q/E 롤','Shift 짧게 가속',active.ammo&&'K 미사일 '+active.ammo+'발','C 중단']
   const body=`<div class="hangar">
-    <div class="route">${distance.toLocaleString('ko-KR')} m · 게이트 ${gates.length}개 · ${limit}초${practice?'<span>기록 저장 안 함</span>':''}</div>
-    ${selectGate}
+    <div class="route">${route}</div>
+    ${training}
     <div class="bays">${cards}</div>
     <div class="specs">${stats.map(([label,value])=>`<span>${label}<b>${value}</b></span>`).join('')}</div>
     <div class="flight-keys">${hints.filter(Boolean).map(t=>'<span>'+t+'</span>').join('')}</div>
   </div>`
+  const scroll=el('sheet').querySelector('.hangar')?.scrollTop??0
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
-    button('launch',practice?'연습 시작':'출격',ships[index].name,'primary')+button('close','취소','Esc'),true)
+    button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
+    (practice?button('freeflight','자유비행'):'')+button('close','취소','Esc'),true)
+  el('sheet').querySelector('.hangar').scrollTop=scroll
   el('sheet').querySelector('[data-act="launch"]').focus({preventScroll:true})
 }

@@ -12,6 +12,8 @@ import {createSuitHud} from '../interface/suit.mjs'
 import {regionAt} from './regions.mjs'
 import {createRegions} from '../art/regions.mjs'
 import {createJetpack} from '../art/jetpack.mjs'
+import {createLiftoff} from '../art/liftoff.mjs'
+import {createBeacons} from '../art/beacons.mjs'
 import {createImpact} from '../art/impact.mjs'
 import {createGarage} from './garage.mjs'
 import {createExtractor} from '../art/extractor.mjs'
@@ -48,6 +50,8 @@ export function createWorld({radio,tune,open,canvas}){
   const scene=new Scene(), camera=new PerspectiveCamera(58,1,.06,180)
   const ground=createTerrain(1220), scenery=createScenery(scene,ground)
   const kite=createLander(),crew=createCrew(),rig=chase(camera)
+  const launch=createLiftoff(scene,ground,camera,kite)
+  const beacons=createBeacons(scene,ground)
   const pack=createJetpack(scene,crew.pilot)
   const residents=createResidents(scene,ground)
   const base=createBase(scene,ground)
@@ -78,6 +82,7 @@ export function createWorld({radio,tune,open,canvas}){
   const ramp=createRamp(boarding.ramp), fill=new HemisphereLight(0xcbdfff,0x904877,.3)
   scene.add(kite.root,crew.pilot,crew.lumi,ramp,fill)
   function reset(saved){
+    launch.reset()
     clearInput()
     work.reset(saved?.economy)
     if(saved?.tracking&&Object.hasOwn(costs,saved.tracking))work.track(saved.tracking)
@@ -344,6 +349,7 @@ export function createWorld({radio,tune,open,canvas}){
     }
     scenery.update(camera,hour,.016,boarding.pilot,time,approach>0?nature.state.anchor:null)
     regions.update(boarding.pilot,time,hour,low)
+    beacons.update(routes.targets(),boarding.pilot,time,trip.riding,low)
     impact.update(height,time,work.economy.repaired)
     fill.intensity=hour>18||hour<6?.72:.23
     kite.root.position.set(144,pad+height,144)
@@ -369,6 +375,13 @@ export function createWorld({radio,tune,open,canvas}){
     scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>work.canMine(r.id)),visible:boarding.phase==='walking'&&!trip.riding&&!observing})
     outpost.update(work.economy,time,trip.riding?null:target?.id)
     instruments()
+  }
+  function liftoff(progress,time,index,low){
+    render(time,low)
+    ramp.visible=crew.pilot.visible=crew.lumi.visible=false
+    scanner.reset()
+    outpost.update(work.economy,time,null)
+    launch.render(progress,time,index,low)
   }
   function snapshot(){
     const {phase,canBoard,pilot:{x,y,z,grounded}}=boarding
@@ -426,5 +439,5 @@ export function createWorld({radio,tune,open,canvas}){
     radio.play(result.ok?'build':'error')
     return result
   }
-  return {scene,camera,checkpoint,restore,stamp,trip,suit,point,get onFoot(){return boarding.phase==='walking'&&!trip.riding},clearInput,chart:()=>chart(boarding.pilot,trip,nature.state,routes.targets()),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:suit.state.thrusting?.3:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
+  return {scene,camera,liftoff,endLiftoff:launch.reset,checkpoint,restore,stamp,trip,suit,point,get onFoot(){return boarding.phase==='walking'&&!trip.riding},clearInput,chart:()=>chart(boarding.pilot,trip,nature.state,routes.targets()),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:suit.state.thrusting?.3:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
 }

@@ -10,6 +10,9 @@ import {workbench} from './interface/workbench.mjs'
 import {maintenance} from './interface/maintenance.mjs'
 import {createJourney} from './campaign/journey.mjs'
 import {createReturn} from './campaign/return.mjs'
+import {createPursuit} from './race/pursuit.mjs'
+import {createPursuitView} from './art/pursuit.mjs'
+import {createPursuitHud,pursuitDebrief} from './interface/pursuit.mjs'
 import {createTraining} from './race/training.mjs'
 import {createFlightAudio} from './race/audio.mjs'
 import {createOrbit} from './art/earth.mjs'
@@ -25,7 +28,7 @@ import './interface/suit.css'
 import './interface/chart.css'
 
 const canvas=el('universe'), radio=createRadio(), touch=createTouch()
-const codes=[...bindings,'KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
+const codes=[...bindings,'Backspace','KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
 const tune={response:8}
 const title=createTitle()
 let world, hotbar, storage
@@ -34,7 +37,7 @@ const journey=createJourney(storage)
 const hud=createFlightHud(), training=createTraining()
 const cockpit=createFlightAudio()
 let aligned=false
-let approach,signals=0
+let approach,signals=0,pursuit,pursuitView,pursuitHud
 let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromResult=false
 const loadout=()=>practice?{engine:0,gyro:0,shield:0,missile:1}:world.work.economy.upgrades
 let lastSave=-Infinity,lastStamp='',saveWarning=''
@@ -47,7 +50,7 @@ function saveProgress(data,manual=false){
 }
 function checkpoint(manual=false){
   if(!journey.active||practice)return
-  if(stage==='flight')return saveProgress(voyage.pack(world.checkpoint()),manual)
+  if(stage==='flight'||stage==='liftoff')return saveProgress(voyage.pack(world.checkpoint()),manual)
   if(stage!=='surface')return
   lastSave=time
   lastStamp=world.stamp()
@@ -110,6 +113,9 @@ function fit(){
   document.body.classList.toggle('touch',navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)
 }
 function change(next,target){
+  if(stage==='descent')title.reset()
+  if(stage==='liftoff')world.endLiftoff()
+  if(stage==='pursuit')pursuitView.reset()
   world?.clearInput()
   stage=next
   screen=target
@@ -117,12 +123,14 @@ function change(next,target){
   controls.clear()
   touch.clear()
   hud.show(stage==='flight')
+  pursuitHud?.show(stage==='pursuit')
   approach?.show(stage==='approach')
   if(stage!=='flight')cockpit.update(null)
   show('intro',stage==='intro')
   show('hud',stage==='surface')
-  show('cine',stage==='descent')
-  show('system',stage!=='descent')
+  const cinematic=stage==='descent'||stage==='liftoff'
+  show('cine',cinematic)
+  show('system',!cinematic)
   show('pause',stage!=='intro')
   show('toast',false)
   fit()
@@ -143,6 +151,7 @@ function close(){
   controls.pause(false)
   touch.clear()
   hud.clear()
+  pursuitHud?.clear()
   approach?.clear()
   canvas.focus({preventScroll:true})
 }
@@ -156,11 +165,17 @@ function open(name){
   controls.pause(true)
   touch.clear()
   hud.clear()
+  pursuitHud?.clear()
   approach?.clear()
   const back=button('close','돌아가기','Esc')
-  if(name==='hangar')hangar(selected,loadout(),practice,training.startGate)
+  if(name==='hangar')hangar(selected,loadout(),practice,training.startGate,{distance:training.distance})
+  if(name==='pursuit-result')pursuitDebrief(pursuit)
   if(name==='result'){
     const summary=voyage.link.summary()
+    if(practice){
+      summary.practiceBest={[training.startGate]:training.best}
+      summary.rehearsing=training.rehearsing
+    }
     debrief(summary.last,summary,practice?null:{...world.checkpoint(),signals},practice?'':saveWarning)
   }
   if(name==='slots')slots(journey)
@@ -170,20 +185,43 @@ function open(name){
   if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 추진팩 · 승하선','Space 길게 · F'],['루미 · 제작과 가방','V · I'],['목표 · 수리 · 탐사 채취','Q · F · E'],['비상 산소 · 응급 키트 · 물','2 / O · 3 / H · 4'],['정밀 · 범위 채굴 전환','C'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['로버 승하차 · 시추 · 원정','R · E · Q'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 추진팩 · 승하선','Space 길게 · F'],['루미 · 제작과 가방','V · I'],['목표 · 수리 · 탐사 채취','Q · F · E'],['비상 산소 · 응급 키트 · 물','2 / O · 3 / H · 4'],['정밀 · 범위 채굴 전환','C'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['연습 직전 게이트로 복귀','Backspace'],['자유비행 고도 · 추격 시작','↑ ↓ · J'],['로버 승하차 · 시추 · 원정','R · E · Q'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
+    (stage==='pursuit'?button('end-pursuit','훈련 중단','C'):'')+
     (stage==='surface'?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
   if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
 }
-function fly(){
+function flightPractice(rewind=false){
+  const startGate=rewind?training.rewind(voyage.link.race):training.restart()
+  voyage=createReturn()
+  voyage.link.launch({repaired:false,upgrades:loadout()},{
+    index:selected,practice:true,startGate,distance:training.distance,progress:{seed:1220}
+  })
+  fly()
+  if(rewind)toast('게이트 '+(startGate+1)+'부터 연습 · 기록 제외 · R 처음부터')
+}
+function freeFlight(retry=false){
+  close()
+  if(retry)pursuit.restart()
+  else pursuit=createPursuit({index:selected,modules:loadout(),seed:1220})
+  pursuitView??=createPursuitView()
+  pursuitHud??=createPursuitHud()
+  pursuitView.reset()
+  change('pursuit',pursuitView)
+  radio.play('launch')
+}
+function fly(launchScene=false){
   close()
   cockpit.unlock()
   aligned=false
   fromResult=false
   arrival=0
   orbit??=createOrbit()
-  change('flight',orbit)
+  if(launchScene&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    change('liftoff',world)
+    el('cineText').textContent='루미　/　주 엔진 점화. 지구로 돌아갑니다.'
+  }else change('flight',orbit)
   checkpoint()
   radio.play('launch')
 }
@@ -206,6 +244,7 @@ function act(action){
   radio.unlock()
   radio.play('select')
   if(action.startsWith('ship-')){selected=Number(action.slice(-1));open('hangar');return}
+  if(action.startsWith('distance-')){training.prepare(Number(action.slice(9)));open('hangar');return}
   if(action.startsWith('gate-')){training.move(action==='gate-prev'?-1:1);open('hangar');return}
   if(action.startsWith('fresh-')||action.startsWith('load-')){enter(action.split('-')[1]);return}
   if(action.startsWith('base-')){close();world.buildAction(action);return}
@@ -217,8 +256,13 @@ function act(action){
     return
   }
   switch(action){
+    case 'freeflight':if(practice)freeFlight();break
+    case 'pursuit-retry':freeFlight(true);break
+    case 'end-pursuit':pursuit.abort();open('pursuit-result');break
     case 'practice':
+      if(stage==='pursuit')change('intro',title)
       practice=true
+      fromResult=false
       selected=0
       training.select(0)
       voyage=createReturn()
@@ -227,13 +271,17 @@ function act(action){
     case 'reselect':fromResult=true;open('hangar');break
     case 'hangar':open('hangar');break
     case 'launch':
-      if(!practice&&(!world.work.economy.repaired||!world.nearShip()))return
+      if(practice){flightPractice();break}
+      if(!world.work.economy.repaired||!world.nearShip())return
       voyage.link.launch({repaired:!practice,upgrades:loadout()},{
-        index:selected,practice,startGate:practice?training.startGate:0,distance:5160,progress:{seed:1220}
+        index:selected,escape:true,distance:5160,progress:{seed:1220}
       })
-      fly()
+      fly(true)
       break
-    case 'retry':voyage.link.retry();fly();break
+    case 'retry':
+      if(practice)flightPractice()
+      else {voyage.link.retry();fly()}
+      break
     case 'abort':finishFlight(voyage.link.abort());break
     case 'surface':returnToMars();break
     case 'point':case 'scan':close();world.point(action==='point');break
@@ -246,6 +294,7 @@ function act(action){
     case 'record':world.trip.survey.toggle();world.chart();break
     case 'settings':case 'guide':case 'pause':open(action);break
     case 'close':
+      if(modal==='pursuit-result'){home();break}
       if(modal==='result'){if(practice)home();else returnToMars()}
       else if(modal==='hangar'&&fromResult)open('result')
       else if(modal==='hangar'&&practice)home()
@@ -267,6 +316,7 @@ function act(action){
     case 'start':journey.campaign?open('new'):enter('new');break
     case 'quick':journey.explore?open('quick'):enter('quick');break
     case 'skip':
+      if(stage==='liftoff'){change('flight',orbit);break}
       change('surface',world)
       world.land(true)
       checkpoint()
@@ -281,6 +331,18 @@ function input(){
   f.x=pad.x||f.x||Number(f.held.has('ArrowRight'))-Number(f.held.has('ArrowLeft'))
   f.z=pad.z||f.z||Number(f.held.has('ArrowUp'))-Number(f.held.has('ArrowDown'))
   f.boost||=pad.boost
+  if(stage==='pursuit'){
+    const keys= pursuitHud.read()
+    f.x=keys.x||f.x
+    f.z=keys.z||Number(f.held.has('KeyW'))-Number(f.held.has('KeyS'))
+    f.rise=keys.rise||Number(f.held.has('ArrowUp'))-Number(f.held.has('ArrowDown'))
+    f.roll=Number(f.held.has('KeyE'))-Number(f.held.has('KeyQ'))
+    f.align||=keys.align
+    f.boost||=keys.boost
+    if(keys.challenge)f.pressed.add('KeyJ')
+    if(keys.abort)f.pressed.add('KeyC')
+    if(keys.restart)f.pressed.add('KeyR')
+  }
   if(stage==='flight'){
     const flightPad=hud.read()
     f.x=flightPad.x||f.x
@@ -307,11 +369,18 @@ function tick(dt){
     }
   }else if(stage==='descent'){
     if(f.pressed.has('Space'))act('skip')
-    else if(elapsed>=5.6){change('surface',world);world.land(false);checkpoint();radio.play('land')}
-    else if(elapsed>=2){
-      if(screen!==world){ screen=world; fit() }
-      world.descent(elapsed-2)
+    else if(elapsed>=6.4){change('surface',world);world.land(false);checkpoint();radio.play('land')}
+    else if(elapsed>=2.8){
+      if(screen!==world){title.reset();screen=world;fit()}
+      world.descent(elapsed-2.8)
     }
+  }else if(stage==='liftoff'){
+    if(f.pressed.has('Space')||elapsed>=3)change('flight',orbit)
+  }else if(stage==='pursuit'){
+    if(f.pressed.has('KeyC')){pursuit.abort();open('pursuit-result');return}
+    if(f.pressed.has('KeyR')){freeFlight(true);return}
+    if(f.pressed.has('KeyJ')&&pursuit.mode==='free'){pursuit.challenge();pursuitView.reset();radio.play('scan')}
+    if(pursuit.step(f,dt))open('pursuit-result')
   }else if(stage==='surface'){
     f.story=journey.mode!=='explore'
     world.step(f,dt)
@@ -319,6 +388,10 @@ function tick(dt){
   }else if(stage==='flight'){
     const {link}=voyage
     const race=link.race
+    if(practice&&!race.result){
+      if(f.pressed.has('Backspace')){flightPractice(true);return}
+      if(f.pressed.has('KeyR')){flightPractice();return}
+    }
     if(race.result){
       arrival=Math.min(3,arrival+dt)
       if(arrival>=3){radio.play('land');open('result')}
@@ -330,7 +403,14 @@ function tick(dt){
   }
 }
 function render(){
-  if(screen===title)title.update(time,stage==='descent'?(elapsed/2)**2:0)
+  if(screen===title){
+    if(stage==='descent')title.reentry(elapsed/2.8,time,low)
+    else title.update(time)
+  }else if(stage==='liftoff')world.liftoff(elapsed/3,time,selected,low)
+  else if(stage==='pursuit'){
+    pursuitView.render(pursuit,time,low)
+    pursuitHud.update(pursuit)
+  }
   else if(screen===approach)approach.render(time,low)
   else if(screen===orbit){
     orbit.render(voyage.link,time,low,arrival/3)
@@ -339,8 +419,8 @@ function render(){
   }
   else {world.render(time,low);hotbar?.update(stage==='surface'&&world.onFoot)}
   renderer.render(screen.scene,screen.camera)
-  radio.update({stage:stage==='flight'||stage==='approach'?'orbit':stage,time,paused:!!modal,
-    thrust:stage==='descent'?1:stage==='approach'?Math.min(approach.snapshot().speed/190,1):0,
+  radio.update({stage:stage==='flight'||stage==='approach'||stage==='pursuit'?'orbit':stage,time,paused:!!modal,
+    thrust:stage==='descent'||stage==='liftoff'?1:stage==='pursuit'?Math.min(1,pursuit.ship.speed/250):stage==='approach'?Math.min(approach.snapshot().speed/190,1):0,
     ...(stage==='surface'?world.audio():{})})
 }
 function frame(now){
@@ -360,7 +440,9 @@ function frame(now){
 function snapshot(){
   const r=voyage.link.race
   return {ready,stage,modal,low,mode:journey.mode,saveStatus:journey.status(),paused:!!modal,response:tune.response,...world?.snapshot(),
-    practice,selected,arrival,flight:r&&{gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},
+    practice,selected,arrival,rehearsing:practice&&training.rehearsing,
+    pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,
+    flight:r&&{distance:r.distance,escape:r.escape,centered:r.centered,offCourse:r.offCourse,gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},
     signals,approach:stage==='approach'?approach.snapshot():null,wins:voyage.link.summary().wins}
 }
 window.addEventListener('pagehide',()=>checkpoint())

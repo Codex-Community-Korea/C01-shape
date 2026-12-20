@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 process.env.STARFALL_WIDTH='288';
 const {World}=await import('../src/world/world.js');
+const {growTree}=await import('../src/world/trees.js');
 const {B}=await import('../src/data/blocks.js');
 const {BUILDINGS}=await import('../src/data/content.js');
 const {stageSettlement}=await import('../src/game/chapter-settlement.js');
@@ -15,6 +16,22 @@ function plain() {
     for(let y=15;y<=31;y++) world.setRaw(x,y,z,B.REGOLITH);
   return world;
 }
+
+test('아치와 정착지 조명은 작은 버퍼를 재사용하고 전체 재계산과 일치한다',()=>{
+  for(let n=1;n<=5;n++) {
+    const w=plain();
+    const x=n===1 ? 91 : n>=4 ? 94 : 104, z=n===1 ? 102 : 90;
+    w.setRaw(x,31,z,B.GRASS);
+    assert.ok(growTree(w,x,32,z,B.LEAVES));
+    w.lightAll();
+    stageSettlement(w,[],n);
+    assert.ok(w.patchLight.byteLength<200*1024);
+    const local=w.light.slice();
+    w.lightAll();
+    const full=w.light;
+    assert.equal(local.findIndex((v,i)=>v!==full[i]),-1, `chapter ${n}`);
+  }
+});
 
 test('1~5장에는 사각 장식 탑, 화물 창고, 공중 조명 블록을 쌓지 않는다',()=>{
   for(let n=1;n<=5;n++) {

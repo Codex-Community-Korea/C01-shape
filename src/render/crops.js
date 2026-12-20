@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { G } from '../core/state.js';
 import { near, clamp, MIN_POWER } from '../core/constants.js';
-import { curveObject } from './curve.js';
+import { bendBounds, curveObject } from './curve.js';
 import { uploadParticleRange } from './particle-upload.js';
 
 // A tapered blade with a raised midrib and a falling tip. Its origin is
@@ -38,6 +38,7 @@ export class CropBeds {
     this.leaves=batch(blade(),capacity*12,new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.65}));
     this.round=batch(new T.SphereGeometry(.5,10,7),capacity*9);
     this.batches=[this.mesh,this.stems,this.leaves,this.round];
+    this.bounds=new T.Box3();
     this.pose=new T.Object3D();
     this.tint=new T.Color();
   }
@@ -50,13 +51,19 @@ export class CropBeds {
     mesh.setMatrixAt(i,p.matrix);
     mesh.setColorAt(i,this.tint.set(color));
   }
-  draw(plots,target,player,time) {
+  draw(plots,target,player,time,view) {
     for(const mesh of this.batches) mesh.count=0;
     for(const b of plots) {
       this.x=near(b.x+.5,player.x);
       this.y=b.y+1;
       this.z=near(b.z+.5,player.z);
       if(Math.hypot(this.x-player.x,this.z-player.z)>60) continue;
+      if(view) {
+        // Include fully grown leaves at maximum sway and the whole sprinkler sweep.
+        this.bounds.min.set(this.x-.8,this.y-.1,this.z-.8);
+        this.bounds.max.set(this.x+.8,this.y+1.8,this.z+.8);
+        if(!view.frustum.intersectsBox(bendBounds(this.bounds,view.eye))) continue;
+      }
       const g=b.progress;
       this.box(0,.1,0,.98,.2,.98,0xe4ded4);
       this.box(0,.2,0,.89,.07,.89,b.wet?0x563528:0xa66439);
@@ -155,7 +162,7 @@ export class CropBeds {
         const r=i%5===0 ? .19 : .09;
         this.pose.position.set(x+dx*u,y0+(y1-y0)*u+4*u*(1-u)*lift,z+dz*u);
         this.pose.scale.setScalar(r);
-        this.pose.rotation.z=.785;
+        this.pose.rotation.set(0,0,.785);
         this.pose.updateMatrix();
         lines.setMatrixAt(lines.count,this.pose.matrix);
         this.tint.set(blue?0x10cffe:0xffaa16).multiplyScalar(i%5===0?2:1);

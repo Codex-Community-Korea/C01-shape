@@ -236,6 +236,11 @@ export class Post {
     const autoClear = renderer.autoClear;
     try {
       this.settlement.begin(scenePass.scene, this.camera, beauty.height);
+      // Only now is the final camera (including cinematic and photo overrides) known.
+      const farm = G.buildings?.farm;
+      farm?.view?.draw(farm.plots, farm.target, G.player.p, G.t,
+        this.settlement.scene === scenePass.scene && !scenePass.scene.overrideMaterial &&
+        !scenePass.overrideMaterial && !renderer.xr?.isPresenting ? this.settlement : null);
       this.chunkView.begin(scenePass.scene, this.camera, G.chunks, this.settlement);
       // Sun shafts are the only consumer of the scene's resolved depth.
       beauty.resolveDepthBuffer = rays.enabled;

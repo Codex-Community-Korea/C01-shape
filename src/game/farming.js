@@ -205,7 +205,6 @@ export class Farm {
       if(food) this.collect(b,food);
     }
     this.view??=new CropBeds(buildings.scene,capacity);
-    this.view.draw(this.plots,this.target,G.player.p,G.t);
     const selected=this.target && this.plots.includes(this.target) ? this.target :
       this.plots.find(b=>b.linked && wdist(b.x,b.z,G.player.p.x,G.player.p.z)<30);
     const focus=this.enabled && selected;

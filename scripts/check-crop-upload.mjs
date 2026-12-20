@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scene } from 'three';
+import { PerspectiveCamera, Scene } from 'three';
+import { W } from '../src/core/constants.js';
 import { G } from '../src/core/state.js';
 import { CropBeds } from '../src/render/crops.js';
+import { curveU } from '../src/render/curve.js';
+import { Post } from '../src/render/post.js';
 
 function checkRange(mesh,count) {
   assert.equal(mesh.count,count);
@@ -36,6 +39,44 @@ test('재배대 24개와 조준선을 모두 담고 화면에서 사라진 부�
   assert.deepEqual(versions(),before);
   view.draw(plots,null,player,3);
   checkRange(view.mesh,312);
+});
+
+test('최종 카메라로 재배대만 선별하고 행성 경계, 곡률, 조준선과 그림자 경로를 보존한다',t=>{
+  const saved={buildings:G.buildings,player:G.player,sky:G.sky};
+  const quality=G.settings.quality, curve=curveU.uCurve.value;
+  t.after(()=>{Object.assign(G,saved); G.settings.quality=quality; curveU.uCurve.value=curve;});
+  G.settings.quality='low';
+  G.sky={sun:{castShadow:false}};
+  G.player={p:{x:0,z:0}};
+  const scene=new Scene(), view=new CropBeds(scene,24);
+  const back={x:0,y:10,z:40,crop:'corn',progress:1,wet:true,linked:true,power:true,auto:true};
+  const front={...back,z:W-41};
+  const farm={view,plots:[back,front],target:null};
+  G.buildings={list:[],farm};
+  // The flat bed is above this narrow shot. The curved bed is in the frame.
+  curveU.uCurve.value=.0042;
+  const cam=new PerspectiveCamera(6,1,.1,100);
+  cam.position.set(0,5,0);
+  const post=new Post({getSize:v=>v.set(480,480),getRenderTarget(){},setRenderTarget(){}},scene,cam);
+  for(const pass of [post.scenePass,post.output,post.grade]) pass.render=()=>{};
+  post.runPasses(0);
+  assert.deepEqual(view.batches.map(m=>m.count),[13,2,12,9]);
+  assert.equal(view.mesh.instanceMatrix.getComponent(0,14),-40.5);
+  const versions=()=>view.batches.map(m=>[m.instanceMatrix.version,m.instanceColor.version]);
+  const before=versions();
+  cam.rotation.y=Math.PI/2;
+  post.runPasses(0);
+  assert.ok(view.batches.every(m=>!m.visible && !m.count));
+  assert.deepEqual(versions(),before);
+  farm.target=front;
+  post.runPasses(0);
+  checkRange(view.mesh,4);
+  cam.rotation.y=Math.PI;
+  post.runPasses(0);
+  checkRange(view.mesh,17);
+  G.sky.sun.castShadow=true;
+  post.runPasses(0);
+  checkRange(view.mesh,30);
 });
 
 test('급수 중단 시 공급선의 행렬과 색상 갱신 범위가 함께 줄어든다',()=>{

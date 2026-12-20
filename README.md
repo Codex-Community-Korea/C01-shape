@@ -10,9 +10,10 @@
 
 ## STARFALL · 화성 불시착
 
-[게임 한 파일 받기](https://github.com/Codex-Community-Korea/C01-shape/raw/refs/heads/main/dist/STARFALL.html)
+1. [STARFALL.html 파일 페이지](https://github.com/Codex-Community-Korea/C01-shape/blob/main/dist/STARFALL.html)에서 오른쪽 위의 **Download raw file**(↓)을 누르세요. 파일이 커서 미리보기가 없어도 받을 수 있습니다.
+2. 내려받은 `STARFALL.html`을 WebGL 2를 지원하는 Chrome 또는 Edge에서 여세요. [직접 링크](https://github.com/Codex-Community-Korea/C01-shape/raw/refs/heads/main/dist/STARFALL.html)에 코드가 보이면 링크를 우클릭해 **다른 이름으로 링크 저장**을 선택하고 확장자를 `.html`로 유지하세요.
 
-Chrome 또는 Edge에서 내려받은 `STARFALL.html`을 엽니다. WebGL 2가 필요합니다. 기체를 골라 화성을 조사하고, 광물을 채굴해 기체를 수리한 뒤 정착하거나 지구로 귀환합니다.
+기체를 골라 화성을 조사하고, 광물을 채굴해 기체를 수리한 뒤 정착하거나 지구로 귀환합니다.
 
 ### 플레이와 시연
 

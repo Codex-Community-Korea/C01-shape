@@ -7,14 +7,19 @@ import { CURVE_VERT, curveU, curveMaterial } from './curve.js';
 
 const vert = /* glsl */`
 ${CURVE_VERT}
-attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
+attribute float aAge;
+attribute vec4 aStart, aEnd;
+attribute vec2 aFade;
 varying vec3 vColor; varying float vAlpha;
 uniform float uScale;
 void main(){
-  vColor = aColor; vAlpha = aAlpha;
+  float t = aAge / aFade.y;
+  vec4 look = mix(aStart, aEnd, t);
+  vColor = look.rgb;
+  vAlpha = aFade.x * min(1.0, t * 8.0) * (1.0 - t * t);
   vec4 wp = curveWorld(modelMatrix * vec4(position, 1.0));
   vec4 mv = viewMatrix * wp;
-  gl_PointSize = aSize * uScale / max(0.5, -mv.z);
+  gl_PointSize = look.w * uScale / max(0.5, -mv.z);
   gl_Position = projectionMatrix * mv;
 }`;
 const frag = /* glsl */`
@@ -28,20 +33,56 @@ void main(){
   gl_FragColor = vec4(vColor * a, a);
 }`;
 
+// Keep the seven largest clean gaps when deaths scatter across the pool.
+// Sending a few unchanged slots avoids unbounded bufferSubData calls.
+const MAX_LOOK_RANGES = 8;
+function markAppearance(buffer, first, end) {
+  const ranges = buffer.updateRanges;
+  const start = first * buffer.stride;
+  const count = (end - first) * buffer.stride;
+  if (ranges.length < MAX_LOOK_RANGES) {
+    buffer.addUpdateRange(start, count);
+    return;
+  }
+  const last = ranges[ranges.length - 1];
+  let gap = start - last.start - last.count;
+  let merge = -1;
+  for (let i = 1; i < ranges.length; i++) {
+    const prev = ranges[i - 1];
+    const distance = ranges[i].start - prev.start - prev.count;
+    if (distance < gap) { gap = distance; merge = i; }
+  }
+  if (merge < 0) {
+    last.count = start + count - last.start;
+    return;
+  }
+  const prev = ranges[merge - 1], next = ranges[merge];
+  prev.count = next.start + next.count - prev.start;
+  for (let i = merge; i < ranges.length - 1; i++) ranges[i] = ranges[i + 1];
+  next.start = start; next.count = count;
+  ranges[ranges.length - 1] = next;
+}
+
 class Pool {
   constructor(scene, max, additive) {
     this.max = max; this.n = 0;
-    this.p = new Float32Array(max * 3); this.v = new Float32Array(max * 3);
-    this.col = new Float32Array(max * 3); this.c0 = new Float32Array(max * 3); this.c1 = new Float32Array(max * 3);
-    this.size = new Float32Array(max); this.s0 = new Float32Array(max); this.s1 = new Float32Array(max);
-    this.alpha = new Float32Array(max); this.a0 = new Float32Array(max);
-    this.life = new Float32Array(max); this.age = new Float32Array(max); this.grav = new Float32Array(max); this.drag = new Float32Array(max);
+    this.v = new Float32Array(max * 3);
+    this.grav = new Float32Array(max); this.drag = new Float32Array(max);
+    // The CPU still owns motion and expiry. Only position and the same
+    // Float32 age used for expiry need to cross the bus on every frame.
+    this.motion = new THREE.InterleavedBuffer(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.look = new THREE.InterleavedBuffer(new Float32Array(max * 10), 10).setUsage(THREE.DynamicDrawUsage);
+    this.dirty = new Uint8Array(max);
+    this.look.onUpload(() => {
+      this.dirty.fill(0);
+      this.look.clearUpdateRanges(); // Initial bufferData also consumes pending edits.
+    });
     const g = new THREE.BufferGeometry();
-    this.attrP = new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage);
-    this.attrC = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
-    this.attrS = new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
-    this.attrA = new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('position', this.attrP); g.setAttribute('aColor', this.attrC); g.setAttribute('aSize', this.attrS); g.setAttribute('aAlpha', this.attrA);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(this.motion, 3, 0));
+    g.setAttribute('aAge', new THREE.InterleavedBufferAttribute(this.motion, 1, 3));
+    g.setAttribute('aStart', new THREE.InterleavedBufferAttribute(this.look, 4, 0));
+    g.setAttribute('aEnd', new THREE.InterleavedBufferAttribute(this.look, 4, 4));
+    g.setAttribute('aFade', new THREE.InterleavedBufferAttribute(this.look, 2, 8));
     g.setDrawRange(0, 0);
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uCurve: curveU.uCurve, uScale: { value: 300 }, uSoft: { value: additive ? 0.0 : 0.15 } },
@@ -52,52 +93,66 @@ class Pool {
       this.mat.blendSrc = THREE.OneFactor; this.mat.blendDst = THREE.OneMinusSrcAlphaFactor;
     }
     this.points = new THREE.Points(g, this.mat);
+    this.points.visible = false;
     this.points.frustumCulled = false; this.points.renderOrder = additive ? 5 : 4;
     scene.add(this.points);
   }
   emit(o) {
     if (this.n >= this.max) return;
-    const i = this.n++;
-    this.p[i * 3] = o.x; this.p[i * 3 + 1] = o.y; this.p[i * 3 + 2] = o.z;
+    const i = this.n++, p = i * 4, k = i * 10;
+    const motion = this.motion.array, look = this.look.array;
+    motion[p] = o.x; motion[p + 1] = o.y; motion[p + 2] = o.z; motion[p + 3] = 0;
     this.v[i * 3] = o.vx || 0; this.v[i * 3 + 1] = o.vy || 0; this.v[i * 3 + 2] = o.vz || 0;
+    this.grav[i] = o.gravity || 0; this.drag[i] = o.drag || 0;
     const c = o.color || [1, 1, 1], c1 = o.color1 || c;
-    this.c0[i * 3] = c[0]; this.c0[i * 3 + 1] = c[1]; this.c0[i * 3 + 2] = c[2];
-    this.c1[i * 3] = c1[0]; this.c1[i * 3 + 1] = c1[1]; this.c1[i * 3 + 2] = c1[2];
-    this.s0[i] = o.size || 0.3; this.s1[i] = o.size1 != null ? o.size1 : this.s0[i];
-    this.a0[i] = o.alpha != null ? o.alpha : 1;
-    this.life[i] = o.life || 1; this.age[i] = 0; this.grav[i] = o.gravity || 0; this.drag[i] = o.drag || 0;
+    look[k] = c[0]; look[k + 1] = c[1]; look[k + 2] = c[2]; look[k + 3] = o.size || 0.3;
+    look[k + 4] = c1[0]; look[k + 5] = c1[1]; look[k + 6] = c1[2]; look[k + 7] = o.size1 ?? look[k + 3];
+    look[k + 8] = o.alpha ?? 1; look[k + 9] = o.life || 1;
+    this.dirty[i] = 1;
   }
   update(dt) {
-    let n = this.n;
+    const { motion, look, dirty, v, drag, grav } = this;
+    const m = motion.array;
+    let n = this.n, run = -1;
+    // A hidden pool may be stepped many times before the next upload.
+    // Rebuild only live, contiguous runs and keep flags until GL consumes them.
+    look.clearUpdateRanges();
     for (let i = 0; i < n; i++) {
-      this.age[i] += dt;
-      if (this.age[i] >= this.life[i]) { this.copy(n - 1, i); n--; i--; continue; }
-      const t = this.age[i] / this.life[i];
-      const dr = Math.exp(-this.drag[i] * dt);
-      this.v[i * 3] *= dr; this.v[i * 3 + 1] = this.v[i * 3 + 1] * dr - this.grav[i] * dt; this.v[i * 3 + 2] *= dr;
-      this.p[i * 3] += this.v[i * 3] * dt; this.p[i * 3 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 3 + 2] += this.v[i * 3 + 2] * dt;
-      for (let k = 0; k < 3; k++) this.col[i * 3 + k] = this.c0[i * 3 + k] + (this.c1[i * 3 + k] - this.c0[i * 3 + k]) * t;
-      this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
-      this.alpha[i] = this.a0[i] * Math.min(1, t * 8) * (1 - t * t);
+      const p = i * 4, j = i * 3;
+      m[p + 3] += dt;
+      if (m[p + 3] >= look.array[i * 10 + 9]) { this.copy(n - 1, i); n--; i--; continue; }
+      const dr = Math.exp(-drag[i] * dt);
+      v[j] *= dr; v[j + 1] = v[j + 1] * dr - grav[i] * dt; v[j + 2] *= dr;
+      m[p] += v[j] * dt; m[p + 1] += v[j + 1] * dt; m[p + 2] += v[j + 2] * dt;
+      if (dirty[i]) {
+        if (run < 0) run = i;
+      } else if (run >= 0) {
+        markAppearance(look, run, i);
+        run = -1;
+      }
     }
     this.n = n;
     this.points.geometry.setDrawRange(0, n);
-    uploadParticleRange(this.attrP, n);
-    uploadParticleRange(this.attrC, n);
-    uploadParticleRange(this.attrS, n);
-    uploadParticleRange(this.attrA, n);
+    this.points.visible = n > 0;
+    if (!n) return;
+    motion.clearUpdateRanges();
+    motion.addUpdateRange(0, n * 4);
+    motion.needsUpdate = true;
+    if (run >= 0) markAppearance(look, run, n);
+    if (look.updateRanges.length) look.needsUpdate = true;
   }
   copy(from, to) {
     if (from === to) return;
-    for (let k = 0; k < 3; k++) {
-      this.p[to * 3 + k] = this.p[from * 3 + k]; this.v[to * 3 + k] = this.v[from * 3 + k];
-      this.c0[to * 3 + k] = this.c0[from * 3 + k]; this.c1[to * 3 + k] = this.c1[from * 3 + k]; this.col[to * 3 + k] = this.col[from * 3 + k];
-    }
-    this.s0[to] = this.s0[from]; this.s1[to] = this.s1[from]; this.size[to] = this.size[from];
-    this.a0[to] = this.a0[from]; this.alpha[to] = this.alpha[from];
-    this.life[to] = this.life[from]; this.age[to] = this.age[from]; this.grav[to] = this.grav[from]; this.drag[to] = this.drag[from];
+    this.motion.array.copyWithin(to * 4, from * 4, from * 4 + 4);
+    this.look.array.copyWithin(to * 10, from * 10, from * 10 + 10);
+    this.v.copyWithin(to * 3, from * 3, from * 3 + 3);
+    this.grav[to] = this.grav[from]; this.drag[to] = this.drag[from];
+    this.dirty[to] = 1;
   }
-  shift(dx, dz) { for (let i = 0; i < this.n; i++) { this.p[i * 3] += dx; this.p[i * 3 + 2] += dz; } }
+  shift(dx, dz) {
+    const m = this.motion.array;
+    for (let i = 0; i < this.n * 4; i += 4) { m[i] += dx; m[i + 2] += dz; }
+  }
 }
 
 export class Particles {

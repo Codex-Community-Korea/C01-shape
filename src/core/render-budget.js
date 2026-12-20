@@ -13,8 +13,20 @@ export function bufferSize(width, height, dpr, tier, scale=1, limit=8192) {
   return {pr, width:Math.max(1,Math.floor(width*pr)), height:Math.max(1,Math.floor(height*pr))};
 }
 
-// Start conservatively when hardware hints are missing. Frame times, rather
-// than a GPU name or browser identifier, decide how far to raise the detail.
+// A software adapter can report plenty of CPU cores and all HDR extensions.
+// Check the existing context once, without retaining a device identifier.
+// Privacy settings may hide the adapter. In that case keep the normal start.
+function softwareAdapter(renderer) {
+  try {
+    const gl=renderer.getContext?.();
+    const info=gl?.getExtension('WEBGL_debug_renderer_info');
+    if (!info) return false;
+    return /SwiftShader|llvmpipe|softpipe|Microsoft Basic Render Driver|\bWARP\b|Apple Software Renderer/i
+      .test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  } catch { return false; }
+}
+
+// Frame times decide how far to raise detail on every adapter.
 const levels = [
   ['low',.5], ['low',.68], ['low',.84], ['low',1],
   ['medium',.87], ['medium',1], ['high',1]
@@ -31,11 +43,13 @@ export class RenderBudget {
   }
   // A WebGL2 device can sample half floats without being able to render
   // into them. Cap both profiles before any of the surface assets load.
-  configureRenderer({extensions}) {
+  configureRenderer(renderer) {
+    const {extensions}=renderer;
+    this.software=softwareAdapter(renderer);
     this.hdr=extensions.has('EXT_color_buffer_float') || extensions.has('EXT_color_buffer_half_float');
     this.maxIndex=this.hdr ? levels.length-1 : levels.findLastIndex(([tier])=>tier==='low');
     for(const profile of Object.values(this.profiles)) {
-      profile.index=Math.min(profile.index,this.maxIndex);
+      profile.index=this.software ? 0 : Math.min(profile.index,this.maxIndex);
     }
   }
   reset() {

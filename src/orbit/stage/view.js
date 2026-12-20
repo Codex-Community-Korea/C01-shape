@@ -5,6 +5,7 @@ import { lostMotor } from '../damage.mjs'
 import { plume, jetColors } from '../exhaust.js'
 import { makeImpacts } from '../impacts.js'
 import { orbitSize } from '../render-budget.mjs'
+import { RenderBudget } from '../../core/render-budget.js'
 import { studioMap } from '../studio-map.js'
 import { bin } from '../binary.js'
 import jets from '../engines.json'
@@ -160,9 +161,41 @@ function drift(art,random) {
   }
 }
 
+export function stageContext({renderTier,settings}) {
+  // MSAA cannot be turned off later if the device struggles. Reserve it
+  // for explicit quality choices and the fastest automatic profile.
+  const antialias=renderTier!=='low' && (settings?.quality!=='auto' || renderTier==='high')
+  return {powerPreference:'high-performance',alpha:false,antialias}
+}
+
+// Direct stage links skip the surface renderer. Sample this context locally
+// and never change the suspended campaign's profile or the separate HUD.
+export function stageSizing(renderer,{renderTier,renderScale=1,settings}) {
+  const budget=settings?.quality==='auto' ? new RenderBudget(globalThis.navigator) : null
+  budget?.configureRenderer(renderer)
+  const limit=renderer.capabilities.maxTextureSize
+  let width,height,ratio
+  return (w,h,dpr,now,playing)=>{
+    const resized=w!==width || h!==height || dpr!==ratio
+    if(resized || !playing)budget?.reset()
+    const adjusted=playing && budget?.frame(now)
+    if(!resized && !adjusted)return null
+    width=w
+    height=h
+    ratio=dpr
+    const tier=renderTier==='low' || budget?.tier==='low' ? 'low':'medium'
+    // Retain the 1080p ceiling. Avoid supersampling on automatic medium.
+    const cap=budget && renderTier!=='high' ? 1 : 1.5
+    // Scales are relative to their tier. A medium 0.87 step must not
+    // shrink an inherited low 1.0 cap as frame times recover.
+    const scale=min(renderTier===tier ? renderScale:1,budget?.tier===tier ? budget.scale:1)
+    return orbitSize(w,h,min(dpr,cap),tier,scale,limit)
+  }
+}
+
 // Independent renderer: never resize, clear, or dispose the suspended
 // campaign's drawing buffer or any ground alien's shared model resources.
-export async function createView(root,g,{renderTier,renderScale}={}) {
+export async function createView(root,g,state={}) {
   const index=g.shipIndex??0
   let seed = 4212
   const random = () => (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296
@@ -190,23 +223,18 @@ export async function createView(root,g,{renderTier,renderScale}={}) {
   const landscape = makeLandscape(art,random)
   const sky = makeSky(art,random)
   const streaks = drift(art,random)
-  // The stage keeps its original 1080p ceiling on medium and high.
-  const tier=renderTier==='low'?'low':'medium'
-  const renderer = new T.WebGLRenderer({antialias:tier!=='low',alpha:false})
+  const renderer = new T.WebGLRenderer(stageContext(state))
+  const sizeFor = stageSizing(renderer,state)
   renderer.toneMapping=T.ACESFilmicToneMapping
   renderer.toneMappingExposure=1.06
   const canvas=renderer.domElement
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block'
-  let width=0,height=0,dpr=0,z=31,heading=0,bank=0,pitch=0
+  let z=31,heading=0,bank=0,pitch=0
   let lastPhase, lastTime=-1, lastStage, splash
-  function resize(){
+  function resize(playing=false){
     const w=root.clientWidth||innerWidth,h=root.clientHeight||innerHeight
-    if (w===width && h===height && dpr===devicePixelRatio) return
-    const size=orbitSize(w,h,min(devicePixelRatio,1.5),tier,renderScale,renderer.capabilities.maxTextureSize)
+    const size=sizeFor(w,h,devicePixelRatio,performance.now(),playing)
     if (!size) return
-    width=w
-    height=h
-    dpr=devicePixelRatio
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     z=max(31,44/camera.aspect)
@@ -236,7 +264,7 @@ export async function createView(root,g,{renderTier,renderScale}={}) {
     camera.updateMatrixWorld()
   }
   function render(dt=0) {
-    resize()
+    resize(dt>0 && !g.paused && g.phase==='play')
     const ending = g.phase==='ending' || g.phase==='complete'
     const orbit = g.phase==='victory' ? 2*PI*smoothstep(g.phaseTime,2,6) : 0
     if (g.stage!==lastStage || g.t<lastTime || (lastPhase==='lost' && g.phase==='play')) {

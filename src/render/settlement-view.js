@@ -117,11 +117,25 @@ export class SettlementView {
         scene !== G.scene || camera !== G.camera || camera.parent || !camera.matrixWorldAutoUpdate ||
         post?.settlement !== this || post.scenePass.camera !== camera || post.scenePass.overrideMaterial ||
         scene.overrideMaterial || post.gtao.enabled || post.renderer.xr?.isPresenting) return;
-    // Keep the original meshes, draw ranges and materials for any partial view.
     const box = this.bounds(scene, group);
-    if (!box || !this.curved || this.frustum.intersectsBox(box) || !this.parts.every(rigidHullPart)) return;
-    this.hidden.push(group);
-    group.visible = false;
+    if (!box || !this.curved || !this.parts.every(rigidHullPart)) return;
+    if (!this.frustum.intersectsBox(box)) {
+      this.hidden.push(group);
+      group.visible = false;
+      return;
+    }
+    // The spread wings and engine collars can keep the group's box on
+    // screen even when the cockpit and most hull panels are behind the eye.
+    // Never drop a parent that might contain another visible attachment.
+    for (const part of this.parts) {
+      if (part.children.length) continue;
+      const geo = part.geometry;
+      box.copy(geo.boundingBox).applyMatrix4(part.matrixWorld);
+      if (!geo.drawRange.count || !this.frustum.intersectsBox(bendBounds(box, this.eye).expandByScalar(.08))) {
+        this.hidden.push(part);
+        part.visible = false;
+      }
+    }
   }
 
   check(scene, root, beam = null, focal = 0) {

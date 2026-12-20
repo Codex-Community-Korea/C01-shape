@@ -167,7 +167,15 @@ export class Post {
     // Low reads beauty only at matching pixel centres. Leave mapped
     // linear for the lens, water distortion and speed streaks.
     beauty.texture.minFilter = beauty.texture.magFilter = glow ? THREE.LinearFilter : THREE.NearestFilter;
-    this.mapped.setSize(w, h);
+    // This intermediate already holds tone-mapped sRGB. Low can filter
+    // it in RGBA8 at half the bandwidth, keeping HDR in the scene itself.
+    const mappedType = glow ? beauty.texture.type : THREE.UnsignedByteType;
+    const { mapped } = this;
+    if (mapped.texture.type !== mappedType) {
+      if (mapped.width === w && mapped.height === h) mapped.dispose();
+      mapped.texture.type = mappedType;
+    }
+    mapped.setSize(w, h);
     this.u.uRes.value.set(w, h);
 
     // Omit the contact and shaft samplers entirely on low. Only switch

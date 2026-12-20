@@ -104,3 +104,43 @@ test('bitmap packing releases each sheet before the next decode, even on readbac
   await assert.rejects(loadTerrainTextures(),/readback/);
   assert.deepEqual(events,['load color','close color']);
 });
+
+test('software rendering starts small on both profiles without overriding manual quality', t => {
+  const previous = G.renderBudget, quality = G.settings.quality;
+  t.after(() => { G.renderBudget = previous; G.settings.quality = quality; });
+  const initialize = adapter => {
+    const b = G.renderBudget = new RenderBudget({hardwareConcurrency:16,deviceMemory:8});
+    b.configureRenderer({
+      extensions:{has:() => true},
+      getContext:() => ({
+        getExtension:() => {
+          if (adapter === null) throw new Error('blocked');
+          return adapter && { UNMASKED_RENDERER_WEBGL: 0x9246 };
+        },
+        getParameter:key => {assert.equal(key,0x9246); return adapter;},
+      }),
+    });
+    return b;
+  };
+  for (const name of ['ANGLE (Google, Vulkan SwiftShader Device)', 'llvmpipe (LLVM)',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)', 'Microsoft WARP', 'Apple Software Renderer']) {
+    const b = initialize(name);
+    G.settings.quality = 'auto';
+    for (const profile of ['orbit','surface']) {
+      b.select(profile);
+      assert.equal(G.renderTier,'low');
+      assert.equal(G.renderScale,.5);
+    }
+    G.settings.quality = 'high';
+    assert.equal(G.renderTier,'high');
+    assert.equal(G.renderScale,1);
+    for(let i=1;i<=600;i++)b.frame(16*i);
+    assert.ok(b.scale>.5);
+  }
+  for (const name of ['ANGLE Metal Renderer: Apple M3', 'ANGLE (Intel, Intel UHD Graphics Direct3D11)',
+    'NVIDIA GeForce RTX', undefined, null]) {
+    const b = initialize(name);
+    assert.equal(b.tier,'medium');
+    assert.equal(b.scale,1);
+  }
+});

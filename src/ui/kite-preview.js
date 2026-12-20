@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { G } from '../core/state.js';
 import { raceKit } from '../orbit/race-kit.js';
 import { normalizeKit } from '../orbit/kite-config.mjs';
 
@@ -91,16 +92,23 @@ function release(root){
   for(const item of resources)item.dispose();
 }
 
-function rendererFor(canvas){
-  const context=canvas.getContext('webgl2',{alpha:true,antialias:true});
+// Keep marker positions and input in CSS pixels. Only the hull is scaled.
+export function previewRatio(w,h,dpr,low,limit=8192){
+  const ratio=low ? Math.min(dpr||1,1,Math.sqrt(640*360/(w*h))) : T.MathUtils.clamp(dpr||1,1.5,2);
+  return Math.min(ratio,limit/Math.max(w,h));
+}
+
+function rendererFor(canvas,options){
+  const context=canvas.getContext('webgl2',options);
   if(!context)throw Error('WebGL2 unavailable');
-  try{return new T.WebGLRenderer({canvas,context,alpha:true,antialias:true});}
+  try{return new T.WebGLRenderer({canvas,context,...options});}
   catch(error){context.getExtension('WEBGL_lose_context')?.loseContext();throw error;}
 }
 
 // The HUD removes its overlay on every exit, including J, Esc and launch.
 // Mount once per overlay. Fitting a part only replaces the flight rig's kit.
 export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rendererFor}){
+  const low=G.renderTier==='low';
   const canvas=host.querySelector('canvas'),controls=host.querySelectorAll('[data-view]');
   const marker=host.querySelector('.kiteMarker');
   const scene=new T.Scene(),rig=new T.Group(),camera=new T.PerspectiveCamera(30,1,.1,64);
@@ -146,8 +154,8 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
     if(spinning&&last)yaw-=Math.min(80,now-last)*.00021;
     last=now;
     try{
-      const ratio=T.MathUtils.clamp(window.devicePixelRatio||1,1.5,2);
-      const width=Math.round(w*ratio),height=Math.round(h*ratio);
+      const ratio=previewRatio(w,h,window.devicePixelRatio,low,renderer.capabilities?.maxTextureSize);
+      const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
       if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false);
       aimPreview(camera,w/h,yaw,pitch,bounds,rig.scale.x);
       if(highlight){
@@ -236,7 +244,7 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
     if(stopped||!host.isConnected){release(hull);dispose();return;}
     scene.add(rig);
     rig.add(hull);
-    renderer=createRenderer(canvas);
+    renderer=createRenderer(canvas,{alpha:true,antialias:!low});
     renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=.85;
     const studio=studioLight();

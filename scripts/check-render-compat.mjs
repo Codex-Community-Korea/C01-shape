@@ -43,3 +43,22 @@ for (const extension of [null,'EXT_color_buffer_float','EXT_color_buffer_half_fl
     }
   });
 }
+
+test('low grade uses RGBA8 after tone mapping and releases same-size attachments on promotion', t => {
+  const previous = G.renderBudget, quality = G.settings.quality;
+  t.after(() => { G.renderBudget = previous; G.settings.quality = quality; });
+  G.renderBudget = new RenderBudget();
+  G.settings.quality = 'low';
+  const post = new Post({getSize:out => out.set(960,540)},new T.Scene(),new T.PerspectiveCamera());
+  let releases = 0;
+  post.mapped.addEventListener('dispose', () => releases++);
+  for (const tier of ['low','medium','high','low','low']) {
+    G.settings.quality = tier;
+    post.setSize(960,540);
+    assert.equal(post.beauty.texture.type,T.HalfFloatType);
+    assert.equal(post.mapped.texture.type,tier === 'low' ? T.UnsignedByteType : T.HalfFloatType);
+  }
+  assert.equal(releases,2);
+  post.setSize(480,270);
+  assert.equal(releases,3);
+});

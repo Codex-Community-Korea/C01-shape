@@ -146,19 +146,26 @@ function cabin(pilot,ix,signals){
   dash.position.set(0,-.492,-.938);pilot.add(dash);
 }
 
-// The stage and campaign share the same landing clock and subtitles.
+// Approximate atmospheric boundaries in km. The displayed altimeter uses
+// physical heights, independent of the compact geometry of the coastal port.
 const landing=[
-  [0,'대기권 재진입','지구 관제','진입각 정상. 하강을 허가합니다.'],
-  [4.5,'구름층 통과','루미','선장님, 구름 아래로 불빛이 보여요!'],
-  [8,'활주로 접근','지구 관제','활주로 확보. 착륙을 허가합니다.'],
-  [12,'활주로 착륙','루미','바퀴가 닿았어요. 우리, 정말 돌아왔네요.'],
-  [16.5,'격납고 진입','화성 관제','도시는 무사합니다. 고마워요, 선장님.'],
-  [18.5,'정지 완료','지구 관제','선장님, 루미. 지구에 온 걸 환영합니다!']
+  [0,'열권 · 동아시아','지구 관제','재진입 궤도 확인. 동아시아 상공으로 진입합니다.'],
+  [4,'중간권 · 한반도','루미','선장님, 저 불길 너머로 한반도가 보여요!'],
+  [6,'성층권 · 대한민국','지구 관제','열 차폐 정상. 서해안을 따라 남쪽으로 선회하세요.'],
+  [8.1,'성층권 · 수도권','루미','한강을 찾았어요. 강 끝에 불빛이 보여요.'],
+  [9.4,'대류권 · 인천','인천 관제','귀환선 확인. 구름 아래 영종도가 보일 겁니다.'],
+  [12,'인천 · 영종도','루미','바다 위 다리 너머예요. 착륙 유도등이 켜졌어요!'],
+  [16.5,'해안 우주항 · 01','인천 관제','바퀴 내리고 중앙선을 따라오세요. 착륙을 허가합니다.'],
+  [21,'활주로 착륙','루미','바퀴가 닿았어요. 우리, 정말 돌아왔네요.'],
+  [25.5,'격납고 진입','화성 관제','군락이 물러갔어요. 도시는 무사합니다.'],
+  [27.5,'정지 완료','인천 관제','엔진 정지 확인. 해치를 열어도 좋습니다.'],
+  [29,'지구 · 무사 귀환','지상 지원팀','선장님, 루미! 집에 온 걸 환영해요.']
 ];
 export function arrivalCaption(t){
   const [,phase,who,text]=landing.findLast(row=>t>=row[0]);
-  const height=Math.max(0,Math.round(arrivalAltitude(t)));
-  return {who,text,info:phase+'　·　고도 '+height.toLocaleString('ko-KR')+' m'};
+  const height=Math.max(0,arrivalAltitude(t));
+  const altitude=height>=10000?(height/1000).toFixed(1)+' km':Math.round(height).toLocaleString('ko-KR')+' m';
+  return {who,text,info:phase+'　·　고도 '+altitude};
 }
 
 function transmission(root,report,skip){
@@ -172,7 +179,7 @@ function transmission(root,report,skip){
       font:500 13px var(--font);padding:10px 14px;cursor:pointer;border:1px solid #f8ecda52}
     .homecoming b{font:700 clamp(14px,2vh,21px) var(--disp);color:var(--k-amber);letter-spacing:.1em}
     .homecoming small{position:absolute;left:3vw;top:4vh;background:#071221bf;color:#b6f5fc;
-      font:600 clamp(12px,1.7vh,17px) var(--font);font-variant-numeric:tabular-nums;padding:9px 12px}
+      font:600 clamp(12px,1.7vh,17px) var(--font);font-variant-numeric:tabular-nums;padding:9px 12px;max-width:calc(91vw - 102px);text-align:left;word-break:keep-all}
     .homecoming p{font:600 clamp(17px,3vh,30px)/1.5 var(--font);word-break:keep-all;margin:.32em 0 0}
   </style><button type="button">건너뛰기</button><small hidden aria-hidden="true"></small><div role="status"><b></b><p></p></div>`;
   el.querySelector('button').onclick=skip;
@@ -247,8 +254,10 @@ export function homecoming({rig,ix},environment,root,report){
       if(link&&elapsed>=ARRIVAL)skip();
       link?.update(elapsed);
       const aspect=camera.aspect=innerWidth/innerHeight;
+      // Decode the geographical sheets before entry, outside the first
+      // visible terrain frame. A skip never waits for network or a timer.
+      if(!movie&&elapsed>=PROLOGUE-2)movie=createEarthArrival(rig,ix);
       if(elapsed>=PROLOGUE){
-        movie??=createEarthArrival(rig,ix);
         renderer.setRenderTarget(null);
         movie.render(renderer,elapsed-PROLOGUE,aspect);
         return;

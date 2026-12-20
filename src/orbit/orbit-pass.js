@@ -110,16 +110,16 @@ export function flightLog(root,rally,report){
   const expedition=Number.isFinite(report?.surveySignals);
   if(expedition){
     const tag=result.querySelector('.etag');
-    if(tag)tag.textContent=tag.textContent.replace('TROJAN',previous===null?'지구 궤도':'화성 궤도');
+    if(tag)tag.textContent=tag.textContent.replace('TROJAN','지구 · 인천');
     const heading=result.querySelector('.etitle');
-    if(previous===null&&heading)heading.textContent='지구 귀환';
+    if(heading)heading.textContent='지구 무사 귀환';
     // In expedition mode distance advances the course. Crossing the center
     // is a separate precision result, unrelated to the initial survey.
     const rows=result.querySelectorAll('dl > div');
     if(rows.length===4){
       rows[0].querySelector('dt').textContent='회수한 위성 신호';
       rows[0].querySelector('dd').textContent=report.surveySignals+'건';
-      rows[1].querySelector('dt').textContent='잔해 요격';
+      rows[1].querySelector('dt').textContent='격추 및 요격';
       rows[3].querySelector('dt').textContent='항로 중심 통과';
       rows[3].querySelector('dd').textContent=(rally.last.aligned||0)+' / '+rally.last.gates;
     }

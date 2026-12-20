@@ -1,7 +1,8 @@
 import * as T from 'three'
+import {createEarthCity} from './earth-city.js'
 import {makeEarthPort} from './earth-port.js'
 import {makeEarthEntry} from './earth-entry.js'
-import {ARRIVAL_TIME,arrivalAltitude,arrivalZ} from './earth-arrival-time.js'
+import {ARRIVAL_TIME,arrivalAltitude,arrivalZ,approachTime,approachHeight} from './earth-arrival-time.js'
 export {ARRIVAL_TIME,arrivalAltitude}
 
 const {sin,cos,min,max,exp,PI}=Math
@@ -39,7 +40,7 @@ export function createEarthArrival(rig,index){
  ship.add(hull)
  scene.add(ship,portRoot)
  scene.fog=new T.FogExp2(0xffd6ad,.0021)
- const port=makeEarthPort(portRoot),sky=makeEarthEntry(scene)
+ const port=makeEarthPort(portRoot),city=createEarthCity(portRoot),sky=makeEarthEntry(scene)
  const sun=new T.DirectionalLight(0xffd197,3.7),rim=new T.DirectionalLight(0xc2eeff,2.6)
  const fill=new T.HemisphereLight(0xe4f5ff,0xb49b96,1.6)
  sun.position.set(-4,3,-10)
@@ -87,7 +88,7 @@ export function createEarthArrival(rig,index){
   new T.MeshBasicMaterial({color:i?0x74ffca:0xff5b48,toneMapped:false}),s*span,-belly+.14,length*.132))
  const p=new T.Vector3()
  function render(renderer,elapsed,aspect){
-  const t=clamp(elapsed,0,ARRIVAL_TIME),alt=arrivalAltitude(t),z=arrivalZ(t)
+  const seconds=clamp(elapsed,0,ARRIVAL_TIME),t=approachTime(seconds),alt=approachHeight(t),z=arrivalZ(t)
   const contact=max(0,t-12),squat=.127*exp(-contact*5)*sin(contact*13)
   const bank=1-smoothstep(t,6,11.7),dock=smoothstep(t,15.3,17.2)
   const pitch=-.295*(1-smoothstep(t,4.8,11.8))+.065*smoothstep(t,10,11.7)*(1-smoothstep(t,11.8,12.4))
@@ -97,14 +98,14 @@ export function createEarthArrival(rig,index){
   for(const {leg,hub,legBar} of gear){
    leg.visible=deploy>0
    leg.rotation.x=(1-deploy)*-1.46
-   const compression=.81-squat+leg.position.z*sin(pitch)*smoothstep(t,11.65,12)
+   const compression=.81-squat-leg.position.z*sin(pitch)*smoothstep(t,11.65,12)
    legBar.scale.y=compression
    legBar.position.y=-compression/2
    hub.position.y=-compression
    hub.rotation.x=-z/.23
   }
   for(const lamp of nav)lamp.visible=t<18.7&&t%1.4<.23
-  specular.intensity=60*smoothstep(t,.1,2)*(1-smoothstep(t,4,5.3))
+  specular.intensity=65*smoothstep(seconds,.8,3.8)*(1-smoothstep(seconds,5.6,8.4))
   shadow.position.z=z
   shadow.scale.set(6.5+alt*.33,1,1)
   shadow.scale.y=length*1.48+alt*.45
@@ -114,21 +115,32 @@ export function createEarthArrival(rig,index){
    beam.scale.set(2.8,9,1)
    beam.material.uniforms.power.value=.37*exp(-alt*.35)*(1-smoothstep(t,18,18.65))
   })
-  portRoot.visible=t>=4.9
-  if(portRoot.visible)port.update(t)
+  // The final point of view is inside the open hatch, looking out.
+  ship.visible=t<20
+  portRoot.visible=seconds>=12
+  if(portRoot.visible){port.update(t);city.update(t)}
   sun.intensity=3.8-3.24*dock
   rim.intensity=2.2+1.15*dock
   fill.intensity=1.6+.38*dock
-  scene.fog.density=.0025*smoothstep(t,4.2,7.7)-.0017*dock
+  scene.fog.density=.00142*smoothstep(seconds,11.8,12.5)+.00076*smoothstep(t,8,11)-.00168*dock
   camera.aspect=aspect
   const fit=max(1,1.41/aspect)
   const at=ship.position
-  if(t<5.25){
-   camera.fov=45
-   camera.position.copy(at).add(p.set(-3.3+1.55*t,2.6,12.8-t*.5).multiplyScalar(fit))
-   camera.lookAt(at.x,at.y+.2,at.z)
+  if(seconds<12){
+   // Roll from a horizon shot into a steep over-the-wing view. The hull
+   // stays below the destination so the shoreline remains legible.
+   const u=smoothstep(seconds,.4,10.3)
+   const pitch=.15+.84*u,dist=(15.6+u*6.2)*fit
+   camera.fov=48
+   camera.position.copy(at).add(p.set(0,sin(pitch)*dist,cos(pitch)*dist))
+   camera.rotation.set(-pitch+.088+.055*u,0,.055*sin(.43*seconds),'YXZ')
+  }else if(t<7.85){
+   const u=smoothstep(t,3,7.85)
+   camera.fov=50
+   camera.position.copy(at).add(p.set(-.8+3.6*sin(u*PI),14.8-9.5*u,13.2).multiplyScalar(fit))
+   camera.lookAt(at.x+1.2,at.y+.66,at.z-3.4)
   }else if(t<10.65){
-   const u=smoothstep(t,6.1,10.65)
+   const u=smoothstep(t,7.85,10.65)
    camera.fov=48
    camera.position.copy(at).add(p.set(2.9-5.6*u,6.3-3.1*u,13.7).multiplyScalar(fit))
    camera.lookAt(0,at.y-1+u*2.2,z-2)
@@ -141,19 +153,27 @@ export function createEarthArrival(rig,index){
    camera.fov=47
    camera.position.set(-4.1*fit,3.1,z+11.8*fit)
    camera.lookAt(0,at.y+1.45,z-1)
-  }else{
+  }else if(t<20){
    const u=smoothstep(t,16.55,20)
    camera.fov=40
    camera.position.set((7.6-2.1*u)*min(1.7,fit),2.35+u*1.2,-30.8-min(10,(fit-1)*14))
    camera.lookAt(0,at.y+.72,z)
+  }else{
+   // From the hatch, at an adult's eye height. Keep hands clear of
+   // both the canopy and the subtitle margin.
+   const u=smoothstep(t,20,25),d=(4.55-1.01*u)*min(fit,1.88)
+   camera.fov=37
+   camera.position.set(5.37-.875*d,1.48+.13*u,-20.34+.484*d)
+   camera.lookAt(5.37,1.23+.19*u,-20.34)
   }
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
-  sky.update(t,ship,camera)
+  sky.update(t,ship,camera,seconds)
   renderer.setRenderTarget(null)
   renderer.render(scene,camera)
  }
  function dispose(){
+  city.dispose()
   port.dispose()
   sky.dispose()
   for(const item of resources)item.dispose()

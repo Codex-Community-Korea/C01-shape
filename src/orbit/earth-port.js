@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {makeEarthCrew} from './earth-crew.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const {PI,sin,cos}=Math;
@@ -20,7 +21,6 @@ export function makeEarthPort(scene) {
   const paint=new T.MeshStandardMaterial({roughness:.69,metalness:.13});
   const lamp=new T.MeshBasicMaterial({toneMapped:false});
   const blink=lamp.clone(), batches=new Map(), pose=new T.Object3D();
-  const waving=[],moving=new Set();
   function piece(geo,color,x,y,z,w,h,d,rz=0,mat=paint,rx=0,ry=0) {
     const id=geo.id+'-'+mat.id;
     if(!batches.has(id)) batches.set(id,{geo,mat,items:[]});
@@ -332,67 +332,19 @@ export function makeEarthPort(scene) {
     }
   }
 
-  // Two lines of ground crew. Waving arms pivot at the shoulder rather
-  // than moving the character or changing the timing of the flight.
-  function crew(x,z,s,i) {
-    const suit=i%2?0xe96a32:0x28788e;
-    for(const a of sides) {
-      pad(ink,x+a*.137,.43,z,.225,.75,.29,-a*.11);
-      pad(seam,x+a*.18,.115,z+.037,.279,.207,.4);
-    }
-    pad(suit,x,1.043,z,.61,.75,.41);
-    block(gold,x,1.19,z,.614,.113,.425);
-    oval(ink,x,1.4,z,.42,.29,.36);
-    oval(ivory,x,1.66,z,.624,.644,.629);
-    oval(glass,x-.112*s,1.673,z+.132,.538,.375,.472);
-    oval(cyan,x-.21*s,1.726,z+.285,.184,.075,.109,0,lamp);
-    pad(suit,x+.353*s,1.03,z,.194,.668,.243,s*.22);
-    oval(ivory,x+.43*s,.71,z,.195,.232,.196);
-    const arm=pad(suit,x,1.2,z,.193,.62,.196);
-    const glove=oval(ivory,x,1.2,z,.21,.234,.21);
-    moving.add(arm);moving.add(glove);
-    waving.push({x:x-.28*s,z:z+.027,s,arm,glove,i});
-  }
-  for(const s of sides)for(let i=0;i<6;i++)crew(s*(9.36+.19*sin(i)), -14-i*2.19, s, i);
-
-  const motionBatches=[];
+  const updateCrew=makeEarthCrew(root);
   for(const {geo,mat,items} of batches.values()) {
     const batch=new T.InstancedMesh(geo,mat,items.length);
-    let start=items.length,end=0;
     items.forEach((item,index)=>{
       batch.setMatrixAt(index,item.matrix);
       batch.setColorAt(index,new T.Color(item.color));
-      if(moving.has(item)){
-        item.batch=batch;item.index=index;
-        start=Math.min(start,index);end=index+1;
-      }
     });
-    if(end){
-      batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      motionBatches.push({attr:batch.instanceMatrix,offset:start*16,count:(end-start)*16});
-    }
     root.add(batch);
   }
   function update(t) {
     tide.value=t;
     blink.color.setScalar(.42+.58*Math.max(0,cos(t*6.2))**3);
-    for(const {x,z,s,arm,glove,i} of waving) {
-      const a=s*(.88+.47*sin(t*5.6+i*1.23));
-      for(const item of [arm,glove]){
-        const r=item===arm ? .285 : .63;
-        pose.position.set(x-r*sin(a),1.23+r*cos(a),z);
-        pose.rotation.set(0,0,a);
-        if(item===arm)pose.scale.set(.193,.62,.196);
-        else pose.scale.set(.21,.234,.21);
-        pose.updateMatrix();
-        item.batch.setMatrixAt(item.index,pose.matrix);
-      }
-    }
-    for(const {attr,offset,count} of motionBatches){
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(offset,count);
-      attr.needsUpdate=true;
-    }
+    updateCrew(t);
   }
   function dispose() {
     root.removeFromParent();

@@ -1,9 +1,8 @@
-// Cinematics: the crash intro, the helmet-off moment and the launch ending with the planet seen from space.
+// Cinematics: the crash intro, the first breath and the launch ending with the planet seen from space.
 import * as THREE from 'three';
 import { G, flag, has } from '../core/state.js';
 import { CURVE, clamp, lerp, near, rand, smooth } from '../core/constants.js';
 import { studyOn } from '../study.js';
-import { firstBreathExpression } from '../render/pilot-portrait.js';
 import { curveU } from '../render/curve.js';
 import { callsign } from './recovery.js';
 import { titleView } from '../render/title.js';
@@ -21,8 +20,8 @@ function breathe() {
   G.flags.delete(pendingBreath);
   G.player.helmetPopped = true;
   const { helmet, face } = G.player.model.parts;
-  helmet.visible = false;
-  face.visible = true;
+  helmet.visible = true;
+  face.visible = false;
 }
 
 // Frame a shoulder-height portrait from the open side of the suit. A tunnel
@@ -60,37 +59,23 @@ class FirstBreath {
       .map(obj => [obj, obj.visible]);
     G.ui.hud(false);
     G.ui.cineEl.classList.add('departure');
-    G.ui.cineText('테라포밍 완료', '루미　/　선장님, 헬멧을 벗어도 돼요.');
+    G.ui.cineText('테라포밍 완료', '루미　/　선장님, 외기 밸브를 열게요. 이제 화성의 공기를 마실 수 있어요.');
   }
 
   pose(dt) {
     const { t } = this, { model } = G.player;
-    const { torso, head, helmet, face } = model.parts;
-    const reach = ease(t, .48, 1.42);
-    const lift = ease(t, 1.52, 2.14);
-    const lower = ease(t, 2.12, 3.57);
+    const { torso, head } = model.parts;
+    const valve = ease(t,.48,1.52) - ease(t,1.94,3.1);
     const inhale = ease(t, 3.23, 4.38) - ease(t, 4.38, 5.97);
-    model.anim(dt, { t:G.t+t, grounded:true, lamp:G.sky.night > .3 && !lift });
+    model.anim(dt, { t:G.t+t, grounded:true });
     torso.position.y += .019 * inhale;
-    torso.rotation.set(.06 * reach - .115 * inhale, 0, 0);
-    head.position.y = this.headY - .056 * lift + .032 * lower;
-    head.rotation.set(.19 * lift - .07 * lower - .34 * inhale, -.12 * inhale, 0);
-    face.visible = lift > 0;
-
-    // Solve both gloves to the locking tabs. Lift clear of the crown before
-    // swinging forward, then cradle the shell at chest height during the breath.
-    const arc = 2.03 * lower;
-    const radius = .249 + .314 * lift - .13 * lower;
-    const elbow = -Math.acos((radius*radius - .277**2 - .295**2) / (2*.277*.295));
-    const shoulder = arc - Math.PI - Math.atan2(.295*Math.sin(elbow), .277+.295*Math.cos(elbow));
-    for (const { arm, forearm, side } of model.joints.arms) {
-      arm.rotation.set(lerp(.07, shoulder, reach), 0, side*.12*(1-reach));
-      forearm.rotation.x = lerp(-.21, elbow, reach);
-    }
-    const tilt = .38 * lower;
-    helmet.rotation.x = tilt;
-    helmet.position.set(0, .425 + radius*Math.cos(arc) - .12*Math.cos(tilt),
-      radius*Math.sin(arc) - .12*Math.sin(tilt));
+    torso.rotation.x = .06 * valve - .115 * inhale;
+    head.position.y = this.headY - .024 * valve;
+    head.rotation.set(.17 * valve - .28 * inhale, -.12 * inhale, 0);
+    // Touch the air intake, then lift the visor toward the skyline.
+    const {arm,forearm}=model.joints.arms[0];
+    arm.rotation.x=lerp(arm.rotation.x,-1.08,valve);
+    forearm.rotation.x=lerp(forearm.rotation.x,-1.98,valve);
   }
 
   update(dt) {
@@ -101,26 +86,12 @@ class FirstBreath {
     u.uLetter.value = ease(t, 0, .48) - ease(t, 6.02, 6.5);
     u.uFade.value = ease(t, 0, .2) - ease(t, .2, .54) + ease(t, 5.9, 6.2) - ease(t, 6.2, 6.5);
     if (t < .2) return;
-    if (t >= 3.18 && t < 5.54) {
-      this.expression ??= firstBreathExpression(parts.face);
-      // One slow blink as the chest rises. Pass through the resting
-      // expression at 4.4 s, then lift the corners on the exhale.
-      const blink = ease(t, 3.45, 3.64) - ease(t, 4.02, 4.33);
-      const smile = 2 * ease(t, 3.8, 5) - ease(t, 3.18, 3.55) - ease(t, 5, 5.54);
-      this.expression?.pose(blink, .6 * smile);
-    } else if (this.expression) {
-      this.expression.restore();
-      this.expression = null;
-    }
     if (t >= 6.2) {
       if (!this.restored) {
         this.restored = true;
         parts.head.position.y = this.headY;
-        parts.head.add(parts.helmet);
-        parts.helmet.position.set(0, 0, 0);
-        parts.helmet.rotation.x = 0;
         for (const [obj, visible] of this.visible) obj.visible = visible;
-        p.model.anim(.4, { t:G.t, grounded:true, aimPitch:p.pitch, helmetOff:true,
+        p.model.anim(.4, { t:G.t, grounded:true, aimPitch:p.pitch, helmetOff:false,
           tool:G.inv.selected(), carrying:p.carried.mesh.visible, lamp:G.sky.night > .3 });
         breathe();
         p.lamp.intensity = this.lamp;
@@ -142,7 +113,6 @@ class FirstBreath {
     if (!this.ready) {
       this.ready = true;
       for (const [obj] of this.visible) obj.visible = obj === group;
-      parts.torso.add(parts.helmet);
       p.lamp.intensity = 0;
       p.fill.position.copy(shot.at).addScaledVector(shot.dir, .94);
       p.fill.position.y += .51;
@@ -206,7 +176,7 @@ export class Cine {
     if (G.mode !== 'play' || !dt || this.cur || G.rally?.flying || G.paused || G.menu ||
         G.quests?.waiting || !has(pendingBreath)) return;
     // A save during a drive or flight carries the pending cue. Older
-    // breathable saves have already taken the helmet off and never replay.
+    // breathable saves have already opened the valve and never replay.
     const p = G.player;
     if (this.helmetDelay == null) {
       p.helmetPopped = false;

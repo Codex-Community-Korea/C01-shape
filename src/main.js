@@ -186,7 +186,10 @@ async function boot() {
     G.mode = report ? 'landing' : 'title';
     G.ui.titleEl.inert = false;
     if (!report && planet.pending) return location.reload();
-    if (!report) G.ui.titleEl.style.visibility = '';
+    if (!report) {
+      if (G.showcase===1) { G.showcase=0; G.noSave=false; }
+      G.ui.titleEl.style.visibility = '';
+    }
     applyQuality();
     if (!report) return loop(last,true);
     await prepareHull(report,hull);
@@ -300,18 +303,23 @@ function start(what, arg, saved) {
   if (restartOnLargerPlanet(what)) return;
   G.audio.init(); G.audio.resume();
   G.audio.setVolumes({ master: G.settings.volume, music: G.settings.music, sfx: G.settings.sfx });
-  if (what === 'new' || what === 'training' || what === 'classic') {
+  if (what === 'chapter') {
+    G.showcase=arg;
+    G.noSave=true;
+    if (arg===1) what='flyIn';
+  }
+  if (what === 'flyIn' || what === 'new' || what === 'training' || what === 'classic') {
     G.raceStory=what==='new';
     G.mode = 'orbit';
     G.ui.titleEl.inert = true;
     G.ui.titleEl.style.visibility = 'hidden';
     G.input.enabled = false;
-    G.orbit.open(what !== 'training', G.flight?.shipIndex);
+    G.orbit.open(what !== 'training', G.flight?.shipIndex, what==='flyIn');
     return;
   }
   G.cover?.dispose(); G.cover=null;
   G.ui.closeAll(false); G.ui.hideTitle();
-  if (what === 'chapter') { G.noSave = true; G.flight = null; }
+  if (what === 'chapter') G.flight = null;
   if (what !== 'continue' && G.worldFromSave) return freshWorld(what, arg);
   if (what === 'land') {
     const oldWreck = G.buildings.get('wreck');
@@ -349,11 +357,21 @@ function enterSurface(what, arg, saved) {
       G.ui.toast('저장 기록을 복원하지 못해 자동 저장을 껐습니다.', 'warn');
       G.quests.startChapter(0); }
   } else if (what === 'chapter') {
+    // Reuse the settlement and blue planet snapshots without renumbering saves.
+    arg = arg===2 ? 3 : 5;
     G.dayTime = 0.3; G.t = arg * 400;
     setupChapter(arg + 1);
     if (arg >= 3) G.flags.add('o2tank');
     G.player.resumeChapter();
     G.quests.startChapter(arg, { keepTime: true, resume: true });
+    if (G.showcase===2) {
+      // Look north across a free lot toward the skyline, leaving the farm clear.
+      const p=G.player;
+      p.spawnAt(113.5,G.world.floorY(113,122)+1,122.5);
+      p.yaw=.08; p.pitch=-.23; p.bodyYaw=p.yaw+Math.PI;
+      p.updateCamera(0);
+      G.buildings.startGhost('house');
+    }
     // The chapter button itself is a user gesture. Reuse it for controls.
     G.input.endFrame();
     G.input.lock();

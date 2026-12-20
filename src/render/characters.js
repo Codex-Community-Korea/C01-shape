@@ -5,7 +5,6 @@ import { studyOn } from '../study.js';
 import { buildFieldDrill } from './field-drill.js';
 import { createMiningPose } from './mining-pose.js';
 import { beat, createBootRig, createPilotStride } from './suit-motion.js';
-import { pilotPortrait } from './pilot-portrait.js';
 import { fitPilotShell } from './pilot-shell.js';
 import { createSuitBatches, hardware, suitBox, suitFinish } from './suit-batches.js';
 import { chestPanel, crownPanel, pressureFabric, visorFilm } from './suit-surfaces.js';
@@ -605,90 +604,6 @@ export function createAstronaut(opts = {}) {
 
   P.face = pivot(P.head, 0, 0, 0);
   P.face.visible = false;
-  if (pilot) {
-    const skin = new THREE.Color(opts.skin ?? '#c9906b').getHex();
-    const hair = new THREE.Color(opts.hair ?? '#302622').getHex();
-    const portrait = cachedGeo(`eva:portrait:${skin}:${hair}`, () => pilotPortrait(skin, hair));
-    add(P.face, portrait, hardware, 0, 0, 0);
-  } else {
-    P.face.scale.set(1.04, 1.12, 1.03);
-    const skinColor = new THREE.Color(opts.skin ?? '#c9906b');
-    const skin = physical(skinColor.getHex(), {
-      roughness: 0.63, metalness: 0, sheen: 0.36, sheenColor: '#c9826d', sheenRoughness: 0.8,
-      clearcoat: 0.15, clearcoatRoughness: 0.71,
-    });
-    const lips = std(skinColor.clone().lerp(new THREE.Color('#7c3a37'), 0.31).getHex(), { roughness: 0.63 });
-    const sockets = std(skinColor.clone().lerp(new THREE.Color('#3e2723'), 0.38).getHex(), { roughness: 0.82 });
-    const hair = std(opts.hair ?? '#302622', { roughness: 0.81 });
-    const sclera = std('#c7beb0', { roughness: 0.48 });
-    const iris = std('#38413a', { roughness: 0.37 });
-    for (const detail of [lips, sockets, sclera, iris]) finishes.set(detail, hardware);
-    add(P.face, cylinder(0.045, 0.055, 0.097, 10), skin, 0, 0.03, 0);
-    const contours = [
-      [0, 0.046, 0.041], [0.027, 0.049, 0.042], [0.045, 0.063, 0.021],
-      [0.059, 0.083, 0.015], [0.07, 0.108, 0.008], [0.077, 0.135, 0],
-      [0.079, 0.166, -0.006], [0.079, 0.194, -0.008], [0.065, 0.228, -0.009],
-      [0.04, 0.248, -0.013], [0, 0.253, -0.015],
-    ];
-    const faceDepth = (r, z, center) => {
-      const front = r > 0 ? Math.max(0, z / r) : 0;
-      return z * (z > 0 ? 0.95 : 1.12) + center + r * 0.22 * front * (1 - front);
-    };
-    const skull = cachedGeo('eva:skull', () => {
-      const geo = new THREE.LatheGeometry(contours.map(([r, y]) => new THREE.Vector2(r, y)), 20);
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const [r, , center] = contours[i % contours.length];
-        pos.setZ(i, faceDepth(r, pos.getZ(i), center));
-      }
-      geo.computeVertexNormals();
-      const normal = geo.attributes.normal;
-      const first = new THREE.Vector3(), last = new THREE.Vector3();
-      for (let i = 0; i < contours.length; i++) {
-        const j = normal.count - contours.length + i;
-        first.fromBufferAttribute(normal, i).add(last.fromBufferAttribute(normal, j)).normalize();
-        normal.setXYZ(i, first.x, first.y, first.z);
-        normal.setXYZ(j, first.x, first.y, first.z);
-      }
-      return geo;
-    });
-    add(P.face, skull, skin, 0, 0, 0);
-    const hairCap = cachedGeo('eva:hair', () => {
-      const geo = new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      const { position, uv } = geo.attributes;
-      for (let i = 0; i < position.count; i++) {
-        const phi = uv.getX(i) * Math.PI * 2;
-        const front = Math.sin(phi);
-        const hairline = 0.153 + front * 0.047 + Math.cos(phi) * front * 0.014;
-        const v = 1 - uv.getY(i);
-        const y = 0.253 - (0.253 - hairline) * v ** 2;
-        const hi = contours.findIndex(([, height]) => height >= y);
-        const [r0, y0, z0] = contours[hi - 1];
-        const [r1, y1, z1] = contours[hi];
-        const f = (y - y0) / (y1 - y0);
-        const r = THREE.MathUtils.lerp(r0, r1, f);
-        const center = THREE.MathUtils.lerp(z0, z1, f);
-        const bulk = 0.008 * Math.min(1, v * 6);
-        position.setXYZ(i, -(r + bulk) * Math.cos(phi), y + 0.009 * (1 - v),
-          faceDepth(r, r * front, center) + bulk * front);
-      }
-      geo.computeVertexNormals();
-      return geo;
-    });
-    add(P.face, hairCap, hair, 0, 0, 0);
-    for (const side of [-1, 1]) {
-      oval(P.face, skin, side * 0.075, 0.123, -0.001, 0.012, 0.025, 0.015, sphere(1, 7, 4));
-      oval(P.face, sockets, side * 0.03, 0.152, 0.067, 0.016, 0.007, 0.007, sphere(1, 6, 4)).rotation.y = side * 0.26;
-      oval(P.face, sclera, side * 0.03, 0.152, 0.071, 0.0125, 0.0043, 0.004, sphere(1, 6, 4)).rotation.y = side * 0.26;
-      oval(P.face, iris, side * 0.029, 0.152, 0.0748, 0.0044, 0.0042, 0.0017, sphere(1, 6, 4));
-      tube(P.face, hair, [[side * 0.015, 0.168, 0.073], [side * 0.029, 0.171, 0.071],
-        [side * 0.044, 0.167, 0.062]], 0.0022, 5);
-    }
-    oval(P.face, skin, 0, 0.131, 0.073, 0.012, 0.026, 0.015, sphere(1, 7, 4)).rotation.x = -0.27;
-    oval(P.face, skin, 0, 0.119, 0.083, 0.015, 0.009, 0.011, sphere(1, 7, 4));
-    tube(P.face, lips, [[-0.022, 0.092, 0.066], [-0.009, 0.091, 0.077], [0, 0.09, 0.079],
-      [0.009, 0.091, 0.077], [0.022, 0.092, 0.066]], 0.0031, 7);
-  }
 
   P.armL = pivot(P.torso, 0.222, 0.425, 0);
   P.armR = pivot(P.torso, -0.222, 0.425, 0);
@@ -927,8 +842,8 @@ export function createAstronaut(opts = {}) {
     const air = !o.grounded;
     P.drill.visible = o.tool === 'drill';
     P.blaster.visible = o.tool === 'blaster';
-    P.helmet.visible = !o.helmetOff;
-    P.face.visible = !!o.helmetOff;
+    P.helmet.visible = true;
+    P.face.visible = false;
     lampLevel = smooth(lampLevel, o.lamp ? 24 : 0);
     const level = Math.round(lampLevel);
     if (level !== P.lamp.userData.level) {

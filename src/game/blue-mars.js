@@ -8,13 +8,13 @@ import { growTree } from '../world/trees.js';
 
 export const blueMars = {
   key:'blue_mars', name:'푸른 화성', mood:'city',
-  steps:[{get text() {
+  steps:[{wp:q=>q.padWp(), get text() {
     const engine=G.quests?.climate;
     if(G.input?.touchMode) return engine?.paving
       ? '포장 중 '+engine.meters+' m · 더보기에서 도로 포장 끄기'
-      : '더보기에서 기후 코어 가동 · 도로 포장 · 수상 보드';
+      : '일시정지 → 지구 귀환 · 더보기에서 기후 코어와 포장';
     return engine?.paving ? '포장 중 '+engine.meters+' m · 마침표(.)로 끄기 · Enter 기후 코어'
-      : 'Enter 기후 코어 · 마침표(.) 도로 포장 · R 수상 보드';
+      : 'K 지구 귀환 · Enter 기후 코어 · 마침표(.) 포장 · R 보드';
   }}],
 };
 

@@ -27,15 +27,15 @@
 }
 .chapterCopy { display:block; padding:12px 13px 15px; font-size:19px }
 .chapterPicker em { font:600 13px/1.4 var(--font); color:#ffb77d; margin-left:9px; display:inline-block }
-.chapterPicker #chsel small { color:#cfdae5; font:400 14px/1.5 var(--font); margin-top:6px }
+.chapterPicker #chsel small { display:block; color:#cfdae5; font:400 14px/1.5 var(--font); margin-top:6px }
 .chapterPicker .fieldGuide { margin-top:13px; text-align:center; font-size:13px }
 @media(min-width:921px) {
-  .chapterPicker #chsel img { height:clamp(80px,14vh,150px); aspect-ratio:auto }
+  .chapterPicker #chsel img { height:clamp(142px,24vh,222px); aspect-ratio:auto }
   .chapterCopy { padding:8px 12px }
   .chapterPicker #chsel small { margin-top:3px; line-height:1.4 }
 }
 @media(max-width:920px) {
-  .chapterPicker #chsel { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .chapterPicker #chsel { grid-template-columns:1fr }
   .chapterPicker #chsel .tbtn { display:grid; grid-template-columns:34% 1fr }
   .chapterPicker #chsel img { height:100%; aspect-ratio:auto; min-height:105px }
   .chapterCopy { padding:9px; font-size:17px }

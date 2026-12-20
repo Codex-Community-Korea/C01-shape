@@ -413,7 +413,7 @@ export class UI {
         chapter:o.querySelector('.chap'), text:o.querySelector('.txt'), bar:o.querySelector('.pbar'),
         fill:o.querySelector('.pbar i'), count:o.querySelector('.pt'), distance:o.querySelector('.dist')
       };
-      setText(parts.chapter,st.title ?? `CHAPTER ${G.quests.ci + 1} · ${ch.name}`);
+      setText(parts.chapter,st.title ?? `CHAPTER ${G.showcase || G.quests.ci + 1} · ${ch.name}`);
       if (parts.source !== st.text || parts.touch !== G.input.touchMode) {
         parts.source = st.text;
         parts.touch = G.input.touchMode;
@@ -776,6 +776,10 @@ export class UI {
       // Some hosts send Escape without releasing pointer lock. openPause
       // also unlocks the cursor, and onLock ignores the already open panel.
       else this.openPause();
+      return;
+    }
+    if(c==='KeyK' && G.showcase===3 && !this.overlay && !G.buildings.ghost){
+      this.returnShip();
       return;
     }
     if(c==='KeyT' && G.expedition && !G.buildings.ghost){
@@ -1779,6 +1783,12 @@ export class UI {
     const p = this.panel('정착 캠페인 사진', b, 'wide journeyWindow');
     this.open('journey', p);
   }
+  returnShip() {
+    const pad=G.buildings.get('launchpad');
+    if (!pad) return this.toast('우주 발사대가 필요합니다.', 'warn');
+    if (this.overlay) this.closeAll(false);
+    this.openBuilding(pad);
+  }
   openPause() {
     const b = h('div', 'pauseActions');
     const icon = path => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
@@ -1796,6 +1806,7 @@ export class UI {
       notice.textContent = msg;
     };
     btn('계속하기', icon('M6 4v16l13-8z'), () => this.closeAll(true), 'resume');
+    if (G.showcase===3) btn('지구 귀환', IC.rocket, () => this.returnShip());
     if (!G.testDeck?.demo) btn('비행 훈련', IC.rocket, () => {
       if(!G.noSave && !G.save.save()) return report('저장하지 못해 훈련으로 이동하지 않았습니다.');
       this.closeAll(false);this.hud(false);
@@ -1991,7 +2002,7 @@ export class UI {
       ...(hasSave?['마지막으로 저장한 화성 기지에서 재개합니다.　'+W+' × '+W+' m']:[]),
       '기체를 골라 화성으로 향합니다. 불시착하면 광물로 기체를 개조하세요.',
       '10개 항로에서 레이스, 자유 비행, 도킹을 연습합니다.',
-      '불시착부터 푸른 화성까지, 여섯 챕터에서 기지를 짓고 완성된 도시를 탐험하세요.'
+      '화성 불시착 · 정착지 건설 · 지구 귀환 중 한 장면을 바로 시작합니다.'
     ];
     const hint=t.querySelector('.modeHint');
     const highlight=i=>{
@@ -2015,7 +2026,7 @@ export class UI {
       }
       this.closeAll(false);cb('classic');
     };
-    const body = chapterPicker([...CHAPTERS,blueMars], i => {
+    const body = chapterPicker(i => {
       this.closeAll(false);
       cb('chapter', i);
     }, classic);

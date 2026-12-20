@@ -1,31 +1,57 @@
-// A single instanced batch for all the pressure trays, plants and water jets.
+// Reuse one instanced batch per shape for the whole field.
 import * as T from 'three';
 import { G } from '../core/state.js';
 import { near, clamp, MIN_POWER } from '../core/constants.js';
 import { curveObject } from './curve.js';
 import { uploadParticleRange } from './particle-upload.js';
 
+// A tapered blade with a raised midrib and a falling tip. Its origin is
+// the petiole so growth, rotation and wind keep it attached to the stalk.
+function blade() {
+  const geo=new T.BufferGeometry(), verts=[], index=[];
+  for(let j=0;j<=8;j++) {
+    const u=j/8, width=.49*Math.sin(Math.PI*u)**.78;
+    const lift=u*(1.34-1.25*u);
+    for(let k=-1;k<=1;k++) verts.push(u,lift-Math.abs(k)*width*.22,k*width);
+    if(j) for(let k=0;k<2;k++) {
+      const i=(j-1)*3+k;
+      index.push(i,i+1,i+3,i+3,i+1,i+4);
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class CropBeds {
   constructor(scene,capacity) {
     const material=new T.MeshStandardMaterial({roughness:.75});
-    // Per tray: 3 base, 14 plant, 7 supply and 8 sprinkler boxes. One shared cursor.
-    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),material,capacity*32+4);
-    this.mesh.count=0;
+    const batch=(geo,count,mat=material)=>{
+      const mesh=new T.InstancedMesh(geo,mat,count);
+      mesh.count=0;
+      scene.add(curveObject(mesh));
+      return mesh;
+    };
+    this.mesh=batch(new T.BoxGeometry(),capacity*13+4);
+    this.stems=batch(new T.CylinderGeometry(.32,.5,1,7),capacity*2);
+    this.leaves=batch(blade(),capacity*12,new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.65}));
+    this.round=batch(new T.SphereGeometry(.5,10,7),capacity*9);
+    this.batches=[this.mesh,this.stems,this.leaves,this.round];
     this.pose=new T.Object3D();
     this.tint=new T.Color();
-    scene.add(curveObject(this.mesh));
   }
-  box(x,y,z,w,h,d,color,tilt=0) {
-    const p=this.pose, i=this.mesh.count++;
+  box(x,y,z,w,h,d,color,tilt=0,mesh=this.mesh,yaw=0) {
+    const p=this.pose, i=mesh.count++;
     p.position.set(this.x+x,this.y+y,this.z+z);
     p.scale.set(w,h,d);
-    p.rotation.z=tilt;
+    p.rotation.set(0,yaw,tilt,'YXZ');
     p.updateMatrix();
-    this.mesh.setMatrixAt(i,p.matrix);
-    this.mesh.setColorAt(i,this.tint.set(color));
+    mesh.setMatrixAt(i,p.matrix);
+    mesh.setColorAt(i,this.tint.set(color));
   }
   draw(plots,target,player,time) {
-    this.mesh.count=0;
+    for(const mesh of this.batches) mesh.count=0;
     for(const b of plots) {
       this.x=near(b.x+.5,player.x);
       this.y=b.y+1;
@@ -37,20 +63,27 @@ export class CropBeds {
       this.box(0,.12,.495,.76,.064,.04,b.auto?0x12f9f2:g===1?0xffdf42:0xf87031);
       for(const side of [-1,1]) {
         const x=side*.21, z=side*.12;
-        const size=.08+g*.92;
+        const size=.16+g*.84;
         const corn=b.crop==='corn', potato=b.crop==='potato';
-        const h=(corn?1.42:potato ? .49:.94)*size;
-        this.box(x,.23+h/2,z,.072,h,.072,0x559331);
-        for(let j=0;j<4;j++) {
-          const sign=j%2?1:-1;
-          this.box(x+sign*.105*size,.23+h*(.38+j*.15),z+sign*.06,
-            size*(corn ? .36:.26),.085*size,.19*size,j%2?0x97df34:0x44ac45,sign*.52);
+        const h=(corn?1.2:potato ? .49:.93)*size;
+        const width=(corn ? .046:.033)*Math.sqrt(size);
+        this.box(x,.23+h/2,z,width,h,width,0x65933b,0,this.stems);
+        const phase=b.x*1.73+b.z*.8+side;
+        for(let j=0;j<6;j++) {
+          const angle=phase+j*(corn?3.06:2.4);
+          const sway=.065*Math.sin(time*1.9+phase+j*.57);
+          const len=(corn ? .35:potato ? .25:.21)*size*(1-j*.055);
+          this.box(x,.23+h*(.21+j*.14),z,len,len*.88,len*(corn ? .27:.67),
+            [0x338149,0x54a644,0x92be43][j>>1],.03+j*.06+sway,this.leaves,angle);
         }
         const fruit=clamp((g-.38)*1.85,0,1);
         if(fruit>0) for(const sign of [-1,1]) {
-          const y=potato ? .28:.23+h*(.64+sign*.11);
-          this.box(x+sign*.095,y,z+.095,.16*fruit,(corn ? .32:.15)*fruit,.17*fruit,
-            corn?0xffcc24:potato?0xf5b057:g>.72?0xff3520:0xff9e22,corn?sign*.3:0);
+          const y=potato ? .257:.23+h*(.61+sign*.11);
+          const r=(corn ? .12:potato ? .167:.15)*fruit;
+          this.box(x+sign*(corn ? .06:.074)*size,y,z+(potato ? .095:.045)*size,r,
+            r*(corn?2.56:potato ? .78:.95),r*(potato ? .86:1),
+            corn?0xffcd46:potato?0xdca456:g>.72?0xf23824:0xf7a435,
+            corn?-sign*.28:sign*.18,this.round,phase);
         }
       }
       // A blue inlet and amber bus are visible along both edges of a row.
@@ -71,7 +104,7 @@ export class CropBeds {
         this.box(sweep,1.48,-.4,.2,.09,.2,0x04dfef);
         for(let k=0;k<5;k++) {
           const t=(time*1.5+k/5)%1;
-          this.box(sweep*(1-t),1.4-t*1.12,-.37+.73*t,.045,.078,.045,0x72ecff);
+          this.box(sweep*(1-t),1.4-t*1.12,-.37+.73*t,.045,.078,.045,0x72ecff,0,this.round);
         }
       }
     }
@@ -84,9 +117,11 @@ export class CropBeds {
         this.box(0,0,s,1,.065,.065,0x52ff9a);
       }
     }
-    this.mesh.visible=this.mesh.count>0;
-    uploadParticleRange(this.mesh.instanceMatrix,this.mesh.count);
-    uploadParticleRange(this.mesh.instanceColor,this.mesh.count);
+    for(const mesh of this.batches) {
+      mesh.visible=mesh.count>0;
+      uploadParticleRange(mesh.instanceMatrix,mesh.count);
+      uploadParticleRange(mesh.instanceColor,mesh.count);
+    }
   }
 
   // Diagnostic overlay only while farming. Follow one bed so a whole field

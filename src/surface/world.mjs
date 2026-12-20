@@ -10,7 +10,7 @@ import {createGarage} from './garage.mjs'
 import {createExtractor} from '../art/extractor.mjs'
 import {createOutpost} from '../art/outpost.mjs'
 import {createWork,cargo,checklist,affordable} from './work.mjs'
-import {labels,resources} from './economy.mjs'
+import {labels,resources,costs} from './economy.mjs'
 import {pinpoint} from '../interface/nav.mjs'
 import {createDust} from '../art/touchdown.mjs'
 import {createCrew} from '../art/crew.mjs'
@@ -59,17 +59,18 @@ export function createWorld({radio,tune,open}){
   let boarding=dock(),hour,yaw,pitch,height
   const ramp=createRamp(boarding.ramp), fill=new HemisphereLight(0xcbdfff,0x904877,.3)
   scene.add(kite.root,crew.pilot,crew.lumi,ramp,fill)
-  function reset(){
-    work.reset()
-    trip.reset()
+  function reset(saved){
+    work.reset(saved?.economy)
+    if(saved?.tracking&&Object.hasOwn(costs,saved.tracking))work.track(saved.tracking)
+    trip.reset(saved?.expedition)
     residents.reset()
     base.reset()
-    nature.reset()
+    nature.reset(saved?.nature)
     scanner.reset()
     garage.view.reset()
     dust.reset()
     boarding=dock()
-    hour=7.7
+    hour=saved?.hour??7.7
     yaw=-.66
     pitch=.29
     height=0
@@ -266,6 +267,35 @@ export function createWorld({radio,tune,open}){
       bag:work.economy.bag,repaired:work.economy.repaired,upgrades:work.economy.upgrades,
       tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null}
   }
+  function checkpoint(stage='surface'){
+    const seated=boarding.phase==='seated'||boarding.phase==='boarding'
+    const p=seated?boarding.seat:boarding.phase==='exiting'?boarding.ramp.end:boarding.pilot
+    return {seed:ground.seed,stage,hour,player:{x:p.x,z:p.z,yaw:trip.riding?trip.yaw:rig.heading,seated},
+      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save()}
+  }
+  function restore(saved){
+    reset(saved)
+    const p=boarding.pilot,s=saved.player
+    if(!s.seated||trip.riding){
+      boarding.phase='walking'
+      const x=wrap(s.x),z=wrap(s.z)
+      Object.assign(p,{x,z,y:ground.height(x,z),heading:s.yaw,grounded:true})
+      Object.assign(boarding.lumi,{x:x+.93,y:p.y+1.65,z:z-.45})
+      if(trip.riding)garage.view.follow(p,trip.yaw,0,empty)
+      else{
+        stepBoarding(boarding,empty,1/60,s.yaw)
+        rig.update(p,s.yaw,empty,1/60,tune.response,false,ground.height)
+        yaw=-rig.heading
+      }
+    }else frameCamera()
+    work.focus(boarding)
+    nature.step(p,0,trip.riding)
+  }
+  function stamp(){
+    const e=work.economy
+    return [boarding.phase,e.depleted.length,e.repaired,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,
+      nature.state.observed,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
+  }
   function recover(){
     trip.recover(boarding)
     work.cancel()
@@ -281,5 +311,5 @@ export function createWorld({radio,tune,open}){
     radio.play(result.ok?'build':'error')
     return result
   }
-  return {scene,camera,trip,chart:()=>chart(boarding.pilot,trip,nature.state),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
+  return {scene,camera,checkpoint,restore,stamp,trip,chart:()=>chart(boarding.pilot,trip,nature.state),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
 }

@@ -278,10 +278,21 @@ export function makeEarthCrew(root) {
   key.position.set(2.86,3.33,-18.55);
   // Keep the shader light count stable as the reception detail comes into view.
   root.add(key);
-  return function update(t) {
+  // Port-local bounds include both walking lanes, raised arms and foot shadows.
+  const bounds=new T.Box3(new T.Vector3(-12,-1,-30),new T.Vector3(12,4,-11));
+  const frustum=new T.Frustum();
+  let poseTime;
+  return function update(t,camera) {
     key.intensity=23*smooth(t,16.2,19.53);
     group.visible=t>11;
-    if(!group.visible)return;
+    if(group.visible && camera) {
+      group.updateWorldMatrix(true,false);
+      matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld);
+      group.visible=frustum.setFromProjectionMatrix(matrix).intersectsBox(bounds);
+    }
+    // The ending holds its final pose while the camera can still resize.
+    if(!group.visible || poseTime===t)return;
+    poseTime=t;
     for(const animate of people)animate(t);
     for(const {mesh,items} of batches.values()) {
       for(let i=0;i<items.length;i++) {

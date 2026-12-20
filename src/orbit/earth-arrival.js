@@ -118,7 +118,7 @@ export function createEarthArrival(rig,index){
   // The final point of view is inside the open hatch, looking out.
   ship.visible=t<20
   portRoot.visible=seconds>=12
-  if(portRoot.visible){port.update(t);city.update(t)}
+  if(portRoot.visible)city.update(t)
   sun.intensity=3.8-3.24*dock
   rim.intensity=2.2+1.15*dock
   fill.intensity=1.6+.38*dock
@@ -168,6 +168,7 @@ export function createEarthArrival(rig,index){
   }
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
+  if(portRoot.visible)port.update(t,camera)
   sky.update(t,ship,camera,seconds)
   renderer.setRenderTarget(null)
   renderer.render(scene,camera)

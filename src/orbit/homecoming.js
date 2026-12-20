@@ -218,6 +218,47 @@ function transmission(root,report,skip){
 
 export function homecoming({rig,ix},environment,root,report){
   const still=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let intro=still?null:prologue(rig,ix,environment,report);
+  let elapsed=still?ARRIVAL:0,movie;
+  let link=still?null:transmission(root,report,skip);
+  let idle=0,lastAspect,lastWidth,lastHeight;
+  function skip(){
+    elapsed=Math.max(elapsed,ARRIVAL);
+    link?.close();link=null;
+    const result=root.querySelector('.ending');
+    if(result)result.style.animation='none';
+  }
+  return {
+    skip,
+    draw(renderer,dt){
+      if(!still)elapsed=Math.min(ARRIVAL,elapsed+dt);
+      if(link&&elapsed>=ARRIVAL)skip();
+      link?.update(elapsed);
+      const aspect=innerWidth/innerHeight;
+      // Give the two offline terrain images a head start before re-entry.
+      if(!movie&&elapsed>=PROLOGUE-2)movie=createEarthArrival(rig,ix);
+      if(elapsed<PROLOGUE)return intro.draw(renderer,dt,elapsed,aspect);
+      if(intro){
+        intro.dispose();
+        intro=null;
+      }
+      // Refresh the frozen shot at 2 Hz, or immediately after a resize
+      // or an explicit redraw. The approach and welcome play at full speed.
+      if(elapsed===ARRIVAL){
+        const {width,height}=renderer.domElement;
+        idle+=dt;
+        if(dt>0&&idle<.5-1e-8&&aspect===lastAspect&&width===lastWidth&&height===lastHeight)return;
+        idle=0;lastAspect=aspect;lastWidth=width;lastHeight=height;
+      }
+      movie.render(renderer,elapsed-PROLOGUE,aspect);
+    },
+    dispose(){
+      link?.close();intro?.dispose();movie?.dispose();
+    }
+  };
+}
+
+function prologue(rig,ix,environment,report){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.025,4000);
   scene.environment=environment;scene.environmentIntensity=.52;
   scene.background=new T.Color(0x030913);
@@ -234,34 +275,14 @@ export function homecoming({rig,ix},environment,root,report){
   field.setAttribute('position',new T.Float32BufferAttribute(stars,3));
   sky.add(new T.Points(field,new T.PointsMaterial({size:1.4,sizeAttenuation:false,color:0x9db8d5})));
   const map=chart(),globe=earth(scene,map);
-  const pass=orbitPass(scene,sky,ship,ix,still);
+  const pass=orbitPass(scene,sky,ship,ix,false);
   const g={mission:'escape',result:{win:true},lumiReturn:true,reentry:0};
   camera.add(pilot);
-  if(!still)cabin(pilot,ix,report.surveySignals||0);
-  const lumi=still?null:makeLumi(scene,g,pilot);
-  let elapsed=still?ARRIVAL:0,movie;
-  let link=still?null:transmission(root,report,skip);
-  function skip(){
-    elapsed=Math.max(elapsed,ARRIVAL);
-    link?.close();link=null;
-    const result=root.querySelector('.ending');
-    if(result)result.style.animation='none';
-  }
+  cabin(pilot,ix,report.surveySignals||0);
+  const lumi=makeLumi(scene,g,pilot);
   return {
-    skip,
-    draw(renderer,dt){
-      if(!still)elapsed=Math.min(ARRIVAL,elapsed+dt);
-      if(link&&elapsed>=ARRIVAL)skip();
-      link?.update(elapsed);
-      const aspect=camera.aspect=innerWidth/innerHeight;
-      // Decode the geographical sheets before entry, outside the first
-      // visible terrain frame. A skip never waits for network or a timer.
-      if(!movie&&elapsed>=PROLOGUE-2)movie=createEarthArrival(rig,ix);
-      if(elapsed>=PROLOGUE){
-        renderer.setRenderTarget(null);
-        movie.render(renderer,elapsed-PROLOGUE,aspect);
-        return;
-      }
+    draw(renderer,dt,elapsed,aspect){
+      camera.aspect=aspect;
       const interior=elapsed<CUT;
       const t=Math.max(0,elapsed-CUT);
       pilot.visible=interior;ship.visible=!interior;
@@ -292,7 +313,7 @@ export function homecoming({rig,ix},environment,root,report){
       renderer.render(scene,camera);
     },
     dispose(){
-      link?.close();lumi?.dispose();movie?.dispose();
+      lumi.dispose();
       pass.dispose();ship.removeFromParent();map.dispose();
       const owned=new Set();
       scene.traverse(o=>{

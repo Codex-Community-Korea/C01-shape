@@ -145,7 +145,7 @@ class SurveySession {
     this.ice=false;
     this.mined=G.stats.mined;
     if(G.mode!=='play' || dt<=0 || G.menu || G.paused || player.dead || G.testMode ||
-       G.photoCam || G.filmMode || G.ui.hudEl.style.opacity==='0' || !input.locked || G.buildings.ghost) {
+       G.photoCam || G.filmMode || G.ui.hudEl.style.opacity==='0' || !(input.locked || input.touchMode && input.fieldKeys) || G.buildings.ghost) {
       this.hold=0;
       return this.display.hide();
     }

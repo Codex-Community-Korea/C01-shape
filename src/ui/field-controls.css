@@ -1,0 +1,73 @@
+/* Keep the canvas as the target between controls, including during two-thumb play. */
+#fieldControls {
+  position:absolute; inset:0; pointer-events:none; z-index:8;
+  --field-left:max(8px,env(safe-area-inset-left));
+  --field-right:max(8px,env(safe-area-inset-right));
+  --field-bottom:max(10px,env(safe-area-inset-bottom));
+}
+#fieldControls[hidden] { display:none }
+#fieldControls button, #fieldControls .fieldStick {
+  touch-action:none; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none;
+  pointer-events:auto; color:white; border:1px solid #b3d1de88;
+  background:#101b24d9; box-shadow:0 2px 5px #0004;
+}
+#fieldControls button {
+  padding:0; min-width:0; font:650 13px/1.2 var(--font); border-radius:14px;
+  user-select:none; word-break:keep-all;
+}
+#fieldControls .fieldPause {
+  position:absolute; top:max(6px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
+}
+#fieldControls .fieldPause svg { width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:4px }
+#fieldControls .fieldStick {
+  display:grid; place-items:center; position:absolute; left:var(--field-left); bottom:var(--field-bottom);
+  width:104px; height:104px; border-radius:50%; border-color:#c7f3ff88;
+  background:radial-gradient(circle,#10202b59 57%,#b2e7ff39 58% 59%,#0b182087 60%);
+}
+#fieldControls .fieldStick::before {
+  content:''; position:absolute; top:6px; width:10px; height:10px;
+  border-top:3px solid #a6f8ff; border-left:3px solid #a6f8ff; transform:rotate(45deg);
+}
+#fieldControls .knob {
+  display:block; width:43px; height:43px; border:2px solid #b5f6ff;
+  border-radius:50%; background:#4b8f9ec7; box-shadow:0 2px 5px #0006;
+}
+#fieldControls .fieldPad {
+  position:absolute; bottom:var(--field-bottom); right:var(--field-right); display:grid; gap:4px;
+  grid-template-columns:repeat(3,44px); grid-auto-rows:48px;
+}
+#fieldControls .fieldFire { color:#21190c; background:var(--k-amber); border-color:#ffdea0; font-size:15px }
+#fieldControls .fieldMenu,#fieldControls .fieldAux { color:#9eeefe }
+#fieldControls button:disabled { opacity:.45 }
+#fieldControls button.held,#fieldControls button:active,#fieldControls .held .knob {
+  background:#d8faff; color:#081a23; border-color:white; box-shadow:0 0 8px #78e6ff99;
+}
+#hud.touchField:not(.driving) #hotbar {
+  pointer-events:auto; touch-action:pan-x; overscroll-behavior:contain; scrollbar-width:none;
+  position:absolute; bottom:max(10px,env(safe-area-inset-bottom)); top:auto; z-index:7;
+  display:flex; max-width:calc(100% - 276px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  left:calc(50% - 18px)!important; right:auto!important; transform:translateX(-50%)!important;
+  width:max-content; padding:2px; gap:3px; overflow:auto hidden;
+  border-radius:11px; background:#06131a70;
+}
+#hud.touchField #hotbar .slot { flex:none; width:43px; height:43px; margin:0; border-radius:9px }
+#hud.touchField #hotbar .slot.unused { display:none }
+#hud.touchField #hotbar .slot.sel { box-shadow:inset 0 0 0 2px var(--k-amber) }
+#hud.touchField #hotbar .slot :is(.k,.n) { font-size:12px; line-height:1 }
+#hud.touchField #hotbar .slot img { max-width:74%; max-height:74% }
+#hud.touchField #selname { display:none }
+#hud.touchField.driving #hotbar { display:none }
+@media(max-width:499px) {
+  #fieldControls .fieldPause { left:auto; right:var(--field-right); transform:none }
+  #hud.touchField:not(.driving) #hotbar {
+    left:50%!important; max-width:calc(100% - 18px);
+    bottom:calc(max(10px,env(safe-area-inset-bottom)) + 109px);
+  }
+}
+@media(min-width:900px) and (min-height:600px) {
+  #fieldControls .fieldPad { grid-template-columns:repeat(3,58px); grid-auto-rows:55px; gap:6px }
+  #fieldControls .fieldStick { width:124px; height:124px }
+  #fieldControls button { font-size:15px }
+  #hud.touchField:not(.driving) #hotbar { max-width:calc(100% - 406px) }
+}

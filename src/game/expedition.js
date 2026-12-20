@@ -325,8 +325,9 @@ export class Expedition {
     this.engine?.setVolume(.14+Math.abs(this.speed)*.016);
     this.engine?.setPitch(.7+Math.abs(this.speed)*.05);
     const P=G.player, m=I.mouse, sens=.0022*G.settings.sens;
-    this.look=I.locked && m.dx?this.look-m.dx*sens:damp(this.look,0,gas?3:0,dt);
-    P.pitch=clamp(P.pitch-(I.locked?m.dy*sens*(G.settings.invertY?-1:1):0),-1.06,.22);
+    const lookActive=I.locked || I.touchMode && I.fieldKeys;
+    this.look=lookActive && m.dx?this.look-m.dx*sens:damp(this.look,0,gas?3:0,dt);
+    P.pitch=clamp(P.pitch-(lookActive?m.dy*sens*(G.settings.invertY?-1:1):0),-1.06,.22);
     this.sync();
     if(this.body.grounded && Math.abs(this.speed)>4 && Math.random()<dt*24 && waterDepth(this.p.y,G.water?.level)<=0) {
       G.particles.emit({x:P.p.x-fx*1.35,y:this.p.y+.32,z:P.p.z-fz*1.35,vx:-fx,vy:1,vz:-fz,life:.65,size:.4,size1:1.55,color:[.78,.42,.25],gravity:.5,alpha:.32});

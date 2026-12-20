@@ -1,0 +1,59 @@
+/* The build panel owns the only scroll area. Keep the placement or repair
+   notice with the tabs so it cannot obscure a card when the list grows. */
+@media (max-width:760px), (max-height:480px) {
+  .panel:has(.bcards) { width:min(1100px,96vw); max-height:95vh }
+  .panel:has(.bcards) .ph.withLumi { padding:6px 12px }
+  .panel:has(.bcards) .ph .x { min-height:38px }
+  .panel .pb:has(.bcards) {
+    display:block; padding:8px 10px 12px; overflow:auto;
+    overscroll-behavior:contain; scroll-padding-block:8px;
+  }
+  .panel .col:has(> .bcards) {
+    display:grid; grid-template-columns:minmax(0,1fr); row-gap:6px;
+    grid-template-areas:"categories" "notice" "buildings";
+  }
+  .col:has(> .bcards) > .tabs { grid-area:categories; gap:4px; margin:0 }
+  .panel .col:has(> .bcards) .tabs .tab {
+    padding:5px clamp(6px,2vw,12px); min-height:38px; min-width:42px;
+    font-size:14px; line-height:1.25;
+  }
+  .col:has(> .bcards) > .hint {
+    grid-area:notice; margin:0; color:#dce3e8;
+    font-size:13px; line-height:1.35; word-break:keep-all; overflow-wrap:anywhere;
+  }
+  .bcards.scroll {
+    grid-area:buildings; overflow:visible; padding:0; gap:8px;
+    grid-template-columns:repeat(auto-fill,minmax(min(232px,100%),1fr));
+  }
+
+  /* Fit the name, footprint and power beside the thumbnail. */
+  .bcards .bcard {
+    display:grid; grid-template-columns:54px minmax(0,1fr); gap:4px 8px;
+    align-items:center; align-content:start; min-width:0; padding:8px;
+    word-break:keep-all; overflow-wrap:anywhere; scroll-margin-block:6px;
+  }
+  /* The desktop thumbnail wrapper has an inline flex layout. */
+  .bcard > div:has(> .em) { display:contents !important }
+  .bcard .em { grid-area:1/1/3/2; width:54px; height:54px }
+  .bcard .bthumb { width:100%; height:100% }
+  .bcard .meta {
+    grid-area:2/2/3/3; flex-wrap:wrap; gap:2px 7px; padding-inline:3px;
+    font:600 13px/1.3 var(--font); font-variant-numeric:tabular-nums; opacity:1;
+  }
+  .bcards .bcard button.nm[data-build] {
+    grid-area:1/2/2/3; display:flex; align-items:center; justify-content:space-between;
+    min-height:38px; padding:5px 9px; gap:6px; scroll-margin-top:6px;
+    font-size:16px; line-height:1.25; background:#2c353c;
+    border:1px solid #566370; border-radius:9px;
+  }
+  .bcards .bcard.can button.nm[data-build] { background:#293d35; border-color:#709480 }
+  .bcard button.nm:enabled::after {
+    content:""; flex:none; width:7px; height:7px; margin-right:2px;
+    border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg);
+  }
+  .bcards .bcard > :is(.ds,.chips,.processMissing) { grid-column:1/-1 }
+  .bcards .bcard .ds { font-size:13px; line-height:1.4 }
+  .bcards .bcard .chips { gap:4px }
+  .bcards .bcard .chip { padding:4px 6px; font-size:13px; line-height:1.3; max-width:100% }
+  .bcards .bcard .btn.processMissing { min-height:40px; font-size:14px; white-space:normal }
+}

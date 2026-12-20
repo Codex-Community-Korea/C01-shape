@@ -1,0 +1,90 @@
+/* Leave the centre free for aiming and the lower corners for touch controls. */
+#hud.touchField {
+  --field-pane:min(270px,50vw - 34px);
+  --suit-top:8px;
+  --goal-top:8px;
+  --note-top:calc(var(--suit-top) + 39px);
+  --focus-top:calc(50% - 28px);
+  --pickup-bottom:124px;
+}
+#hud.touchField:where(body:has(#testBar) *) { --suit-top:54px }
+#hud.touchField :is(.compass,.shortcuts,#keyhint,#selname,#clock:not(.raidHit),#ls,.vrow svg,.vrow small,#roverHUD .driveKeys) { display:none }
+#hud.touchField .vitals {
+  inset:var(--suit-top) auto auto 8px; width:var(--field-pane)!important; padding:5px 8px;
+  display:flex; gap:9px; border-radius:10px;
+}
+#hud.touchField .vrow { display:grid; grid-template-columns:1fr auto; gap:2px; min-height:0; flex:1 }
+#hud.touchField .vrow .lab { width:auto; font-size:11px }
+#hud.touchField .vrow .num { min-width:0; font-size:14px; line-height:14px }
+#hud.touchField .vrow .num em { font-size:10px }
+#hud.touchField .vrow .vbar { grid-area:2/1/3/-1; height:5px }
+
+/* Riding replaces the on-foot objective. Keep distance and turn instructions. */
+#hud.touchField :is(#obj,#roverHUD) {
+  inset:var(--goal-top) 8px auto auto!important; width:var(--field-pane); max-width:none;
+  padding:5px 8px; font-size:12px; border-radius:10px;
+}
+#hud.touchField #obj .chap { display:none }
+#hud.touchField #obj .txt { font-size:13px; line-height:16px; margin:0; word-break:keep-all }
+#hud.touchField #obj .meta { gap:5px; margin-top:2px; font-size:11px; line-height:14px; opacity:1; color:var(--k-lumi) }
+#hud.touchField #obj .dist { text-align:right }
+#hud.touchField #obj .pbar { height:3px; margin-top:3px }
+#hud.touchField #roverHUD>div:first-child { padding:0; gap:3px 7px; line-height:15px }
+#hud.touchField #rSpeed { min-width:0; font-size:15px }
+#hud.touchField #rTarget { flex-basis:100% }
+#hud.touchField :is(#tf,#colony) {
+  top:calc(var(--goal-top) + 70px)!important; right:8px; width:auto;
+  margin:0; padding:3px 7px; border-radius:8px; line-height:14px;
+}
+#hud.touchField #tf { right:calc(var(--field-pane) - 88px); width:96px }
+#hud.touchField #tf :is(.head,.big), #hud.touchField #colony :is(span,div) { font-size:11px; gap:3px }
+#hud.touchField #colony { max-width:var(--field-pane); gap:2px 7px }
+#hud.touchField #colony span:first-child { min-width:0; white-space:normal }
+#hud.touchField :is(#tf .tfrow,#colony span:nth-child(n+3),#colony:has(time) span) { display:none }
+#hud.touchField #tf:not(.hidden) + #colony:not(:has(time)) { max-width:calc(var(--field-pane) - 102px) }
+#hud.touchField:has(#colony time) #tf { display:none }
+
+/* The mining card, facility prompt and placement preview share a sight line. */
+#hud.touchField :is(#digFocus:not([hidden]),#prompt,#ghost) {
+  inset:var(--focus-top) 8px auto auto!important; transform:none!important;
+  width:max-content; max-width:var(--field-pane)!important; padding:5px 8px!important;
+  border-radius:10px; font-size:12px; line-height:15px; gap:5px;
+}
+#hud.touchField #digFocus i { display:none }
+#hud.touchField #digFocus img { width:23px; height:23px }
+#hud.touchField #digFocus small { font-size:11px; margin:0 }
+#hud.touchField #digFocus progress:not([hidden]) { display:block; height:4px; margin-top:3px }
+#hud.touchField #orePin { padding:3px 6px; font-size:11px; max-width:min(40vw,172px); white-space:normal }
+#hud.touchField:has(#digFocus:not([hidden])) #prompt { left:8px!important; right:auto!important }
+#hud.touchField #ghost :is(.planning,.buildKeys) { font-size:12px; line-height:15px; gap:2px 8px; margin:0 }
+#hud.touchField #ghost .buildKeys :is(kbd,span:last-child) { display:none }
+
+/* The current job takes precedence over regional and recipe summaries. */
+#hud.touchField :is(#region:not([hidden]),#recipePin:not([hidden]),#surveyJob,#toasts,#clock.raidHit,#cd:not(.hidden)) {
+  inset:var(--note-top) auto auto 8px!important; max-width:var(--field-pane)!important;
+  width:max-content; transform:none; font-size:11px; line-height:14px; border-radius:9px;
+}
+#hud.touchField :is(#region,#recipePin,#surveyJob) { padding:4px 7px }
+#hud.touchField :is(#region strong,#recipePin strong,#recipePin kbd,#recipePin small,#surveyJob b) { font-size:12px; line-height:14px }
+#hud.touchField #recipePin img, #hud.touchField #surveyJob header,
+#hud.touchField:has(#recipePin:not([hidden])) #region,
+#hud.touchField:has(#surveyJob:not([hidden]),#toasts:not(:empty),#clock.raidHit,#cd:not(.hidden)) :is(#region,#recipePin) { display:none }
+#hud.touchField #surveyJob { width:var(--field-pane) }
+#hud.touchField #surveyJob section:not(.wind) u { display:none }
+#hud.touchField #toasts { gap:2px; align-items:flex-start }
+#hud.touchField :is(#toasts .toast,#feed .it) {
+  font-size:12px; line-height:15px; padding:4px 7px; border-radius:8px; overflow-wrap:anywhere;
+}
+#hud.touchField #feed { left:8px; right:auto; bottom:var(--pickup-bottom); align-items:flex-start }
+#hud.touchField #feed img { width:16px; height:16px }
+#hud.touchField #feed .it:not(:last-child), #hud.touchField:has(#prompt:not(.hidden),#toasts:not(:empty)) #feed { display:none }
+#hud.touchField:has(#surveyJob:not([hidden]),#clock.raidHit,#cd:not(.hidden)) #toasts { top:auto!important; bottom:var(--pickup-bottom)!important }
+
+@media (width < 500px) {
+  #hud.touchField {
+    --field-pane:calc(100vw - 16px); --suit-top:54px; --goal-top:93px; --note-top:194px;
+    --focus-top:calc(50% + 25px); --pickup-bottom:173px;
+  }
+  #hud.touchField:has(#digFocus:not([hidden])) #prompt { top:calc(var(--focus-top) + 51px)!important }
+  #hud.touchField:has(#digFocus:not([hidden]),#ghost:not(.hidden)) #feed { display:none }
+}

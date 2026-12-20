@@ -1,6 +1,7 @@
 import { hasSlot } from '../campaign/slots.mjs';
 import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
+import { fieldControls, touchObjective, touchPrompt } from './field-controls.js';
 import { brief } from '../game/fieldwork.js';
 import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
@@ -23,6 +24,7 @@ import { thumbImg } from '../render/thumbs.js';
 import { SITES } from '../world/worldgen.js';
 import { rallyPanel } from './rally.js';
 import { fieldGarden } from './field-garden.js';
+import './build-menu.css';
 import { rallyCityDesign, rallySignalReady, inviteSettlers } from '../game/rally-colony.js';
 import { callsign, diagnosis, damageNames } from '../game/recovery.js';
 import { data as fleetArt } from '../orbit/binary.js';
@@ -36,7 +38,7 @@ const setText = (el,value) => { if(el.textContent!==value)el.textContent=value; 
 // Free-cursor play also accepts clicks. A construction preview owns them even with the drill selected.
 function showMiningClick() {
   const p=G.player;
-  if (G.mode!=='play' || G.menu || G.paused || p.dead || !G.input.locked || G.input.enabled===false) return false;
+  if (G.mode!=='play' || G.menu || G.paused || p.dead || !(G.input.locked || G.input.touchMode && G.input.fieldKeys) || G.input.enabled===false) return false;
   if (G.buildings.ghost || !p.outline.visible || p.placement || !p.target || G.inv.selected()!=='drill') return false;
   const block=BLOCKS[p.target.id];
   return block.hard!==Infinity && p.drillTier>=(block.tier||1);
@@ -98,6 +100,7 @@ export class UI {
     this.talking = false; this.queue = []; this.floats = []; this.feedItems = [];
     this.navigation = new MenuNavigation(this);
     this.buildHUD();
+    this.field = fieldControls(this);
     this.lastSel = -1; this.selT = 0;
     G.input.handlers.push((e) => this.key(e));
     G.input.onLockChange = (locked) => this.onLock(locked);
@@ -191,7 +194,11 @@ export class UI {
     const observer=new ResizeObserver(position);
     for(const el of [objective,tf,colony])observer.observe(el,{box:'border-box'});
   }
-  hud(on) { this.hudEl.style.opacity = on ? 1 : 0; this.dialog.style.visibility = on ? 'visible' : 'hidden'; }
+  hud(on) {
+    if (!on) this.field?.hide();
+    this.hudEl.style.opacity = on ? 1 : 0;
+    this.dialog.style.visibility = on ? 'visible' : 'hidden';
+  }
 
   update(dt) {
     const P = G.player; if (!P) return;
@@ -352,7 +359,11 @@ export class UI {
         fill:o.querySelector('.pbar i'), count:o.querySelector('.pt'), distance:o.querySelector('.dist')
       };
       setText(parts.chapter,st.title ?? `CHAPTER ${G.quests.ci + 1} · ${ch.name}`);
-      setText(parts.text,st.text);
+      if (parts.source !== st.text || parts.touch !== G.input.touchMode) {
+        parts.source = st.text;
+        parts.touch = G.input.touchMode;
+        setText(parts.text,parts.touch ? touchObjective(st.text) : st.text);
+      }
       const kh = q('#keyhint'), keys = st.keys && !this.overlay && !G.rally ? st.keys.join('|') : '';
       if (kh.dataset.k !== keys) { kh.dataset.k = keys; kh.innerHTML = keys ? st.keys.map((k) => k === '→' ? '<i>→</i>' : `<b>${k}</b>`).join('') : ''; kh.classList.toggle('hidden', !keys); }
       const pr = G.rally ? st.pr : G.quests.progress();
@@ -419,8 +430,9 @@ export class UI {
     this.updateFloats(dt);
     // dialogue
     this.updateDialog(dt);
+    this.field?.update();
     // click to play
-    const hint = G.mode === 'play' && !G.menu && !G.input.locked && !P.dead && !this.overlay &&
+    const hint = G.mode === 'play' && !G.menu && !G.input.locked && !G.input.touchMode && !P.dead && !this.overlay &&
       !G.testMode;
     if (hint) {
       const text = '클릭으로 시점 조작';
@@ -505,7 +517,11 @@ export class UI {
     }
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
-    if (ptxt && pr.dataset.hint !== ptxt) { pr.dataset.hint = ptxt; pr.innerHTML = ptxt; }
+    if (ptxt && (pr.dataset.hint !== ptxt || this.promptTouch !== G.input.touchMode)) {
+      this.promptTouch = G.input.touchMode;
+      pr.dataset.hint = ptxt;
+      pr.innerHTML = this.promptTouch ? touchPrompt(ptxt) : ptxt;
+    }
   }
 
   // notifications
@@ -738,6 +754,7 @@ export class UI {
   }
   openLumi(){ openLumi(this); }
   open(name, panel) {
+    this.field?.hide();
     const restore = this.navigation.remember(name);
     const fromPause = this.overlayName === 'pause' && (name === 'help' || name === 'journey');
     this.relockOnEscUp = false;
@@ -797,7 +814,7 @@ export class UI {
     card.classList.toggle('repairTarget',!!(G.rally&&!G.rally.repaired&&wp?.key&&!p.placement&&BLOCKS[t.id]?.drop===wp.key));
     if(p.placement){
       const key=G.inv.selected(),item=ITEMS[key],blocked=p.placement.blocked;
-      const hint=(blocked?'설치 불가':'클릭 설치')+'　보유 '+G.inv.count(key);
+      const hint=(blocked?'설치 불가':G.input.touchMode?'설치 버튼':'클릭 설치')+'　보유 '+G.inv.count(key);
       if(this.focusLabel!==key+hint){
         this.focusLabel=key+hint;
         card.querySelector('strong').textContent=item.name;
@@ -814,7 +831,7 @@ export class UI {
     const locked=tier||def.hard===Infinity;
     const count=drop?G.inv.count(def.drop):0;
     const title=def.name+(drop&&!def.name.includes(drop.name)?' → '+drop.name:'');
-    const action=p.drillTier===3?(p.wideDig?'3×3':'한 칸')+' · C 전환':showMiningClick()?'좌클릭 길게':'';
+    const action=p.drillTier===3?(p.wideDig?'3×3':'한 칸')+(G.input.touchMode?' · 더보기에서 전환':' · C 전환'):showMiningClick()?(G.input.touchMode?'채광 길게':'좌클릭 길게'):'';
     const hint=tier?'드릴 Mk.'+(def.tier===2?'II':'III')+' 필요':locked?'채굴 불가':
       [wanted&&'목표',action,drop&&'보유 '+count].filter(Boolean).join('　');
     const id=title+hint;
@@ -984,10 +1001,13 @@ export class UI {
     const hold = G.rally?.repaired === false && !G.inv.unlimited && G.rally.target;
     body.appendChild(h('div','hint',hold
       ? '응급 수리용 ' + Object.entries(hold).map(([k,n])=>ITEMS[k].name+' '+n+'개').join(' · ') + ' 제외'
-      : '건물을 고르고 설치할 땅을 클릭하세요.'));
-    const scroll=previous===this.buildCat ? this.overlay?.querySelector('.bcards')?.scrollTop : 0;
+      : G.input.touchMode ? '건물을 고른 뒤 설치할 땅을 조준하고 건설을 누르세요.' : '건물을 고르고 설치할 땅을 클릭하세요.'));
+    const prior = previous===this.buildCat && this.overlayName==='build' ? this.overlay : null;
+    const scroll = prior?.querySelector('.bcards')?.scrollTop;
+    const page = prior?.querySelector('.pb')?.scrollTop;
     this.open('build', this.panel('건설 <span style="opacity:.5;font-size:13px">B</span>', body));
     if(scroll)this.overlay.querySelector('.bcards').scrollTop=scroll;
+    if(page)this.overlay.querySelector('.pb').scrollTop=page;
   }
 
   // building panel
@@ -1442,6 +1462,7 @@ export class UI {
       ['Backspace','게이트 레이스 구간 연습 · 기록 제외'],['R','훈련 비행 다시 시작'],['P / Esc','비행 일시정지']
     ],'일시정지 중 P 또는 계속 비행을 누르면 재개합니다. Esc를 다시 누르면 현재 비행을 종료합니다.')+
     section('화성',[
+      ...(G.input.touchMode?[['왼쪽 스틱','이동 · 위 끝까지 밀어 달리기'],['화면 드래그','시점 조절'],['채광 길게','자원 채집'],['더보기','지도 · 건설 · 추가 조작']]:[]),
       ['WASD / Shift','이동 / 달리기'],['Space','점프 · 길게 눌러 비행'],['물속 Space / Z','수면으로 / 잠수'],['왼쪽 버튼','선택한 도구 사용'],
       ['좌클릭 또는 우클릭','블록 설치 · 소모품 사용'],['1–9 / 휠','장비 선택'],
       ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),

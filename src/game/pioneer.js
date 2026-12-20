@@ -175,7 +175,7 @@ export class Pioneer {
       const dir=['북','북동','동','남동','남','남서','서','북서'][(8+bearing)%8];
       this.hint=other?'미확인 신호 · '+dir+'쪽 약 '+Math.max(50,Math.round(gap(other,p)/50)*50)+' m':'모든 탐사지 발견';
     }
-    const active=G.input.locked && !G.buildings.ghost && (!G.testMode || G.noSave===true);
+    const active=(G.input.locked || G.input.touchMode && G.input.fieldKeys) && !G.buildings.ghost && (!G.testMode || G.noSave===true);
     if(active&&G.input.hit('KeyY'))this.toggle();
     if(active&&G.input.hit('KeyU'))this.deploy(p,rover);
     if(this.recording) {

@@ -1,0 +1,99 @@
+import './field-actions.css';
+import { G } from '../core/state.js';
+import { wdist } from '../core/constants.js';
+import { canLaunchBoard } from '../game/water-board.js';
+
+// All actions use the normal field handlers. In particular, the survey and
+// companion systems read taps on the next simulation tick after the menu closes.
+function activate(ui,code,shift){
+  if(G.menu!=='fieldActions')return;
+  ui.closeAll(false);
+  const input=G.input;
+  input.setTouchMode?.(true);
+  if(shift)input.touchKey('ShiftLeft',true);
+  input.touchKey(code,true);
+  input.touchKey(code,false);
+  if(shift)input.touchKey('ShiftLeft',false);
+}
+
+function expeditionActions(add,rover,p){
+  if(rover.riding)add('KeyR','로버 내리기');
+  else if(p.boarding)add('KeyR','보드 내리기');
+  else if(rover.nearby)add('KeyR','로버 타기');
+  else if(canLaunchBoard(p,G.water?.level))add('KeyR','수상 보드 타기');
+
+  const distance=q=>wdist(p.p.x,p.p.z,q.x,q.z);
+  const grounded=(rover.riding?rover.body:p.body).grounded;
+  const last=rover.relays.at(-1),range=distance(last||rover.home);
+  if(last&&range<3)add('KeyX','중계기 회수');
+  else if(grounded&&range>=4&&range<=19&&rover.relays.length<8)add('KeyX','산소 중계기 설치');
+
+  const survey=G.routeAtlas?.survey;
+  if(!survey||(G.testMode&&G.noSave!==true))return;
+  add('KeyY',survey.recording?'경로 기록 중지':'경로 기록 시작');
+  if(!grounded||(rover.riding&&Math.abs(rover.speed)>1))return;
+  if(survey.posts.some(q=>distance(q)<=4&&Math.abs(q.y-p.p.y)<5))add('KeyU','보급소 회수');
+  else if(survey.posts.length<48&&!survey.posts.some(q=>distance(q)<20)){
+    if(survey.kits>0)add('KeyU','보급소 설치','키트 1개');
+    else if(G.inv.craftStock('scrap')>=2&&G.inv.craftStock('iron')>=1)
+      add('KeyU','보급소 설치',G.inv.unlimited?'소모 없음':'고철 2 · 철판 1');
+  }
+}
+
+function wildlifeActions(add){
+  // The field prompt already accounts for sight, range, pose and prior visits.
+  const {hint='',pet,warning}=G.wildlife||{};
+  if(hint?.includes('<b>G</b>')){
+    if(hint.includes('관찰'))add('KeyG','생물 관찰');
+    else if(hint.includes('인사'))add('KeyG','인사하기');
+    else if(!warning&&hint.includes('얼음'))add('KeyG','얼음 건네기',G.inv.unlimited?'소모 없음':'얼음 1개');
+  }
+  if(hint?.includes('<b>P</b>'))add('KeyP',pet?'동행 교체':'동행 시작');
+  if(pet)add('KeyP','동행 해제','',true);
+}
+
+export function openFieldActions(ui){
+  const p=G.player,rover=G.expedition,riding=rover?.riding;
+  if(G.mode!=='play'||G.menu||G.paused||p.dead||G.testDeck?.paused)return;
+  const body=document.createElement('div');
+  const actions=document.createElement('div');
+  actions.className='fieldActionGrid';
+  function add(code,label,note='',shift=false){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='btn';
+    button.dataset.key=code;
+    if(shift)button.dataset.shift='true';
+    button.textContent=label;
+    if(note){
+      const detail=document.createElement('small');
+      detail.textContent=note;
+      button.appendChild(detail);
+    }
+    button.onclick=()=>activate(ui,code,shift);
+    actions.appendChild(button);
+  }
+
+  add('KeyM',G.routeAtlas?.survey?'주변 지도':'지도');
+  if(!riding&&!G.buildings.ghost)add('KeyB','건설');
+  if(!G.buildings.ghost&&(!G.rally||!riding))add('KeyJ',G.rally?'기체 정비':'여정 사진');
+  if(rover&&!G.buildings.ghost)add('KeyT','로버 탐사');
+  if(!riding){
+    add('KeyV','시점 전환');
+    if(!ui.hudEl.querySelector('#fieldControls [data-key="KeyQ"]')) add('KeyQ','광물 스캔');
+  }
+  if(G.routeAtlas)add('KeyN','원정 지도');
+  if(!G.buildings.ghost){
+    if(rover)expeditionActions(add,rover,p);
+    if(!riding){
+      if(p.drillTier===3&&G.inv.selected()==='drill')add('KeyC',p.wideDig?'한 칸 채굴':'3×3 채굴');
+      wildlifeActions(add);
+    }
+  }
+  const guide=document.createElement('p');
+  guide.textContent=riding||p.boarding
+    ?'왼쪽 패드로 조종하고 위로 끝까지 밀어 가속하세요. 멈추려면 제동을 길게 누르세요.'
+    :'왼쪽 패드로 이동하고 위로 끝까지 밀어 달리세요. 배경을 드래그해 둘러보세요. 채광하려면 채광 버튼을 길게 누르세요. 추진팩은 점프를 길게 누르면 작동합니다.';
+  body.append(actions,guide);
+  ui.open('fieldActions',ui.panel('추가 조작',body,'fieldActions'));
+}

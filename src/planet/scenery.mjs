@@ -102,7 +102,8 @@ export function createScenery(scene, ground) {
   const rocks=[], crystals=[]
   for(let i=0;i<7900;i++) {
     const x=rng()*SIZE, z=rng()*SIZE, y=ground.height(x,z)
-    const size=(.05+rng()**5*.78)*(Math.abs(x-144)<4?.15:1)
+    const nearPad=(x-144)**2+(z-144)**2<15**2
+    const size=(.05+rng()**5*.78)*(nearPad?.1:Math.abs(x-144)<4?.15:1)
     rocks.push([x,y-.1*size,z,size,size*(rng()*.65+.3),size*.82,rng()*6,['#a95636','#813b33','#bb6848','#804137'][i%4]])
   }
   for(let i=0;i<125;i++) {

@@ -39,7 +39,7 @@ export function bindMenu(act,radio){
   el('menu').addEventListener('focusin',e=>select(e.target.closest('button')))
   el('game').addEventListener('click',e=>{
     const btn=e.target.closest('button[data-act]')
-    if(!btn || btn.disabled || e.detail===0 && e.repeat) return
+    if(!btn || btn.disabled) return
     btn.blur()
     act(btn.dataset.act)
   })
@@ -53,7 +53,7 @@ export function bindMenu(act,radio){
         const d=e.code==='ArrowUp'||e.shiftKey?-1:1
         buttons[(buttons.indexOf(document.activeElement)+d+buttons.length)%buttons.length]?.focus()
       }else if((e.code==='Enter'||e.code==='Space')&&!e.repeat){
-        if(buttons.includes(document.activeElement))document.activeElement.click()
+        if(e.code==='Enter'&&buttons.includes(document.activeElement))document.activeElement.click()
       }else return
     }else if(!el('intro').hidden){
       const items=choices()

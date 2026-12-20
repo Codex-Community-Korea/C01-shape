@@ -63,7 +63,7 @@ function open(name){
   controls.pause(true)
   touch.clear()
   const back=button('close','돌아가기','Esc')
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['시점 회전','마우스 드래그'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
   if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
 }
@@ -81,7 +81,7 @@ function act(action){
       if(modal==='settings')open('settings')
       break
     case 'start':case 'quick':
-      world??=createWorld()
+      world??=createWorld({radio,tune})
       world.reset()
       if(action==='quick'){act('skip');break}
       change('descent',title)
@@ -90,7 +90,7 @@ function act(action){
       break
     case 'skip':
       change('surface',world)
-      world.land()
+      world.land(true)
       radio.play('land')
       break
   }
@@ -109,7 +109,8 @@ function tick(dt){
   elapsed+=dt
   time+=dt
   if(stage==='descent'){
-    if(elapsed>=5.6||f.pressed.has('Space'))act('skip')
+    if(f.pressed.has('Space'))act('skip')
+    else if(elapsed>=5.6){change('surface',world);world.land(false);radio.play('land')}
     else if(elapsed>=2){
       if(screen!==world){ screen=world; fit() }
       world.descent(elapsed-2)
@@ -120,7 +121,7 @@ function render(){
   if(screen===title)title.update(time,stage==='descent'?(elapsed/2)**2:0)
   else world.render(time)
   renderer.render(screen.scene,screen.camera)
-  radio.update({stage,time,paused:!!modal,thrust:stage==='descent'?1:0})
+  radio.update({stage,time,paused:!!modal,thrust:stage==='descent'?1:0,...(stage==='surface'?world.audio():{})})
 }
 function frame(now){
   const dt=Math.min(.15,(now-last)/1000)

@@ -230,27 +230,11 @@ function undercarriage(root,alloy){
     stands.rod(orange,[x*.968,.4,z+.033],[x*.947,.453,z+.046],.117)
   }
   const feet=stands.finish()
-  const ladder=builder(root,alloy,'KITE · boarding ramp')
-  for(let j=0;j<4;j++){
-    const x=j*.299+.138, y=-.12-j*.22
-    ladder.box(slate,[x,y,0],[.318,.088,.82])
-    ladder.box(orange,[x+.143,y+.045,0],[.026,.022,.824])
-    for(let k=0;k<3;k++)ladder.box(steel,[x+k*.074-.097,y+.043,0],[.03,.016,.698])
-  }
-  for(const s of [-1,1]){
-    ladder.rod(carbon,[.012,-.104,s*.407],[1.118,-.847,s*.407],.053)
-    ladder.rod(steel,[0,.034,s*.394],[.767,-.324,s*.394],.024)
-  }
-  const ramp=ladder.finish()
-  ramp.position.set(.832,.947,-1.676)
   return gear=>{
     const g=gear*gear*(3-2*gear)
     feet.visible=g>.012
     feet.scale.y=.1+.9*g
     feet.position.y=.835*(1-g)
-    ramp.visible=g>.07
-    ramp.rotation.z=(1-g)*1.942
-    ramp.scale.setScalar(.36+.64*g)
   }
 }
 

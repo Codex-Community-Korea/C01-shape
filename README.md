@@ -12,6 +12,19 @@
 
 궤도 탐사선 KITE 01의 조종사가 되어 동행 드론 루미와 함께 화성을 탐사합니다.
 
+### 바로 플레이
+
+[STARFALL.html 다운로드](https://github.com/Codex-Community-Korea/C01-shape/raw/refs/heads/main/dist/STARFALL.html) 후 Chrome 또는 Edge로 여세요. 한 파일 안에 게임과 소리, 화면이 모두 들어 있습니다. 최신 버전을 다시 받으면 새 기능을 테스트할 수 있습니다.
+
+**새로운 여정**은 대기권 진입부터 시작합니다. **지상 탐사**는 하선 장면을 건너뛰고 착륙선 왼쪽 발판에서 바로 시작합니다.
+
+| 행동 | 조작 |
+| --- | --- |
+| 이동과 달리기 | WASD 또는 방향키, Shift |
+| 시점 회전 | 마우스나 손가락으로 드래그 |
+| 점프와 승하선 | Space, 기체 옆 발판에서 F |
+| 낮밤 전환과 일시정지 | T, Esc |
+
 ### 개발판 실행
 
 Node.js 22.12 이상에서 `npm ci` 후 `npm run dev`를 실행하고 [게임](http://127.0.0.1:18870/)을 엽니다. `npm run build`로 생성한 `dist/STARFALL.html`은 별도 서버 없이 웹 브라우저에서 실행할 수 있습니다. WebGL 2 지원이 필요합니다.

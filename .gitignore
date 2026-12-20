@@ -3,4 +3,5 @@ dist/*
 !dist/STARFALL.html
 .serena/
 .DS_Store
-.env*.local
+.env*
+*.log

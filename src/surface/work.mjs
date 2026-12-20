@@ -1,42 +1,83 @@
-import {costs,labels,resources,collect,repair,upgrade,createEconomy} from './economy.mjs'
+import {costs,labels,resources,deposits,collect,repair,upgrade,createEconomy,
+  modules,recipe,drillReady,restoreEquipment} from './economy.mjs'
 import {distance,delta} from '../planet/terrain.mjs'
 
-const colours={scrap:'#f6b66c',dust:'#f68665',iron:'#dcc4a4',quartz:'#adabfd',ice:'#86e9ff'}
-const modules=['engine','gyro','shield']
+const colours={scrap:'#f6b66c',dust:'#f68665',iron:'#dcc4a4',quartz:'#adabfd',ice:'#86e9ff',
+  titanium:'#acdef7',aurorite:'#73ffd9',iridium:'#f38af1'}
 export const reach=2.85
-export const affordable=(e,id)=>Object.entries(costs[id]).every(([k,n])=>e.bag[k]>=n)
-export const bill=id=>Object.entries(costs[id]).map(([k,n])=>labels[k]+' '+n).join(' · ')
-const available=(e,item)=>!e.depleted.includes(item.id)
+
+export function affordable(e,id){
+  const items=recipe(e,id)
+  if(!items || (modules.includes(id)&&e.upgrades[id]===1&&!drillReady(e)))return false
+  return Object.entries(items).every(([k,n])=>e.bag[k]>=n)
+}
+export function bill(id,e,names=labels){
+  const items=e?recipe(e,id):costs[id]
+  return Object.entries(items??{}).map(([k,n])=>(names[k]??labels[k])+' '+(e?(e.bag[k]??0)+'/':'')+n).join(' · ')
+}
+const byId=new Map(deposits.map(item=>[item.id,item]))
+function describe(item,d){
+  const depth=item.depth?' · 지하 '+item.depth+' m':''
+  return {...item,d,near:d<=reach,label:labels[item.kind]+depth}
+}
 export function chooseTarget(e,p,ramp,tracking){
   const nearRamp=distance(p,ramp)<=reach
-  const canFix=affordable(e,'repair')
-  if(!e.repaired&&canFix)return {...ramp,id:'repair',label:'기체 수리',near:nearRamp}
-  const next=tracking&&costs[tracking]?tracking:!e.repaired?'repair':null
-  if(tracking&&!modules.includes(tracking)&&affordable(e,tracking))return {...ramp,id:'construct',label:labels[tracking]+' 건설',near:true}
-  if(tracking&&affordable(e,tracking))return {...ramp,id:'install',label:labels[tracking]+' 장착',near:nearRamp}
-  const needed=next&&Object.keys(costs[next]).filter(key=>e.bag[key]<costs[next][key])
-  const nodes=resources.filter(r=>available(e,r)).map(r=>({...r,d:distance(p,r)})).sort((a,b)=>a.d-b.d)
-  const node=nodes.find(r=>needed?.includes(r.kind))??nodes[0]
-  const focus=node
+  if(!e.repaired&&affordable(e,'repair'))return {...ramp,id:'repair',label:'기체 수리',near:nearRamp}
+  const next=e.repaired?tracking:'repair'
+  if(e.repaired&&next&&affordable(e,next)){
+    if(!modules.includes(next))return {...ramp,id:'construct',label:labels[next]+' 건설',near:true}
+    return {...ramp,id:'install',label:labels[next]+' '+(e.upgrades[next]+1)+'단계 장착',near:nearRamp}
+  }
+  const items=next&&recipe(e,next)
+  // Keep the tracked recipe ahead of a closer unrelated vein. Avoid sorting every frame.
+  let focus,nearest=Infinity
+  const spent=new Set(e.depleted)
+  for(const node of drillReady(e)?deposits:resources){
+    if(spent.has(node.id))continue
+    if(items&&!(items[node.kind]>(e.bag[node.kind]??0)))continue
+    const d=distance(p,node)
+    if(d<nearest){nearest=d;focus=node}
+  }
   if(!focus)return {...ramp,id:'dock',label:'기체 탑승',near:nearRamp}
-  return {...focus,near:focus.d<=reach,label:labels[focus.kind]}
+  return describe(focus,nearest)
 }
 export function cargo(e){
-  return Object.entries(e.bag).filter(([key,n])=>n||(!e.repaired&&key in costs.repair)).map(([key,n])=>
-    '<span><i style="--tint:'+colours[key]+'"></i>'+labels[key]+' <b>'+n+'</b></span>').join('')
+  return Object.keys(colours).filter(key=>e.bag[key]||(!e.repaired&&key in costs.repair)).map(key=>
+    '<span><i style="--tint:'+colours[key]+'"></i>'+labels[key]+' <b>'+e.bag[key]+'</b></span>').join('')
 }
 export function checklist(e,id){
-  return Object.entries(costs[id]).map(([key,n])=>
-    '<span class="'+(e.bag[key]>=n?'done':'')+'">'+labels[key]+' <b>'+e.bag[key]+'/'+n+'</b></span>').join('')
+  return Object.entries(recipe(e,id)??{}).map(([key,n])=>
+    '<span class="'+(e.bag[key]>=n?'done':'')+'">'+labels[key]+' <b>'+(e.bag[key]??0)+'/'+n+'</b></span>').join('')
 }
 export function createWork({radio,toast}){
-  let economy,target,job,tracking
+  let economy,target,job,tracking,aimed,holding,lastBoard
+  function canMine(id){
+    const node=byId.get(id)
+    return !!node&&(!node.depth||drillReady(economy))&&!economy.depleted.includes(id)
+  }
+  function aim(id,held=false){
+    aimed=canMine(id)?byId.get(id):null
+    holding=!!aimed&&held
+    if(job?.mouse&&(!holding||job.id!==aimed.id))job=null
+    return !!aimed
+  }
+  function cancel(){
+    job=aimed=null
+    holding=false
+  }
   function reset(saved){
-    economy=saved??createEconomy()
-    job=target=tracking=null
+    economy=saved?restoreEquipment(saved):createEconomy()
+    lastBoard=target=tracking=null
+    cancel()
   }
   function focus(board){
-    target=chooseTarget(economy,board.pilot,board.ramp.end,tracking)
+    lastBoard=board
+    // A single E press commits to its original vein. Pointer work requires
+    // continuous contact, and must never spill over to an automatic target.
+    const item=job&&!job.mouse?byId.get(job.id):aimed
+    target=item&&canMine(item.id)?describe(item,distance(board.pilot,item)):
+      chooseTarget(economy,board.pilot,board.ramp.end,tracking)
+    return target
   }
   function result(res,sound){
     radio.play(res.ok?sound:'error')
@@ -44,14 +85,22 @@ export function createWork({radio,toast}){
     if(res.ok&&sound!=='mine')tracking=null
     return res.ok
   }
+  function track(id){
+    const locked=modules.includes(id)&&economy.upgrades[id]===1&&!drillReady(economy)
+    tracking=economy.repaired&&recipe(economy,id)&&!locked?id:null
+    cancel()
+    if(lastBoard)focus(lastBoard)
+  }
   function install(id){
     if(!modules.includes(id))return false
     const res=upgrade(economy,id)
-    if(!res.ok&&!economy.upgrades[id])tracking=id
-    return result(res,'build')
+    if(!res.ok)track(id)
+    const done=result(res,'build')
+    if(done&&lastBoard)focus(lastBoard)
+    return done
   }
   function step(board,input,dt){
-    if(board.phase!=='walking'){job=null;return false}
+    if(board.phase!=='walking'){cancel();return false}
     const p=board.pilot
     focus(board)
     if(job&&(!p.grounded||p.speed>.05||!target.near||target.id!==job.id))job=null
@@ -64,9 +113,10 @@ export function createWork({radio,toast}){
       }
       return false
     }
-    if(!job&&(input.pressed.has('KeyE')||input.held.has('KeyE'))){
+    const mouse=holding&&target.id===aimed?.id
+    if(!job&&(mouse||input.pressed.has('KeyE')||input.held?.has('KeyE'))){
       if(p.grounded&&target.near&&target.id!=='dock'&&p.speed<.05){
-        job={id:target.id,progress:0,repairing:target.id==='repair'}
+        job={id:target.id,mouse,progress:0,repairing:target.id==='repair'}
         radio.play('scan')
       }else if(input.pressed.has('KeyE')){
         toast(!target.near?'표시된 지점에서 2.8 m 안으로 접근하세요.':'발을 땅에 붙이고 멈춰 주세요.')
@@ -74,14 +124,14 @@ export function createWork({radio,toast}){
     }
     if(!job)return false
     p.heading=Math.atan2(delta(target.x-p.x),delta(p.z-target.z))
-    job.progress+=dt/(job.repairing?1.45:.66)
+    job.progress+=dt/(job.repairing?1.45:.66+.2*(target.depth??0))
     if(job.progress<1)return false
     const done=job.repairing?result(repair(economy),'repair'):result(collect(economy,job.id),'mine')
-    job=null
+    cancel()
     focus(board)
     return done
   }
   reset()
-  return {reset,focus,step,install,cancel(){job=null},track(id){tracking=id},
+  return {reset,focus,step,install,cancel,track,aim,canMine,
     get economy(){return economy},get target(){return target},get job(){return job},get tracking(){return tracking}}
 }

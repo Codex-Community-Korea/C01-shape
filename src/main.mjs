@@ -20,7 +20,7 @@ import './interface/game.css'
 import './interface/hud.css'
 
 const canvas=el('universe'), radio=createRadio(), touch=createTouch()
-const codes=[...bindings,'KeyE','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
+const codes=[...bindings,'KeyE','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
 const tune={response:8}
 const title=createTitle()
 let world, storage
@@ -58,7 +58,7 @@ function enter(mode){
   voyage=createReturn(saved)
   practice=fromResult=false
   selected=voyage.link.summary().last?.index??0
-  world??=createWorld({radio,tune,open})
+  world??=createWorld({radio,tune,open,canvas})
   saveWarning=''
   if(saved){
     change('surface',world)
@@ -102,6 +102,7 @@ function fit(){
   document.body.classList.toggle('touch',navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)
 }
 function change(next,target){
+  world?.clearInput()
   stage=next
   screen=target
   elapsed=acc=0
@@ -141,6 +142,7 @@ function rows(items){
   return items.map(([k,v])=>'<div class="row"><span>'+k+'</span><strong>'+v+'</strong></div>').join('')
 }
 function open(name){
+  world?.clearInput()
   modal=name
   show('toast',false)
   controls.pause(true)
@@ -158,7 +160,7 @@ function open(name){
   if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['목표 보기 · 채취와 수리','Q · E'],['기체 정비 · 발판에서 귀환','M · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['로버 승하차 · 시추','R · E'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['목표 보기 · 채취와 수리','Q · E'],['드릴 조준 · 채굴','1 · 좌클릭 유지'],['기체 정비 · 발판에서 귀환','J / M · Enter'],['비행 가속과 정렬','W + G'],['선회 · 제동 · 부스트','A D · S · Shift'],['좌우 롤 · 미사일','Q E · K'],['비행 중단 · 재출격','C · R'],['로버 승하차 · 시추','R · E'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
     (stage==='surface'?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))

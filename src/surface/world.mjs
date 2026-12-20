@@ -10,7 +10,8 @@ import {createGarage} from './garage.mjs'
 import {createExtractor} from '../art/extractor.mjs'
 import {createOutpost} from '../art/outpost.mjs'
 import {createWork,cargo,checklist,affordable} from './work.mjs'
-import {labels,resources,costs} from './economy.mjs'
+import {createAim} from './aim.mjs'
+import {labels,deposits as resources,costs,drillReady} from './economy.mjs'
 import {pinpoint} from '../interface/nav.mjs'
 import {createDust} from '../art/touchdown.mjs'
 import {createCrew} from '../art/crew.mjs'
@@ -36,7 +37,7 @@ function html(id,value){
 function keys(items){
   html('tapkeys',items.map(([code,label])=>'<button data-key="'+code+'">'+label+'</button>').join(''))
 }
-export function createWorld({radio,tune,open}){
+export function createWorld({radio,tune,open,canvas}){
   const scene=new Scene(), camera=new PerspectiveCamera(58,1,.06,180)
   const ground=createTerrain(1220), scenery=createScenery(scene,ground)
   const kite=createLander(),crew=createCrew(),rig=chase(camera)
@@ -49,6 +50,11 @@ export function createWorld({radio,tune,open}){
   const chart=createChart(ground)
   const scanner=createScanner(scene,ground)
   const work=createWork({radio,toast})
+  const aim=canvas&&createAim(canvas,camera,ground,resources)
+  function clearInput(){
+    aim?.clear()
+    work.aim(null)
+  }
   const tool=createExtractor(scene)
   const outpost=createOutpost(scene,ground,resources)
   const dust=createDust(scene,ground)
@@ -60,6 +66,7 @@ export function createWorld({radio,tune,open}){
   const ramp=createRamp(boarding.ramp), fill=new HemisphereLight(0xcbdfff,0x904877,.3)
   scene.add(kite.root,crew.pilot,crew.lumi,ramp,fill)
   function reset(saved){
+    clearInput()
     work.reset(saved?.economy)
     if(saved?.tracking&&Object.hasOwn(costs,saved.tracking))work.track(saved.tracking)
     trip.reset(saved?.expedition)
@@ -137,6 +144,7 @@ export function createWorld({radio,tune,open}){
       }
       if(input.pressed.has('KeyN')){work.cancel();open('chart');return}
       if(input.pressed.has('KeyR')&&trip.toggle(boarding,work.economy)){
+        clearInput()
         work.cancel()
         rig.reset()
         garage.view.reset()
@@ -151,6 +159,14 @@ export function createWorld({radio,tune,open}){
       }
     }
     if(input.pressed.has('Space')&&p.grounded&&prev==='walking')radio.play('jump')
+    if(prev==='walking'&&input.pressed.has('KeyF')){
+      clearInput()
+      const action=work.focus(boarding)
+      if(action.near&&['repair','install'].includes(action.id)){
+        input.pressed.delete('KeyF')
+        input.pressed.add('KeyE')
+      }
+    }
     if(input.pressed.has('KeyF')&&prev==='walking'&&!boarding.canBoard)toast('탑승하려면 기체 옆 주황색 발판으로 돌아오세요.')
     const px=p.x,pz=p.z
     stepBoarding(boarding,input,dt,rig.heading)
@@ -163,10 +179,17 @@ export function createWorld({radio,tune,open}){
     }
     if(boarding.canBoard&&el('toast').textContent.startsWith('탑승하려면'))show('toast',false)
     if(boarding.phase!==prev){
+      clearInput()
       rig.reset()
       radio.play('select')
       yaw=boarding.ramp.side*.7
       pitch=.4
+    }
+    if(boarding.phase==='walking'){
+      if(input.pressed.has('Digit1'))toast(drillReady(e)?'드릴 Mk.III · 심층 채굴 가능':'드릴 · 광물을 조준하고 왼쪽 버튼을 길게 누르세요.')
+      if(input.pressed.has('KeyQ'))clearInput()
+      const pick=aim?.read(p,work)
+      work.aim(pick?.id,pick?.held)
     }
     work.step(boarding,input,dt)
     if(boarding.phase==='walking'){
@@ -184,7 +207,7 @@ export function createWorld({radio,tune,open}){
       pitch=Math.min(1.1,Math.max(.14,pitch+input.dy*.003))
       frameCamera()
     }
-    if(input.pressed.has('KeyM')&&['walking','seated'].includes(boarding.phase)){
+    if((input.pressed.has('KeyM')||input.pressed.has('KeyJ'))&&['walking','seated'].includes(boarding.phase)){
       if(work.economy.repaired){work.cancel();open('maintenance')}
       else toast('고철 2개와 레골리스 1개로 먼저 기체를 수리하세요.')
     }
@@ -229,17 +252,18 @@ export function createWorld({radio,tune,open}){
     text('headline',title)
     html('goals',goals)
     html('cargo',cargo(e))
-    text('tips',walking?'WASD 이동　Shift 달리기　Q 목표 보기':'마우스 드래그　시점 회전')
+    text('tips',walking?'WASD 이동　Q 목표　좌클릭 길게 채굴':'마우스 드래그　시점 회전')
     const action=node?.id==='repair'?'기체 수리':node?.id==='install'?node.label:node?.label+' 채취'
+    const service=node?.near&&['repair','install'].includes(node.id)
     const prompt=wild&&nature.state.pose==='reveal'?'<kbd>L</kbd> 관찰 기록':node?.id==='construct'?'<kbd>B</kbd> '+node.label:work.job?(work.job.repairing?'수리 중':'채취 중')+'　'+Math.floor(100*work.job.progress)+'%':
-      node?.near&&node.id!=='dock'?'<kbd>E</kbd> '+action:'<kbd>Q</kbd> 목표 보기'
+      node?.near&&node.id!=='dock'?(service?'<kbd>F</kbd> ':'<kbd>E</kbd> ')+action:'<kbd>Q</kbd> 목표 보기'
     const roverNear=walking&&distance(p,trip.park)<=4
-    const seat=(boarding.canBoard?'　<kbd>F</kbd> 탑승':'')+(roverNear?'　<kbd>R</kbd> 로버':'')
+    const seat=(boarding.canBoard&&!service?'　<kbd>F</kbd> 탑승':'')+(roverNear?'　<kbd>R</kbd> 로버':'')
     show('nearby',walking||seated)
     const canLaunch=e.repaired&&nearShip()
     html('prompt',(seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):prompt+seat)+(canLaunch?'　<kbd>Enter</kbd> 귀환':''))
     el('progress').style.width=((work.job?.progress??0)*100)+'%'
-    keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],wild?['KeyL','관찰']:canLaunch?['Enter','귀환']:['Space','점프'],boarding.canBoard?['KeyF','탑승']:['KeyM','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyM','정비'],...(e.repaired?[['Enter','귀환']]:[])]:[])
+    keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],wild?['KeyL','관찰']:canLaunch?['Enter','귀환']:['Space','점프'],boarding.canBoard&&!service?['KeyF','탑승']:['KeyM','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyM','정비'],...(e.repaired?[['Enter','귀환']]:[])]:[])
     pinpoint(camera,ground,p,walking&&!wild?goal:null,goal?.label??labels[goal?.kind],rig.heading)
   }
   function render(time){
@@ -266,7 +290,7 @@ export function createWorld({radio,tune,open}){
     residents.update({economy:work.economy,player:{x:p.x,z:p.z,riding:trip.riding},time,dt,hour})
     base.render(work.economy,time,hour)
     const observing=!work.tracking&&nature.state.range<=6.6&&!nature.state.observed
-    scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>!work.economy.depleted.includes(r.id)),visible:boarding.phase==='walking'&&!trip.riding&&!observing})
+    scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>work.canMine(r.id)),visible:boarding.phase==='walking'&&!trip.riding&&!observing})
     outpost.update(work.economy,time,trip.riding?null:target?.id)
     instruments()
   }
@@ -276,7 +300,8 @@ export function createWorld({radio,tune,open}){
       posts:trip.survey.state.posts.length,charge:trip.charge,samples:trip.samples,carried:trip.cargo,speed:trip.speed,
       hour,height,x,y,z,grounded,canBoard,phase,heading:rig.heading,
       bag:work.economy.bag,repaired:work.economy.repaired,upgrades:work.economy.upgrades,
-      tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null}
+      tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null,drill:drillReady(work.economy)?3:1,
+      goal:work.target?.id==='construct'?base.plots[work.tracking]:work.target}
   }
   function checkpoint(stage='surface'){
     const seated=boarding.phase==='seated'||boarding.phase==='boarding'
@@ -304,7 +329,7 @@ export function createWorld({radio,tune,open}){
   }
   function stamp(){
     const e=work.economy
-    return [boarding.phase,e.depleted.length,e.repaired,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,
+    return [boarding.phase,e.depleted.length,e.repaired,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,e.upgrades.missile,
       nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
   }
   function recover(){
@@ -322,5 +347,5 @@ export function createWorld({radio,tune,open}){
     radio.play(result.ok?'build':'error')
     return result
   }
-  return {scene,camera,checkpoint,restore,stamp,trip,chart:()=>chart(boarding.pilot,trip,nature.state),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
+  return {scene,camera,checkpoint,restore,stamp,trip,clearInput,chart:()=>chart(boarding.pilot,trip,nature.state),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
 }

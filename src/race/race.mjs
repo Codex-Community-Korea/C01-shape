@@ -62,7 +62,9 @@ function steer(r,input,goal) {
   const desired=input.align ?
     Math.atan2(goal.x+stick*Math.min(6,r.radius*.55)-s.x,Math.max(28,s.z-goal.z)) :
     s.bearing+stick*s.turn*dt
-  const gain=input.align?7*dt:1
+  // At over 360 m/s, the short course leaves under 0.3 s between bends.
+  const response=r.distance===2000 && s.speed>360 ? 12 : 7
+  const gain=input.align?response*dt:1
   return { ...input, align:false, x:clamp((clamp(desired,.65)-s.bearing)*gain/(s.turn*dt),1) }
 }
 

@@ -4,6 +4,7 @@ import { G, has, flag } from '../core/state.js';
 import { MIN_POWER, W, wrapi, near, wdist, wdelta, clamp, rand } from '../core/constants.js';
 import { B } from '../data/blocks.js';
 import { BUILDINGS, ITEMS } from '../data/content.js';
+import { Farm } from './farming.js';
 import { repairReserveWarning } from './placement-cost.js';
 import { groundedShip, launchShip, callsign } from './recovery.js';
 import { createBuildingModel } from '../render/models.js';
@@ -109,6 +110,7 @@ export class BuildingSystem {
   constructor(scene) {
     this.scene = scene;
     this.list = []; this.nextId = 1;
+    this.farm = new Farm();
     this.barrier = new Map();
     G.world.contacts = new Set();
     this.ghost = null;
@@ -647,6 +649,7 @@ export class BuildingSystem {
     // A habitat later in the list may have finished construction this tick.
     if (wreckBubble?.visible) wreckBubble.visible = this.wreckSuppliesAir();
     if (G.terraform) G.terraform.rates = tf;
+    this.farm?.update(workDt,this);
   }
 
   trackPanel(b, distance) {

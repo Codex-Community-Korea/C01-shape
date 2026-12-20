@@ -3,6 +3,12 @@ import { G } from '../core/state.js';
 import { wdist } from '../core/constants.js';
 import { canLaunchBoard } from '../game/water-board.js';
 
+// Match the on-foot tool priority in Player.actions.
+export function walkingFarm(){
+  if (!G.buildings || !G.player || G.buildings.ghost || G.expedition?.riding || G.player.boarding || G.player.swimming) return null;
+  return G.buildings.farm;
+}
+
 // All actions use the normal field handlers. In particular, the survey and
 // companion systems read taps on the next simulation tick after the menu closes.
 function activate(ui,code,shift){
@@ -10,10 +16,13 @@ function activate(ui,code,shift){
   ui.closeAll(false);
   const input=G.input;
   input.setTouchMode?.(true);
-  if(shift)input.touchKey('ShiftLeft',true);
+  // The movement stick owns left Shift for sprint. Only the reclaim button
+  // sends the right Shift tap that Farm.action recognises.
+  const modifier=code==='KeyF'?'ShiftRight':'ShiftLeft';
+  if(shift)input.touchKey(modifier,true);
   input.touchKey(code,true);
   input.touchKey(code,false);
-  if(shift)input.touchKey('ShiftLeft',false);
+  if(shift)input.touchKey(modifier,false);
 }
 
 function expeditionActions(add,rover,p){
@@ -76,6 +85,12 @@ export function openFieldActions(ui){
 
   add('KeyM',G.routeAtlas?.survey?'주변 지도':'지도');
   if(!riding&&!G.buildings.ghost)add('KeyB','건설');
+  const farm=walkingFarm();
+  if(farm){
+    add('Comma',farm.enabled?'농사 종료':'농사 시작');
+    if(farm.enabled && farm.plots.includes(farm.target))
+      add('KeyF','재배대 회수','작물도 함께 제거',true);
+  }
   if(!riding&&!G.buildings.ghost&&G.noSave&&G.quests?.chapter?.key==='blue_mars'){
     add('Enter','기후 코어 가동');
     add('Period',G.quests.climate?.paving?'도로 포장 끄기':'도로 포장 켜기','평지·부두를 걸어서 포장');
@@ -84,18 +99,20 @@ export function openFieldActions(ui){
   if(rover&&!G.buildings.ghost)add('KeyT','로버 탐사');
   if(!riding){
     add('KeyV','시점 전환');
-    if(!ui.hudEl.querySelector('#fieldControls [data-key="KeyQ"]')) add('KeyQ','광물 스캔');
+    if(!farm?.enabled&&!ui.hudEl.querySelector('#fieldControls [data-key="KeyQ"]')) add('KeyQ','광물 스캔');
   }
   if(G.routeAtlas)add('KeyN','원정 지도');
   if(!G.buildings.ghost){
     if(rover)expeditionActions(add,rover,p);
     if(!riding){
-      if(p.drillTier===3&&G.inv.selected()==='drill')add('KeyC',p.wideDig?'한 칸 채굴':'3×3 채굴');
+      if(!farm?.enabled&&p.drillTier===3&&G.inv.selected()==='drill')add('KeyC',p.wideDig?'한 칸 채굴':'3×3 채굴');
       wildlifeActions(add);
     }
   }
   const guide=document.createElement('p');
-  guide.textContent=riding||p.boarding
+  guide.textContent=farm?.enabled
+    ?'빈 땅을 가리킨 뒤 작물을 고르고 심으세요. 자란 작물을 가리키면 수확 버튼이 나타납니다. 전력이 공급되는 온실 32m 안에 밭을 두고 물 추출기를 가동하면 자동으로 재배합니다.'
+    :riding||p.boarding
     ?'왼쪽 패드로 조종하고 위로 끝까지 밀어 가속하세요. 멈추려면 제동을 길게 누르세요.'
     :'왼쪽 패드로 이동하고 위로 끝까지 밀어 달리세요. 배경을 드래그해 둘러보세요. 채광하려면 채광 버튼을 길게 누르세요. 추진팩은 점프를 길게 누르면 작동합니다.';
   body.append(actions,guide);

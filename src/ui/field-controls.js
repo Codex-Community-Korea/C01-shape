@@ -2,7 +2,7 @@ import { G } from '../core/state.js';
 import { ITEMS } from '../data/content.js';
 import { canLaunchBoard } from '../game/water-board.js';
 import { bindFieldGestures } from './field-gestures.js';
-import { openFieldActions } from './field-actions.js';
+import { openFieldActions, walkingFarm } from './field-actions.js';
 import './field-hud.css';
 import './field-controls.css';
 
@@ -112,17 +112,28 @@ export function fieldControls(ui) {
     const p = G.player, rover = G.expedition, riding = rover?.riding;
     const building = !!G.buildings.ghost, board = p.boarding;
     const braking = riding || board;
+    const farm = walkingFarm();
+    const farming = farm?.enabled;
     const item = G.inv.selected(), kind = ITEMS[item]?.kind;
     const primary = item === 'drill' ? '채광' : item === 'blaster' ? '발사' :
       kind === 'block' ? '설치' : '사용';
     if (G.routeAtlas && !G.testMode) survey ??= hud.querySelector('#surveyJob');
     const job = survey && !survey.hidden;
     action(jump,'Space',braking ? '제동' : p.swimming ? '상승' : '점프');
-    action(fire,riding ? 'KeyQ' : '0',riding ? '시추' : building ? '건설' : primary);
-    action(use,building || braking ? 'KeyR' : 'KeyF',building ? '회전' : braking ? '하차' : '이용');
+    if (farming) {
+      const b = farm.target;
+      const label = !b ? '농사' : !farm.plots.includes(b) ? '심기' : b.progress >= 1 ? '수확' :
+        b.wet || b.auto ? '상태' : '물 주기';
+      action(fire,'KeyF',label);
+      action(use,'Slash','작물 변경');
+    } else {
+      action(fire,riding ? 'KeyQ' : '0',riding ? '시추' : building ? '건설' : primary);
+      action(use,building || braking ? 'KeyR' : 'KeyF',building ? '회전' : braking ? '하차' : '이용');
+    }
     action(menu,building ? 'KeyB' : riding ? 'KeyT' : 'KeyE',
       building ? '취소' : riding ? '탐사' : ui.quickCraft ? '가방' : '루미');
-    if (job && !building) action(aux, 'KeyL', '조사');
+    if (farming) action(aux, 'Comma', '농사 종료');
+    else if (job && !building) action(aux, 'KeyL', '조사');
     else if (building) action(aux, 'ShiftLeft', '연속');
     else if (riding || board) action(aux, 'KeyM', '지도');
     else if (p.swimming) action(aux, 'KeyZ', '잠수');
@@ -130,7 +141,8 @@ export function fieldControls(ui) {
     else if (rover && canLaunchBoard(p,G.water?.level)) action(aux, 'KeyR', '보드');
     else action(aux, 'KeyQ', '스캔');
     if (more.disabled !== building) more.disabled = building;
-    if (fire.disabled !== (!building && !riding && !item)) fire.disabled = !building && !riding && !item;
+    const disabled = !farming && !building && !riding && !item;
+    if (fire.disabled !== disabled) fire.disabled = disabled;
     if (!riding && G.inv.sel !== lastSlot) {
       lastSlot = G.inv.sel;
       ui.slots[lastSlot]?.scrollIntoView({block:'nearest',inline:'nearest'});

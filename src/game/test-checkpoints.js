@@ -174,6 +174,7 @@ export async function startCheckpoint({ stage, ship, shot }, placeWreck) {
   G.walkCamera = null;
   G.rally = null;
   G.flags.clear();
+  G.wildlife?.restoreReplay();
   G.inv = new Inventory();
   G.t = 0;
   G.dayTime = .065;

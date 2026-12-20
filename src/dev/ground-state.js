@@ -32,7 +32,7 @@ function checkGround(G) {
 function boundary(G) {
   const r = G.rally, e = G.expedition, q = G.quests
   return JSON.stringify([
-    ...[G, G.player, G.inv, G.world, G.world.blocks, G.world.edits, G.world.trees, G.entities, G.camera, G.fate, G.play, r, e, G.routeAtlas].map(identity),
+    ...[G, G.player, G.inv, G.world, G.world.blocks, G.world.edits, G.world.trees, G.entities, G.camera, G.fate, G.play, r, e, G.routeAtlas, G.wildlife].map(identity),
     G.buildings?.list.map(identity), G.entities?.crates?.map(identity),
     G.stats.startTime, G.stats.built, G.stats.deaths, G.stats.kills, G.stats.crafted, G.stats.pets,
     G.play?.got?.size, G.play?.cleared,
@@ -205,6 +205,9 @@ export function groundState(G) {
       lens:lens && {base:lens.base,out:lens.out}},
     walk:G.walkCamera && {time:G.walkCamera.time,pos:G.walkCamera.pos.toArray(),rot:G.walkCamera.rot.toArray()},
     play:G.play && {t:G.play.t,launchCd:G.play.launchCd},
+    // The campaign stores observations and the companion in flags. Only the
+    // lab also needs the live animals' poses and timers at the start of a clip.
+    wildlife:structuredClone(G.wildlife?.captureReplay?.()),
     pin:G.rally?.pin && {...G.rally.pin},
     inventory:structuredClone(inv.serialize()), survey:surveyView(G,log), scanCd:entities.scanCd,
     drops:entities.drops.map(({item,n,m,age,vx,vy,vz,bonus})=>({
@@ -273,5 +276,7 @@ export function restoreGround(G,state) {
     pos:camera.position.clone().fromArray(state.walk.pos),rot:camera.quaternion.clone().fromArray(state.walk.rot)}
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
+  // Each A/B pass gets a fresh copy, after restoring flags, terrain and pilot.
+  if (state.wildlife !== undefined) G.wildlife?.restoreReplay?.(structuredClone(state.wildlife))
   return true
 }

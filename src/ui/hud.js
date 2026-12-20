@@ -3,7 +3,7 @@ import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
 import { brief } from '../game/fieldwork.js';
 import { needsDive } from '../game/ore-guidance.js';
-import { topography, localSurvey, mapReading, targetLabel } from './cartography.js';
+import { topography, localSurvey, mapReading, targetLabel, wildlifeMarks, wildlifeLegend } from './cartography.js';
 import { openLumi,attachLumi,portrait } from './lumi.js';
 import { REGIONS,fieldAt } from '../game/regions.js';
 import { recipeBook, showRecipePin } from './recipes.js';
@@ -489,12 +489,14 @@ export class UI {
       ptxt=(ptxt?.includes('<b>F')?ptxt+'　':'')+'<b>R</b>로버 탑승　<b>E</b>'+eAction;
     if((miningGoal || prog>0) && !crate)ptxt=null;
     if(G.rally && !pin.hidden && !P.lookBuilding && interactive && wp?.key && !crate)ptxt=null;
+    if (interactive && !ptxt && !P.swimming && !miningGoal && !prog) ptxt = G.wildlife?.hint;
     if (P.swimming && interactive) {
       if (P.submerged && P.lowO2) ptxt = '<b>Space</b>수면으로' + (G.inv.available('o2can') ? '　<b>E</b>산소통' : '');
       else if (!ptxt && !prog && (!P.submerged || P.diveTime < 4)) {
         ptxt = needsDive(P,this.trackedDeposit) ? '<b>Z</b>길게 눌러 잠수' : '<b>Space</b>수면으로　<b>Z</b>잠수';
       }
     }
+    if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
     if (ptxt && pr.dataset.hint !== ptxt) { pr.dataset.hint = ptxt; pr.innerHTML = ptxt; }
   }
@@ -544,6 +546,7 @@ export class UI {
     const b = this.q('#boss');
     const on = !!(a && a.hp > 0); this.root.classList.toggle('hud-boss', on);
     if (!on) { b.classList.add('hidden'); return; }
+    setText(b.querySelector('.name'), a.site?.key === 'titan' ? '절벽왕 · ' + a.site.region : '결정 여왕 — 오래된 주인');
     b.classList.remove('hidden'); b.querySelector('i').style.width = (a.hp / a.maxHp) * 100 + '%';
   }
   lootPopup(title, loot) {
@@ -1211,10 +1214,14 @@ export class UI {
       g.addColorStop(0,f.tint+'c9');g.addColorStop(.8,f.tint+'89');g.addColorStop(1,f.tint+'00');
       ctx.fillStyle=g;ctx.fillRect(x-r,z-r,2*r,2*r);
     }
+    const unit=cv.width/512, reserved=[];
+    const reserve=(x,y,w,h)=>reserved.push([x/unit,y/unit,w/unit,h/unit]);
     const dot = (x, z, col, r, label) => {
       x = ((x % W) + W) % W; z = ((z % W) + W) % W;
       ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(mapX(x), mapZ(z), r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
       if (label) { ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(label, mapX(x) + 8, mapZ(z) + 4); ctx.fillText(label, mapX(x) + 8, mapZ(z) + 4); }
+      const w=label?ctx.measureText(label).width/2+4:0;
+      reserve(mapX(x)+w,mapZ(z),r+w,Math.max(r,10));
     };
     // The canvas clips at the map edges. Repeat overflowing footprints on the opposite side.
     for (const b of G.buildings.list) {
@@ -1265,6 +1272,7 @@ export class UI {
     for(const [i,f] of REGIONS.entries()){
       if(!visible(f))continue;
       const x=mapX(f.x),y=mapZ(f.z-f.r*.6);
+      reserve(x,y,12,12);
       ctx.fillStyle='#0c151c';ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fill();
       ctx.font='bold 17px sans-serif';ctx.fillStyle=f.tint;ctx.textAlign='center';ctx.fillText(i+1,x,y+6);
     }
@@ -1276,6 +1284,7 @@ export class UI {
       for(const route of trips){
         const point=r.outer.current(route.id),x=point.x*S,y=point.z*S;
         const labelX=Math.min(x,cv.width-58),selected=r.goal===route.id;
+        reserve(labelX,y-23,58,15);
         dot(point.x,point.z,'#d999ff',9);
         ctx.lineWidth=selected?4:2;ctx.strokeStyle=selected?'#fff':'#25122f';
         ctx.beginPath();ctx.arc(x,y,13,0,7);ctx.stroke();
@@ -1293,8 +1302,12 @@ export class UI {
         this.selectSurvey(hit.route);
       };
     }
+    const vicinity=local&&G.routeAtlas ? localSurvey(ctx,G.routeAtlas,G.player.p,reserved) : [];
+    reserve(mapX(px0),mapZ(pz0),12,12);
+    ctx.save();ctx.scale(unit,unit);
+    wildlifeMarks(ctx,p=>[mapX(p.x)/unit,mapZ(p.z)/unit],reserved);
+    ctx.restore();
     // player arrow
-    const vicinity=local&&G.routeAtlas ? localSurvey(ctx,G.routeAtlas,G.player.p) : [];
     const away=(survey||vicinity.length>0) && Math.max(Math.abs(wdelta(px0,96)),Math.abs(wdelta(pz0,96)))>112;
     const P = G.player; const px = ((P.p.x % W) + W) % W, pz = ((P.p.z % W) + W) % W;
     ctx.save(); ctx.translate(mapX(px), mapZ(pz)); ctx.rotate(-P.yaw); ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#5ff3ff'; ctx.shadowBlur = 10;
@@ -1334,6 +1347,7 @@ export class UI {
       legend.appendChild(b);
     }
     // Near the landing site, region buttons replace the station list.
+    if(G.wildlife)readings.appendChild(h('span',null,wildlifeLegend));
     const post=survey?.posts.find(s=>wdist(px0,pz0,s.x,s.z)<=10);
     if(post&&(!away||!vicinity.includes(post)))note(post,post.name+(post.active?'':' · 손상'),post.active?'#94f5da':'#ffa388');
     if(readings.childElementCount)legend.querySelector('p').append(readings);

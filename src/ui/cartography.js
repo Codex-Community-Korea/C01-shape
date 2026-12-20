@@ -181,6 +181,66 @@ function pin(ctx,x,y) {
   ctx.restore();
 }
 
+export const wildlifeLegend='발자국 친화　! 위험　♥ 펫　G 관찰 · P 동행';
+
+// Draw only on the chart. Paw prints never become route targets or pin hit areas.
+// All reserved rectangles are [centre x, centre y, half width, half height] on 512 px.
+export function wildlifeMarks(ctx,xy,reserved,names=true) {
+  if(!G.wildlife)return;
+  const atlas=G.routeAtlas, survey=atlas?.survey;
+  const fits=(x,y,w,h)=>x>=w&&y>=h&&x<=512-w&&y<=512-h&&
+    !reserved.some(([u,v,a,b])=>Math.abs(x-u)<w+a+2&&Math.abs(y-v)<h+b+2);
+  ctx.save();
+  ctx.font='bold 12px sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';
+  // Reserve room for the companion and nearby threats before herd labels.
+  const priority=a=>a.pet?2:a.hostile?1:0;
+  const markers=[...G.wildlife.markers()].sort((a,b)=>priority(b)-priority(a));
+  for(const animal of markers){
+    if(!animal.pet&&survey&&(!survey.known(animal.x,animal.z)||(animal.id!=='crash'&&!atlas.seen(animal))))continue;
+    const [x,y]=xy(animal);
+    if(x<0||x>512||y<0||y>512)continue;
+    // At planetary scale the landmark and the animal often share one pixel.
+    const spot=[[x,y],[x-27,y],[x+27,y],[x,y-27],[x,y+27],
+      [x-25,y-25],[x+25,y-25],[x-25,y+25],[x+25,y+25]]
+      .find(([u,v])=>fits(u,v,8,8));
+    if(!spot)continue;
+    const [u,v]=spot, tint=animal.pet?'#ff99bd':animal.hostile?'#ff994d':'#86f8d1';
+    const ink='#0c2031';
+    ctx.fillStyle=ink;ctx.strokeStyle=tint;ctx.lineWidth=1.2;
+    if(u!==x||v!==y){
+      // Point the offset badge towards the occupied coordinate.
+      const d=Math.hypot(x-u,y-v), dx=(x-u)/d, dy=(y-v)/d;
+      ctx.beginPath();ctx.moveTo(u+7*dx-3*dy,v+7*dy+3*dx);
+      ctx.lineTo(u+12*dx,v+12*dy);ctx.lineTo(u+7*dx+3*dy,v+7*dy-3*dx);
+      ctx.fill();ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(u,v,7.8,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=tint;
+    if(animal.pet){
+      ctx.beginPath();ctx.moveTo(u,v+4.8);
+      ctx.bezierCurveTo(u-10,v-2,u-3,v-7,u,v-3);
+      ctx.bezierCurveTo(u+3,v-7,u+10,v-2,u,v+4.8);
+      ctx.fill();
+    }else if(animal.hostile){
+      ctx.fillRect(u-1.3,v-5,2.6,6.4);
+      ctx.beginPath();ctx.arc(u,v+4,1.45,0,Math.PI*2);ctx.fill();
+    }else for(const [dx,dy,r] of [[-3.5,-2,1.4],[0,-3.7,1.5],[3.5,-2,1.4],[0,2.4,3]]){
+      ctx.beginPath();ctx.arc(u+dx,v+dy,r,0,Math.PI*2);ctx.fill();
+    }
+    reserved.push([u,v,8,8]);
+    if(!names)continue;
+    const text=animal.name+(animal.observed?' ✓':''), w=ctx.measureText(text).width/2+5;
+    const label=[[u+w+11,v],[u-w-11,v],[u,v-20],[u,v+20]]
+      .find(([a,b])=>fits(a,b,w,9));
+    if(!label)continue;
+    const [a,b]=label;
+    ctx.fillStyle=ink+'e6';ctx.beginPath();ctx.roundRect(a-w,b-9,2*w,18,4);ctx.fill();
+    ctx.fillStyle=tint;ctx.fillText(text,a,b+.5);
+    reserved.push([a,b,w,9]);
+  }
+  ctx.restore();
+}
+
 export function paintTerrain(ctx,base,cam) {
   const u=256-cam.scale*wrapi(cam.x-96+W/2);
   const v=256-cam.scale*wrapi(cam.z-96+W/2);
@@ -282,6 +342,11 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
       c.font='bold 16px sans-serif';c.lineWidth=3;c.strokeStyle='#182334';c.strokeText('◆',x,y);
       c.fillStyle='#fff6b2';c.fillText('◆',x,y);
     }
+    const reserved=labels.map(l=>[l.u,l.v,l.w/2,10]);
+    for(const p of points)reserved.push([...xy(p),14,14]);
+    reserved.push([px,py,12,12],[65,490,60,22],[60,24,55,20],[450,24,55,20]);
+    if(task?.point)reserved.push([...xy(task.point),10,10]);
+    wildlifeMarks(c,xy,reserved,cam.scale>=1.4);
     c.save();c.translate(px,py);c.rotate(-player.yaw);
     c.beginPath();c.moveTo(0,-11);c.lineTo(8,9);c.lineTo(0,5);c.lineTo(-8,9);c.closePath();
     c.lineWidth=3;c.strokeStyle='#17232b';c.stroke();c.fillStyle='#fff';c.fill();c.restore();
@@ -345,7 +410,7 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
 
 // Local sheet. Use metre coordinates for all symbols, including survey targets
 // on the other side of a world seam. Draw the player above this layer in HUD.
-export function localSurvey(ctx,atlas,player) {
+export function localSurvey(ctx,atlas,player,reserved=[]) {
   const cam={x:player.x,z:player.z,scale:2};
   const xy=s=>[256+2*wdelta(s.x,cam.x),256+2*wdelta(s.z,cam.z)];
   const range=s=>Math.hypot(wdelta(s.x,cam.x),wdelta(s.z,cam.z));
@@ -378,11 +443,13 @@ export function localSurvey(ctx,atlas,player) {
   function mark(s,glyph,text,color,offset) {
     const [x,z]=xy(s);
     if(x<0||x>512||z<0||z>512)return;
+    reserved.push([x,z,8,8]);
     ctx.textAlign='center';ctx.fillStyle=color;
     ctx.strokeText(glyph,x,z);ctx.fillText(glyph,x,z);
     if(!text)return;
     const half=ctx.measureText(text).width/2+4;
     const u=clamp(x,half,512-half),v=clamp(z+offset,10,502);
+    reserved.push([u,v,half,10]);
     ctx.strokeText(text,u,v);ctx.fillText(text,u,v);
   }
   const above=active&&xy(active)[1]<xy(mission)[1];

@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import * as shapes from './belt-models.js';
+import { spawnFlyers } from './flight-pack.js';
 
 const { abs, cos, hypot, PI, sin } = Math;
 const V = (...p) => new Vector3(...p);
@@ -19,14 +20,13 @@ const crash = (at, x, y) => ({ at, type: 'crash', x, y, z: -43 });
 const rain = (at, side) => ({ at, type: 'rain', side });
 const vent = (at, x, height) => ({ at, type: 'vent', x, y: -9, z: -87, height });
 
-// One small group follows the ship out of the first pair of rocks. All
-// remaining entries, including the last encounter, are natural formations.
+// Keep the flying encounters clear of the rocks and the collapse timer.
 const events = [
   rock(.3, -8, 1, 3.4), rock(.3, 8, -1, 3.4),
   { at: 3, role: 'swarm', count: 4, x: 0, y: 0, z: -78 },
   rock(8, 1, 2, 2.7), rock(9, -6, -3, 2), ring(12, -3, 0, .58),
   comet(17, 1, 2), rock(20, 7, 0, 2.8), ring(23, 4, 1, -.75),
-  rock(27, 2, 3, 2), rock(27, -2, -2, 3), comet(30, -1, -2),
+  { at: 27, type: 'flyer', kind: 'mantis', duration: 5.5 },
   ring(33, -4, 2, .9), ring(37, 4, -1, -.73),
 
   well(42, -9, 2), ring(47, 3, 1, -.8), crash(51, -2, 2),
@@ -39,9 +39,9 @@ const events = [
 
   vent(125, -9, 15), vent(128, 5, 17), vent(131, 0, 12),
   vent(134, -7, 16), vent(134, 7, 16), ring(137, 1, 3, .68),
-  vent(140, 0, 18), vent(143, 9, 17), vent(143, -2, 14),
-  vent(146, -8, 17), vent(149, 5, 15), vent(152, -4, 17),
-  vent(155, 0, 11), vent(155, 9, 18), ring(159, -2, 1, -.85),
+  vent(140, 0, 18),
+  { at: 144, type: 'flyer', kind: 'space', duration: 16 },
+  ring(160, -2, 1, -.85),
 
   { at: 165, type: 'collapse', x: 0, y: 0, z: -87, limit: 45 },
 ];
@@ -323,7 +323,7 @@ function collapse(g, e) {
 
 const spawners = {
   rock: spawnRock, ring: rotatingRing, comet: iceComet, well: gravityWell,
-  crash: collision, rain: meteorShower, vent: geyser, collapse,
+  crash: collision, rain: meteorShower, vent: geyser, flyer: spawnFlyers, collapse,
 };
 
 export const stage2 = {

@@ -27,6 +27,7 @@ import { FX } from './render/fx.js';
 import { Debris } from './render/debris.js';
 import { Playground } from './game/playground.js';
 import { Critters } from './game/critters.js';
+import { Wildlife } from './game/wildlife.js';
 import { UtilityLinks } from './render/utility-links.js';
 import { Scatter } from './render/scatter.js';
 import { Progress } from './game/progress.js';
@@ -159,6 +160,7 @@ async function boot() {
   G.terraform = new Terraform();
   G.play = new Playground(scene);
   G.critters = new Critters(scene);
+  G.wildlife = new Wildlife(scene);
   G.scatter = new Scatter(scene);
   G.utilityLinks = new UtilityLinks(scene);
   G.skid = new Skid(scene);
@@ -535,6 +537,7 @@ function frame(now, immediate) {
     if(!G.rally){G.progress.update(dt);G.happen.update(dt);G.fate.update(dt);}
     G.rigid.update(dt);
     G.terraform.update(dt);
+    G.wildlife.update(dt);
     if(G.mode==='play' && dt>0) {
       G.quests.update(dt);
       G.cine.updateHelmet(dt);

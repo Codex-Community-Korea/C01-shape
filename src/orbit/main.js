@@ -37,7 +37,9 @@ import {ships, nameOf, raster, loadHull} from './fleet.js'
 import {Lesson} from './lesson.js'
 import {beginApproach, approachTick, flightPlan, drawApproach, FALL_SECONDS} from './approach.js'
 import {approachSpec,ENTRY_OUTPUT} from './powertrain.mjs'
-import {armRace,raceTick} from './breakout.mjs'
+import {armRace,raceTick,targetRock} from './breakout.mjs'
+import {createEscapeEnemies} from './escape-enemies.js'
+import {drawEscapeEnemies} from './escape-hud.js'
 import {raceBrief,raceEffects,raceHUD} from './race-view.js'
 import {PHYSICS_STEP} from '../core/constants.js'
 import shell from './shell.html?raw'
@@ -623,6 +625,7 @@ function makeGame(){
  if(game.mission){
   game.lumi=makeLumi(scene,game,pilot)
   game.expedition=createExpedition(scene,game,tex)
+  if(game.mission==='escape')game.flock=createEscapeEnemies(scene,game)
  }
  reset()
 }
@@ -639,6 +642,7 @@ function reset(){
   g.surveyGuide=null
   g.cockpit=true;g.shot=0
   g.expedition.reset()
+  g.flock?.reset()
   g.lumi.reset()
   g.motion.reset()
  }
@@ -990,6 +994,11 @@ function view(dt,t){
  if(g.state==='run')drawNav(g,ctx,camera,W,H,g.trial?.stock?'TEST':g.trial?'ESCAPE':g.story?'MARS':routes[g.route][1],text)
  if(g.state==='run'&&g.mission==='survey')drawSurveyGuide(g,ctx,W,H)
  if(g.trial)raceHUD(g,ctx,camera,text,W,H)
+ if(g.flock&&g.state==='run'){
+  const lock=g.ammo&&targetRock(g)
+  g.escapeTarget=lock?.isFlyer?lock:null
+  drawEscapeEnemies(g,ctx,camera,W,H,G.testMode && !G.filmMode)
+ }
 }
 function loop(ms){
  let terminal=false

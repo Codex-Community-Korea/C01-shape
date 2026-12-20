@@ -109,7 +109,7 @@ function exposed(p, v, t, centre, height, ownerId) {
 }
 
 function alienEntry(a, p, v, end) {
-  const r = a.boss ? 2.6 : a.hw + .35;
+  const r = a.animal ? a.r : a.boss ? 2.6 : a.hw + .35;
   const x = wdelta(a.p.x, p.x), z = wdelta(a.p.z, p.z);
   if (Math.abs(x) > end + r || Math.abs(z) > end + r) return Infinity;
   // Scale the original hit ellipsoid into a sphere for the ray test.
@@ -447,7 +447,11 @@ export class Entities {
       const step = b.speed * dt;
       const cover = shotCover(b.p, b.d, step, b.ownerId);
       let travel = cover?.dist ?? step, target = null;
-      for (const a of this.aliens) {
+      // Append hostile wildlife so a distance tie still favours cover and
+      // campaign enemies. Turrets keep their original target list.
+      const wildlife = b.from === 'player' ? G.wildlife?.targets() : null;
+      const candidates = wildlife?.length ? this.aliens.concat(wildlife) : this.aliens;
+      for (const a of candidates) {
         const t = alienEntry(a, b.p, b.d, travel);
         if (t > travel || (t === travel && (target || cover))) continue;
         if (exposed(b.p, b.d, t, a.p, a.h * .5, b.ownerId)) {
@@ -456,7 +460,8 @@ export class Entities {
       }
       b.p.addScaledVector(b.d, travel);
       const hit = target || cover;
-      if (target) this.hurtAlien(target, b.dmg, b.p);
+      if (target?.animal) G.wildlife.hit(target.animal, b.dmg, b.p);
+      else if (target) this.hurtAlien(target, b.dmg, b.p);
       else if (cover && !cover.structure && cover.id !== B.BARRIER) G.fx.sparks(b.p.x, b.p.y, b.p.z, b.color, 6, 4);
       if (b.from === 'player' && !hit) { // a few particles for a trail
         G.particles.emit({ x: b.p.x, y: b.p.y, z: b.p.z, life: 0.18, size: 0.22, size1: 0.02, color: b.color });

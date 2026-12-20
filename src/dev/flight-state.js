@@ -105,6 +105,7 @@ export function flightState(g) {
     const { speed, kind, normal, velocity } = g.contactEvent;
     state.contactEvent = { speed, kind, normal: normal.slice(), velocity: velocity.slice() };
   }
+  if (g.flock) state.flock = g.flock.snapshot();
   if (g.labBelt) state.asteroids = g.labBelt.snapshot();
   if (!anchors.has(g)) anchors.set(g, new WeakSet());
   anchors.get(g).add(freeze(state));
@@ -182,6 +183,7 @@ export function restoreFlight(g, state) {
     g.motion?.reset?.();
     g.lumi?.reset?.();
     g.expedition?.seek?.();
+    if (state.flock) g.flock.restore(state.flock);
   }
   if (g.panel) delete g.panel.stamp;
   if (state.asteroids) g.labBelt?.restore(state.asteroids);

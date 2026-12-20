@@ -1,0 +1,155 @@
+import * as T from 'three'
+import { SIZE, random, delta } from './terrain.mjs'
+
+const skyVertex = `
+varying vec3 ray;
+void main(){
+  ray=position;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`
+const skyFragment = `
+varying vec3 ray;
+uniform vec3 sun;
+uniform vec3 haze;
+uniform vec3 zenith;
+uniform float day;
+float hash(vec2 p){return fract(sin(dot(p,vec2(71.31,41.17)))*4192.42);}
+float noise(vec2 p){
+  vec2 a=floor(p), b=fract(p); b=b*b*(3.-2.*b);
+  return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);
+}
+void main(){
+  vec3 dir=normalize(ray);
+  float h=max(dir.y,0.);
+  float d=length(dir-sun);
+  vec3 col=mix(haze,zenith,1.-exp(-h*4.8));
+  vec2 uv=dir.xz/(h+.035)*vec2(1.7,6.);
+  float n=noise(uv)*.6+noise(uv*2.3)*.28+noise(uv*6.)*.12;
+  col+=vec3(1.,.72,.54)*smoothstep(.54,.84,n)*.43*day*smoothstep(.05,.32,h);
+  col+=day*vec3(1.,.58,.23)*(.7*exp(-5.*d)+.9*exp(-17.*d));
+  col=mix(col,vec3(1.,.94,.72),1.-smoothstep(.055,.058,d));
+  vec2 stars=dir.xz/(1.+h)*550.;
+  col+=smoothstep(.996,1.,hash(floor(stars)))*(1.-smoothstep(.05,.42,length(fract(stars)-.5)))*(1.-day)*smoothstep(.05,.26,h);
+  gl_FragColor=vec4(col,1.);
+  #include <colorspace_fragment>
+}`
+
+export function createScenery(scene, ground) {
+  const root = new T.Group()
+  const rng = random(ground.seed + 83)
+  const horizon = new T.Color()
+  const uniforms = {sun:{value:new T.Vector3()},haze:{value:horizon},zenith:{value:new T.Color()},day:{value:1}}
+  const sky = new T.Mesh(new T.SphereGeometry(116,40,24),
+    new T.ShaderMaterial({uniforms,vertexShader:skyVertex,fragmentShader:skyFragment,side:T.BackSide,depthWrite:false}))
+  sky.renderOrder = -10
+  const key = new T.DirectionalLight()
+  key.castShadow=true
+  key.shadow.mapSize.set(1024,1024)
+  Object.assign(key.shadow.camera,{near:.5,far:105,left:-24,right:24,top:24,bottom:-24})
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.normalBias=.028
+  key.shadow.bias=-.00035
+  const fill = new T.HemisphereLight(0xffefe5,0xcf745a)
+  const fog = new T.FogExp2(0xffffff,.016)
+  const previousFog = scene.fog
+  scene.fog = fog
+  scene.add(root,sky,key,key.target,fill)
+  const land = new T.PlaneGeometry(SIZE,SIZE,SIZE,SIZE).rotateX(-Math.PI/2)
+  const pos=land.attributes.position
+  const shades=new T.BufferAttribute(new Float32Array(pos.count*3),3)
+  const color=new T.Color(), dark=new T.Color('#763735'), sand=new T.Color('#ef995b')
+  for(let k=0;k<pos.count;k++) {
+    const x=pos.getX(k)+SIZE/2, z=pos.getZ(k)+SIZE/2
+    const y=ground.height(x,z), s=ground.slope(x,z)
+    pos.setXYZ(k,x,y,z)
+    color.copy(sand).lerp(dark,Math.min(.9,s*.52+Math.max(0,y-5)*.016))
+    const layer = Math.sin(y*4.5+.5*Math.sin(z*.26))
+    color.multiplyScalar(.86+.11*Math.sin(x*.21+z*.17)+.14*layer+.12*rng())
+    shades.setXYZ(k,color.r,color.g,color.b)
+  }
+  land.setAttribute('color',shades)
+  land.computeVertexNormals()
+  const surface = new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
+  surface.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 rock;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrock=position;')
+    shader.fragmentShader = 'varying vec3 rock;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float speck=fract(sin(dot(floor(rock.xz*95.),vec2(12.913,37.719)))*4131.);
+      vec2 drift=rock.xz+sin(rock.zx*.75)*.33;
+      float bed=sin(rock.y*18.+drift.y*.6+sin(drift.x*.9));
+      float grit=fract(sin(dot(floor(drift*14.),vec2(44.19,75.23)))*19133.);
+      diffuseColor.rgb*=1.+.09*bed+.14*sin(drift.x*1.9+drift.y*1.14)
+        -.34*step(.935,grit)*(1.-smoothstep(2.,16.,length(vViewPosition)));
+      float ripple=sin(rock.z*19.+2.*sin(rock.x*2.+rock.z*.8)+rock.x*4.);
+      diffuseColor.rgb*=1.+(.18*(speck-.5)+.045*ripple)*(1.-smoothstep(3.,16.,length(vViewPosition)));
+    `)
+  }
+  const tile=new T.Group()
+  tile.add(new T.Mesh(land,surface))
+  const matrix = new T.Object3D()
+  function scatter(geometry, material, poses) {
+    const mesh = new T.InstancedMesh(geometry,material,poses.length)
+    poses.forEach(([x,y,z,w,h,d,angle,tint],i) => {
+      matrix.position.set(x,y,z)
+      matrix.scale.set(w,h,d)
+      matrix.rotation.set(.04*Math.sin(x),angle,.1*Math.sin(z))
+      matrix.updateMatrix()
+      mesh.setMatrixAt(i,matrix.matrix)
+      mesh.setColorAt(i,color.set(tint))
+    })
+    tile.add(mesh)
+  }
+  const rocks=[], crystals=[]
+  for(let i=0;i<7900;i++) {
+    const x=rng()*SIZE, z=rng()*SIZE, y=ground.height(x,z)
+    const size=(.05+rng()**5*.78)*(Math.abs(x-144)<4?.15:1)
+    rocks.push([x,y-.1*size,z,size,size*(rng()*.65+.3),size*.82,rng()*6,['#a95636','#813b33','#bb6848','#804137'][i%4]])
+  }
+  for(let i=0;i<125;i++) {
+    const x=i===0?147:rng()*SIZE, z=i===0?139:rng()*SIZE
+    if(Math.abs(x-144)<3 || (x<145 && x>139 && z>129 && z<145)) continue
+    for(let j=0;j<8;j++) {
+      const u=x+rng()*1.9, v=z+rng(), h=.16+rng()**2*1.25
+      crystals.push([u,ground.height(u,v)+h*.34,v,h*.23,h,h*.23,rng()*6,['#a590ee','#7575cf','#efc7ff'][j%3]])
+    }
+  }
+  scatter(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),rocks)
+  scatter(new T.ConeGeometry(1,1,5),new T.MeshStandardMaterial({flatShading:true,roughness:.21,emissive:0x261052}),crystals)
+  tile.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
+  const tiles=[tile,tile.clone(),tile.clone(),tile.clone()]
+  root.add(...tiles)
+  const tint = (out,a,b,t)=>out.set(a).lerp(color.set(b),t)
+  function update(camera,hour,density=.016) {
+    const {x,z}=camera.position
+    const cx=x+delta(SIZE/2-x)-SIZE/2, cz=z+delta(SIZE/2-z)-SIZE/2
+    const dx=x-cx<SIZE/2?-SIZE:SIZE, dz=z-cz<SIZE/2?-SIZE:SIZE
+    tiles.forEach((t,k)=>{
+      t.position.set(cx+(k%2)*dx,0,cz+(k>>1)*dz)
+      t.visible = Math.hypot(Math.max(0,Math.abs(x-t.position.x-SIZE/2)-SIZE/2),Math.max(0,Math.abs(z-t.position.z-SIZE/2)-SIZE/2)) < 115
+    })
+    sky.position.copy(camera.position)
+    const angle=(hour-6)*Math.PI/12, altitude=Math.sin(angle)
+    const day=T.MathUtils.smoothstep(altitude,-.2,.22)
+    uniforms.day.value=day
+    uniforms.sun.value.set(-.32,altitude,-Math.cos(angle)).normalize()
+    key.target.position.set(x,ground.height(x,z),z)
+    key.position.copy(key.target.position).addScaledVector(uniforms.sun.value,50)
+    key.intensity=day*(1.7+Math.max(0,altitude)*.85)
+    tint(key.color,0xffaa72,0xfff2dd,Math.max(0,altitude))
+    fill.intensity=.58+day*1.12
+    tint(fill.color,0x7798e5,0xffecff,day)
+    tint(fill.groundColor,0x493666,0xd67869,day)
+    tint(horizon,0x373064,0xffc09b,day)
+    tint(uniforms.zenith.value,0x080e2a,0x486397,day)
+    fog.color.copy(horizon).lerp(color.set(0x925187),.27*day)
+    fog.density=density
+  }
+  return {update, dispose(){
+    scene.remove(root,sky,key,key.target,fill)
+    key.shadow.dispose()
+    if(scene.fog===fog) scene.fog=previousFog
+    const resources=new Set([sky.geometry,sky.material])
+    root.traverse(o=>{if(o.isMesh){resources.add(o.geometry);resources.add(o.material);if(o.isInstancedMesh)o.dispose()}})
+    resources.forEach(r=>r.dispose())
+  }}
+}

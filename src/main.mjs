@@ -1,6 +1,7 @@
 import {WebGLRenderer} from 'three'
 import {bindings,connect,fitView} from './pilot/controls.mjs'
 import {createRadio} from './art/radio.mjs'
+import {createWorld} from './surface/world.mjs'
 import {createTitle} from './art/title.mjs'
 import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
 import {createTouch} from './interface/touch.mjs'
@@ -11,6 +12,7 @@ const canvas=el('universe'), radio=createRadio(), touch=createTouch()
 const codes=[...bindings,'KeyE','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
 const tune={response:8}
 const title=createTitle()
+let world
 const renderer=new WebGLRenderer({canvas,antialias:true,alpha:false})
 let stage='intro', screen=title, modal='', low=matchMedia('(pointer:coarse)').matches
 let time=0,elapsed=0,acc=0,last=performance.now(),ready=false
@@ -21,6 +23,7 @@ const controls=connect(canvas,paused=>{
   else if(!paused && modal==='pause')close()
 },codes)
 function fit(){
+  renderer.shadowMap.enabled=screen!==title&&!low
   fitView(renderer,screen.camera,innerWidth,innerHeight,low)
   document.body.classList.toggle('touch',navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)
 }
@@ -78,11 +81,18 @@ function act(action){
       if(modal==='settings')open('settings')
       break
     case 'start':case 'quick':
+      world??=createWorld()
+      world.reset()
+      if(action==='quick'){act('skip');break}
       change('descent',title)
       el('cineText').textContent='루미　/　대기권 진입. 착륙 지점을 탐색합니다.'
       radio.play('launch')
       break
-    case 'skip':home();break
+    case 'skip':
+      change('surface',world)
+      world.land()
+      radio.play('land')
+      break
   }
 }
 function input(){
@@ -98,10 +108,17 @@ function tick(dt){
   const f=input()
   elapsed+=dt
   time+=dt
-  if(stage==='descent'&&(elapsed>=3||f.pressed.has('Space')))act('skip')
+  if(stage==='descent'){
+    if(elapsed>=5.6||f.pressed.has('Space'))act('skip')
+    else if(elapsed>=2){
+      if(screen!==world){ screen=world; fit() }
+      world.descent(elapsed-2)
+    }
+  }else if(stage==='surface')world.step(f,dt)
 }
 function render(){
-  title.update(time,stage==='descent'?(elapsed/3)**2:0)
+  if(screen===title)title.update(time,stage==='descent'?(elapsed/2)**2:0)
+  else world.render(time)
   renderer.render(screen.scene,screen.camera)
   radio.update({stage,time,paused:!!modal,thrust:stage==='descent'?1:0})
 }
@@ -119,7 +136,7 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 function snapshot(){
-  return {ready,stage,modal,low,paused:!!modal,response:tune.response}
+  return {ready,stage,modal,low,paused:!!modal,response:tune.response,...world?.snapshot()}
 }
 window.addEventListener('resize',()=>{fit();render()})
 window.addEventListener('pointerdown',radio.unlock,{once:true})

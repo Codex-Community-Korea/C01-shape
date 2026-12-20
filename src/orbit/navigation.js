@@ -149,6 +149,18 @@ export function showControls(g,c,x,y,width,full=true){
  }
  c.restore()
 }
+// Phones stack notices below the two instrument columns. In landscape
+// they fit in the gap between the columns, just below the view controls.
+function touchNotice(c,w,message,alarm=false){
+ const stacked=w<520,span=min(296,stacked?w-24:w-352)
+ const y=(stacked?165:64)+(alarm?25:0)
+ c.save()
+ c.fillStyle=alarm?'#190d07de':'#020b16cc'
+ c.beginPath();c.roundRect((w-span)/2,y-15,span,22,7);c.fill()
+ c.fillStyle=orange;c.textAlign='center';c.font='600 12px -apple-system, sans-serif'
+ c.fillText(message,w/2,y,span-12)
+ c.restore()
+}
 export function drawNav(g,c,cam,w,h,course,text){
  if(g.mission)return drawMissionHUD(g,c,cam,w,h)
  if(g.shot&&g.minimal)return
@@ -156,8 +168,17 @@ export function drawNav(g,c,cam,w,h,course,text){
  const gate=g.gates[g.next],target=chase?chase.position:gate.position
  const dist=target.distanceTo(g.p),cx=w/2,cy=h/2
  const small=w<740,edge=small?18:35
+ const touch=matchMedia('(pointer:coarse)').matches
+ const compact=touch&&small
+ const flight=touch&&c.canvas?.parentElement
  const ink=(str,x,y,size,col=white,align='left')=>text(str,x,y,size,col,align,'-apple-system, sans-serif')
- const label=(str,x,y,col=white,align='left')=>text(str,x,y,small?11:13,col,align)
+ function label(str,x,y,col=white,align='left',room=Infinity){
+  if(str.length*7>room){
+   const [name,goal]=str.split('   /   ')
+   text(name,x,19,11,col)
+   text(goal.replace(/ +/g,' ').replace(' / ','/'),x,35,11,col)
+  }else text(str,x,y,small?11:13,col,align)
+ }
  function marker(point,vel=false,sightRadius=0){
   const rel=point.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert())
   const p=point.clone().project(cam)
@@ -202,21 +223,24 @@ export function drawNav(g,c,cam,w,h,course,text){
  const fade=c.createLinearGradient(0,h-137,0,h)
  fade.addColorStop(0,'#02050b00');fade.addColorStop(1,'#02050bba')
  c.fillStyle=fade;c.fillRect(0,h-137,w,137)
- const touch=matchMedia('(pointer:coarse)').matches
- const bottom=h-(touch?73:32)
+ // Read the actual wrapped control bar. The two groups can occupy one
+ // or two rows depending on font metrics, safe insets and screen width.
+ const controls=flight&&flight.querySelector('#touch')
+ const bottom=touch?(controls?.offsetTop||h-(w<460?101:57))-16:h-32
+ const room=compact?(flight?.querySelector('#tools')?.offsetLeft||w-198)-edge-5:Infinity
  const number=String(g.next+1).padStart(2,'0')
- label(course+'   /   '+(chase?'KEPLER  /  PURSUIT':g.free?'MERIDIAN  07':number+'  /  20'),edge,edge+9,aqua)
- if(!g.free)text((g.trial&&!g.story?max(0,WINDOW-g.time-g.penalty):g.time+(g.story?0:g.penalty)).toFixed(2)+' S',edge,edge+46,34,g.trial&&!g.story&&g.time+g.penalty>WINDOW-8?orange:white,'left','grid')
+ label(course+'   /   '+(chase?'KEPLER  /  PURSUIT':g.free?'MERIDIAN  07':number+'  /  20'),edge,edge+9,aqua,'left',room)
+ if(!g.free)text((g.trial&&!g.story?max(0,WINDOW-g.time-g.penalty):g.time+(g.story?0:g.penalty)).toFixed(2)+' S',edge,edge+46,compact?26:34,g.trial&&!g.story&&g.time+g.penalty>WINDOW-8?orange:white,'left','grid')
  if(!g.minimal&&!small)ink((g.precision?'정밀 모드　':'')+(g.assist?'추력 보정 ON':'추력 보정 OFF'),edge,edge+(g.free?34:71),13)
  text((g.speed<10?g.speed.toFixed(1):round(g.speed))+' M/S',edge,bottom-24,small?29:41,white,'left','grid')
- ink(mode+(g.trial?.stock?'　·　대기권 상승 중':g.story?'　·　대기권 진입 중':'　·　제동 거리 '+Math.ceil(g.stopDist)+' m'),edge,bottom,small?11:14,g.brake?orange:aqua)
+ ink(mode+(g.trial?.stock?'　·　대기권 상승 중':g.story?'　·　대기권 진입 중':(compact&&w<370?' · 제동 ':'　·　제동 거리 ')+Math.ceil(g.stopDist)+' m'),edge,bottom,small?11:14,g.brake?orange:aqua)
  const offline=g.damage?.engine>=.75||g.overheat||g.repair>0
  label(offline?'BOOST   OFFLINE':'BOOST    '+round(g.fuel*100)+'%',w-edge,bottom-22,offline?orange:aqua,'right')
  for(let k=0;k<22;k++){
   c.fillStyle=offline?'#a34f36':k/22<g.fuel?(g.sling?orange:aqua):'#888e974f';c.fillRect(w-edge-131+k*6,bottom-7,4,6)
  }
  if(g.minimal){drawRoute(g,c,cam,w,h);return}
- faults(g,c,w,h,ink)
+ faults(g,c,w,h,ink,compact)
  if(chase){
   const tone=chase.lock?'#75ffb7':orange
   const y=small?54:99
@@ -237,7 +261,7 @@ export function drawNav(g,c,cam,w,h,course,text){
  if(g.noticeUntil>g.time&&msg!=='S　지금 제동')msg=g.alarm
  if(g.story&&g.protection>0){
   const time=Math.ceil(g.protection),low=time<=5
-  const x=w-edge,y=small?94:110
+  const x=compact?edge+130:w-edge,y=compact?121:small?94:110
   ink((low?'방어막 해제까지 ':'진입 방어막　')+time+'초',x,y,small?12:15,low?orange:white,'right')
   c.fillStyle='#111921ad';c.fillRect(x-130,y+9,130,4)
   c.fillStyle=low?orange:'#b4deef';c.fillRect(x-130,y+9,130*g.protection/g.shieldTime,4)
@@ -251,21 +275,30 @@ export function drawNav(g,c,cam,w,h,course,text){
  // A crossing rock takes priority over scoring and optional roll bonuses.
  // Keep hull and shield readouts at the edges during the avoidance window.
  if(g.threat && !g.free && !chase)return
- if(msg){
+ if(msg&&compact)touchNotice(c,w,msg)
+ else if(msg){
   const y=max(63,h*.128)
   c.fillStyle='#020b1699';c.fillRect(cx-148,y-20,296,29)
   ink(msg,cx,y,small?12:15,orange,'center')
  }
  if(bank!=null&&(!g.free||dist<185&&g.deltaV>=-1&&g.dockInfo?.depth>0)){
-  const bw=Math.min(490,w*.95)
-  c.fillStyle='#030e1bba';c.fillRect(cx-bw/2,h*.212-18,bw,g.free?56:27)
+  const bw=compact&&w>=520?min(490,w-352):min(490,w*.95)
+  const row=compact?(w<520?215:114):h*.212
+  const two=compact&&bw<390
+  const size=g.free?(compact&&!two?42:56):(compact?22:27)
+  c.fillStyle='#030e1bba';c.fillRect(cx-bw/2,row-(compact?15:18),bw,size)
   const e=rollError(g,bank)
   const ok=abs(e)<(g.free?.26:.31)
-  const a=ok?'롤 정렬 ✓':(e>0?'Q  왼쪽':'E  오른쪽')+' '+round(abs(e)*180/PI)+'°'
-  ink(a,cx,h*.212,16,ok?aqua:orange,'center')
+  const turn=compact?(e>0?'↶ 왼쪽':'↷ 오른쪽'):(e>0?'Q  왼쪽':'E  오른쪽')
+  const a=ok?'롤 정렬 ✓':turn+' '+round(abs(e)*180/PI)+'°'
+  ink(a,cx,row,compact?13:16,ok?aqua:orange,'center')
   if(g.free&&dock){
    const items=[['중심 '+dock.range.toFixed(1)+' / 6 m',dock.range<=6],['속도 ≤ 9 m/s',g.speed<=9],['기수',dock.facing],['접근 ≤ 12 m',dock.depth<=12&&dock.depth>=-1]]
-   items.forEach(([s,yes],i)=>ink((yes?'✓ ':'')+s,cx+(i-1.5)*min(w*.237,134),h*.212+26,small?10:13,yes?aqua:white,'center'))
+   items.forEach(([s,yes],i)=>{
+    const x=two?(i%2-.5)*bw/2:(i-1.5)*(compact?bw/4:min(w*.237,134))
+    const y=row+(compact?17:26)+(two&&i>=2?16:0)
+    ink((yes?'✓ ':'')+s,cx+x,y,small?10:13,yes?aqua:white,'center')
+   })
   }
  }
 }
@@ -330,6 +363,7 @@ function conditions(g,c,cam,w,h,label,ink,touch){
  c.fillStyle='#ffffff36';c.fillRect(x,y+7,width,3)
  c.fillStyle=tone;c.fillRect(x,y+7,width*max(0,min(1,progress)),3)
  if(alert){
+  if(touch&&s)return touchNotice(c,w,alert,true)
   const ay=t&&!g.free?max(59,h*.16):h*.32
   const span=min(w-16,s?190:222)
   c.fillStyle='#190d07de'
@@ -339,11 +373,11 @@ function conditions(g,c,cam,w,h,label,ink,touch){
 }
 
 // Only call out faults when present. Keep the centreline and approach bars clear.
-function faults(g,c,w,h,ink){
+function faults(g,c,w,h,ink,mobile){
  const d=g.damage
  if(!d||!g.repair&&d.hull===0&&d.engine===0&&d.left===0&&d.right===0)return
- const compact=w<830, x=compact?w-157:w-230,y=compact?54:78
- const width=compact?144:204
+ const compact=w<830,width=compact?(mobile&&w<350?132:144):204
+ const x=w-width-(compact?13:26),y=compact?54:78
  const rows=[['선체',d.hull],['엔진',d.engine],['좌익',d.left],['우익',d.right]]
  c.save()
  c.translate(x,y)
@@ -361,7 +395,7 @@ function faults(g,c,w,h,ink){
   const state=v>=.75&&i>0?(i===1?'고장':'이탈'):round(100-v*100)+'%'
   ink(state,width-9,height,compact?10:12,col,'right')
  }
- const tip=g.repair?'수리 중　'+round(g.repair*100)+'%':g.spares?'B 길게　응급 수리 × 1':'수리 키트 소진'
+ const tip=g.repair?'수리 중　'+round(g.repair*100)+'%':g.spares?(mobile?'수리 길게　× 1':'B 길게　응급 수리 × 1'):'수리 키트 소진'
  if(g.repair){c.fillStyle='#218e9288';c.fillRect(2,compact?67:83,(width-2)*g.repair,21)}
  ink(tip,10,compact?82:100,compact?10:12,g.spares?aqua:'#b3c3d4')
  c.restore()

@@ -17,20 +17,54 @@ const format=n=>String(Number(n.toFixed(2)))
 const button=(action,label,title='')=>'<button id="'+action+'" title="'+title+'">'+label+'</button>'
 const byKey=new Map(controls.map(c=>[c.key,c]))
 const isGround=()=>window.G?.mode==='play'&&!G.menu&&!G.player?.dead
+// The title tools and the hangar's scrollable controls move at different
+// breakpoints. Find a clear strip on the chosen edge before trying the other.
+function placeMenuTab(host,left){
+ const gap=6,w=host.offsetWidth,h=host.offsetHeight
+ const controls=[]
+ for(const root of [document,document.getElementById('orbit')?.shadowRoot]){
+  for(const el of root?.querySelectorAll('button,a[href],select,input,[role="button"],#testBar,#courseInfo,#fleetSummary,#spec,#prompt,#bio,#series,#garage h1,header strong,#balance,.modeHint')||[]){
+   if(el.closest('[inert],[hidden]'))continue
+   const r=el.getBoundingClientRect()
+   if(r.width&&r.height&&r.bottom>0&&r.top<innerHeight)controls.push(r)
+  }
+ }
+ controls.sort((a,b)=>a.top-b.top)
+ const right=innerWidth-w-8
+ const edges=left?[8,right]:[right,8]
+ for(const x of [...edges,Math.round((innerWidth-w)/2)]){
+  let y=8
+  for(const r of controls){
+   if(r.right+gap<=x||r.left>=x+w+gap||r.bottom+gap<=y)continue
+   if(r.top>=y+h+gap)break
+   y=Math.ceil(r.bottom)+gap
+  }
+  if(y+h>innerHeight-8)continue
+  host.style.setProperty('--menu-x',x+'px')
+  host.style.setProperty('--menu-y',y+'px')
+  return
+ }
+ host.style.setProperty('--menu-x',edges[0]+'px')
+ host.style.setProperty('--menu-y','8px')
+}
 // Only move the lab. The cockpit tools live in a shadow tree, the return
 // transmission owns its skip button and the surface HUD stacks by content.
 function positionDock(host,g,folded){
  const flight=g?.mode==='orbit'&&!!g.orbit?.game
  const cinema=g?.mode==='cinematic'||g?.mode==='ending'
  const ground=g?.mode==='play'&&!g.menu&&!g.ui?.overlay&&g.ui?.hudEl?.style.opacity!=='0'
- const scene=flight||cinema||ground
+ const menuTab=folded&&(g?.mode==='title'||g?.mode==='orbit'&&(!flight||['ready','pause','done'].includes(g.orbit.game.state))||
+  g?.mode==='play'&&(g.paused||g.menu==='pause'))
+ const scene=!menuTab&&(flight||cinema||ground)
  const left=host.classList.contains('left')
  const tray=scene&&!folded&&innerWidth<680&&innerHeight>=innerWidth
  // The test deck reserves 54 px above a surface dialog. Keep its close
  // control reachable even if the player moved the lab to the left.
  host.classList.toggle('dialogBar',!!(folded&&g?.mode==='play'&&(g.menu||g.ui?.overlay)))
+ host.classList.toggle('menuTab',!!menuTab)
  host.classList.toggle('scene',scene)
  host.classList.toggle('tray',tray)
+ if(menuTab&&!host.hidden)placeMenuTab(host,left)
  if(scene&&!host.hidden){
   const gap=8,dock=host.getBoundingClientRect()
   let top=flight?(left?88:54):14,bottom=12
@@ -101,7 +135,7 @@ export function mount(lab){
   <header><div><span class="mark">///</span> PLAY LAB</div>
     <span id="profile"></span>
     <button id="side" title="패널을 반대쪽으로 이동">⇄</button>
-    <button id="fold" aria-expanded="true" title="조작 중 F2로 마우스 해제">F2　−</button></header>
+    <button id="fold" aria-controls="body" aria-label="시연 패널 접기" aria-expanded="true" title="조작 중 F2로 마우스 해제">F2　−</button></header>
   <div id="body">
    <div class="row stats"><strong id="phase">준비 중</strong><span id="speed">0 m/s</span><span id="clock">0.0 s</span></div>
    <div class="row scenes">${button('prev','‹ 이전','Page Up')}${button('retry','↻ 다시','이 장면 처음부터')}${button('next','다음 장면 ›','Page Down 또는 ]로 즉시 이동')}</div>
@@ -127,7 +161,7 @@ export function mount(lab){
      ${[['레일건','90 m · 일렬 관통'],['펄스 소총','60 m · 연속 발사'],['산탄총','36 m · 부채꼴 5발'],['충격포','24 m · 반경 4 m']].map(([gun,spec],i)=>'<button id="gun'+i+'"><b>'+gun+'</b><small>'+spec+'</small></button>').join('')}
     </div>
     <div class="row">${button('holster','장비로 복귀')}<button data-jump="upgrade">기체 개조 기지</button></div>
-    <p>지상에서 Y로 무기를 바꾸고 좌클릭으로 발사하세요. 숫자키나 휠로 원래 장비를 듭니다.</p>
+    <p>지상에서 <span id="gunKey"></span>로 무기를 바꾸고 좌클릭으로 발사하세요. 숫자키나 휠로 원래 장비를 듭니다.</p>
     <p>탈출 중에는 K로 장착한 무기를 발사합니다. 정비창에서 발사기를 강화하면 탄약이 늘어납니다.</p>
    </div>
    <div id="tune" data-view-body hidden>
@@ -196,8 +230,10 @@ export function mount(lab){
   $('profile').textContent=lab.side+(lab.paused?' Ⅱ':rec.playing?' ▶':'')
   $('profile').dataset.side=lab.side
   $('weapons').hidden=!ground&&(!orbit||!o?.trial||o?.story||!!mission)
+  const gunKey=g?.player?.labWeaponKey?.slice(3)??'Y'
+  $('gunKey').textContent=gunKey
   $('help').textContent=ground?
-    (lab.v.survival?(g.player.labRecovery>0?'부활 후 채굴 50% · '+g.player.labRecovery.toFixed(1)+'초 남음':g.player.inLS?'산소 공급 중':'산소 −'+(g.player.labO2Rate||0).toFixed(1)+'/초')+'　':'')+(lab.v.weapons?'Y 무기 전환 · 좌클릭 발사':'클릭해서 조종'):
+    (lab.v.survival?(g.player.labRecovery>0?'부활 후 채굴 50% · '+g.player.labRecovery.toFixed(1)+'초 남음':g.player.inLS?'산소 공급 중':'산소 −'+(g.player.labO2Rate||0).toFixed(1)+'/초')+'　':'')+(lab.v.weapons?gunKey+' 무기 전환 · 좌클릭 발사':'클릭해서 조종'):
     mission?(!o.surveyStarted?'W 출발':'W 가속')+' · A/D 선회 · S 제동 · '+(mission==='survey'?'U 루미':'K 발사'):
     orbit&&o?(lab.v.manual?'드래그 선회 · W 가속 · S 제동':'비행 보조 사용 중')+(lab.v.weapons&&o.trial&&!o.story?'　K 유도 · L 요격 · I 정밀':''):
     '장면 이름을 누르면 바로 이동합니다.'
@@ -259,6 +295,7 @@ export function mount(lab){
    $('body').hidden=unlock?false:!$('body').hidden
    $('fold').textContent=$('body').hidden?'F2　＋':'F2　−'
    $('fold').setAttribute('aria-expanded',String(!$('body').hidden))
+   $('fold').setAttribute('aria-label',$('body').hidden?'시연 패널 열기':'시연 패널 접기')
   },
   a:()=>lab.set('A'),b:()=>lab.set('B'),reset:()=>lab.set('B',baseline),
   god:()=>lab.set('B',{god:!lab.v.god}),fly:()=>lab.set('B',{fly:!lab.v.fly}),

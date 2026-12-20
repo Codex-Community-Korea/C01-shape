@@ -738,6 +738,7 @@ export class UI {
   openLumi(){ openLumi(this); }
   open(name, panel) {
     const restore = this.navigation.remember(name);
+    const fromPause = this.overlayName === 'pause' && (name === 'help' || name === 'journey');
     this.relockOnEscUp = false;
     attachLumi(this,name,panel);
     // Refresh recipes in place so fast batches do not replay the opening
@@ -750,11 +751,16 @@ export class UI {
     }
     this.closeAll(false);
     G.menu = name; this.overlayName = name;
+    if (fromPause) G.paused = true;
     const ov = h('div', 'overlay'); ov.appendChild(panel);
     // over the title screen, panels go to the body above it (the HUD layer sits under the title)
     (G.mode === 'title' ? document.body : this.root).appendChild(ov);
     if (G.mode === 'title') {ov.style.zIndex = 60;this.titleEl.inert=true;}
-    ov.addEventListener('mousedown', (e) => { if (e.target === ov && e.button === 0) this.navigation.back(); });
+    ov.addEventListener('mousedown', (e) => {
+      if (e.target !== ov || e.button !== 0) return;
+      if (this.navigation.pausePage) e.preventDefault(); // Keep focus on the restored pause button.
+      this.navigation.back();
+    });
     this.overlay = ov;
     this.navigation.open(panel, restore);
     G.input.unlock({menu:true});
@@ -1518,9 +1524,9 @@ export class UI {
       this.closeAll(false);this.hud(false);
       G.returnToMars=true;G.mode='orbit';G.input.enabled=false;
       G.orbit.open(false,G.flight?.shipIndex);
-    });
-    btn(G.rally?'정착 캠페인 사진':'여정 미리보기', icon('M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 8h1'), () => this.openJourney());
-    btn('조작법', icon('M2 5h20v14H2zM6 9h.5M10 9h.5M14 9h.5M18 9h.5M6 12h.5M10 12h.5M14 12h.5M18 12h.5M8 15h8'), () => this.openHelp());
+    }).id = 'pause-training';
+    btn(G.rally?'정착 캠페인 사진':'여정 미리보기', icon('M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 8h1'), () => this.openJourney()).id = 'pause-journey';
+    btn('조작법', icon('M2 5h20v14H2zM6 9h.5M10 9h.5M14 9h.5M18 9h.5M6 12h.5M10 12h.5M14 12h.5M18 12h.5M8 15h8'), () => this.openHelp()).id = 'pause-help';
     btn('설정', icon('M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z'), () => this.openSettings()).id = 'pause-settings';
     const save = () => {
       if (G.save.save()) return true;

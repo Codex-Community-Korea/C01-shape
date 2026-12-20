@@ -45,10 +45,10 @@ function web(low){
   return g
 }
 
-export function makeTide(low=false){
+export function makeTide(low=false,shapes={}){
   const root=new T.Group()
-  const sphere=new T.SphereGeometry(1,low?12:20,low?8:12)
-  const bead=new T.SphereGeometry(1,low?6:10,low?4:8)
+  const sphere=shapes.sphere??=new T.SphereGeometry(1,low?12:20,low?8:12)
+  const bead=shapes.bead??=new T.SphereGeometry(1,low?6:10,low?4:8)
   function add(parent,obj,x=0,y=0,z=0){
     parent.add(obj)
     obj.position.set(x,y,z)
@@ -65,9 +65,10 @@ export function makeTide(low=false){
     o.scale.set(w,h,d)
     return o
   }
-  function arc(parent,m,r,...nodes){
-    const path=new T.CatmullRomCurve3(nodes.map(n=>point(...n)))
-    part(parent,new T.TubeGeometry(path,low?6:10,r,low?6:8,false),m)
+  function arc(key,parent,m,r,...nodes){
+    const tube=shapes[key]??=new T.TubeGeometry(
+      new T.CatmullRomCurve3(nodes.map(n=>point(...n))),low?6:10,r,low?6:8,false)
+    part(parent,tube,m)
     oval(parent,m,...nodes.at(-1),r,r,r)
   }
   const glaze=(color,roughness=.4,metalness=.08,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra})
@@ -84,7 +85,8 @@ export function makeTide(low=false){
   oval(face,lip,0,-.102,.168,.361,.184,.269)
   shell.rotation.y=.34
   oval(shell,abyss,0,0,0,.792,.766,.526)
-  const ridge=whorl(low), fin=web(low), limbs=[], feelers=[], curls=[]
+  const ridge=shapes.ridge??=whorl(low), fin=shapes.fin??=web(low)
+  const limbs=[], feelers=[], curls=[]
   for(const s of [-1,1]){
     const side=group(shell)
     side.rotation.y=s===1?0:PI
@@ -102,13 +104,13 @@ export function makeTide(low=false){
     oval(eye,glow,-.018,.027,.077,.017,.017,.011)
     for(let j=0;j<3;j++)oval(eye,j===1?rose:pearl,s*(.097+.04*j),-.071+.024*j,-.01-.016*j,.016,.013,.013)
     const stalk=group(face,s*.208,.223,.061)
-    arc(stalk,lip,.037,[0,0,0],[s*.09,.182,.125],[s*.175,.337,.216],[s*.294,.38,.224])
+    arc('stalk'+s,stalk,lip,.037,[0,0,0],[s*.09,.182,.125],[s*.175,.337,.216],[s*.294,.38,.224])
     oval(stalk,rose,s*.273,.375,.222,.096,.071,.069)
     oval(stalk,glow,s*.314,.39,.229,.078,.073,.076)
     feelers.push({stalk,s})
     for(let j=0;j<3;j++){
       const curl=group(face,s*(.081+j*.106),-.118,.29-j*.053)
-      arc(curl,j===1?rose:lip,.064-j*.005,[0,0,0],[s*.04,-.099,.112],[s*.089,-.133,.215],[s*.108,-.11,.261])
+      arc('curl'+s+':'+j,curl,j===1?rose:lip,.064-j*.005,[0,0,0],[s*.04,-.099,.112],[s*.089,-.133,.215],[s*.108,-.11,.261])
       curls.push({curl,j,s})
     }
   }

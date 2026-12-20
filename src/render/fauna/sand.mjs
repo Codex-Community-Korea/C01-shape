@@ -3,10 +3,10 @@ import * as T from 'three'
 const {sin,cos,PI}=Math
 const tau=PI*2
 
-export function makeSand(low=false){
+export function makeSand(low=false,shapes={}){
   const root=new T.Group()
-  const sphere=new T.SphereGeometry(1,low?10:16,low?8:12)
-  const small=new T.SphereGeometry(1,low?6:8,low?4:6)
+  const sphere=shapes.sphere??=new T.SphereGeometry(1,low?10:16,low?8:12)
+  const small=shapes.small??=new T.SphereGeometry(1,low?6:8,low?4:6)
   const paint=(color,roughness=.55,emissive=0)=>new T.MeshStandardMaterial({color,roughness,emissive,metalness:.055})
   const skin=paint(0xffffff,.45)
   skin.vertexColors=true
@@ -40,7 +40,7 @@ export function makeSand(low=false){
     return g
   }
   const folds=[], jaws=[], filters=[]
-  const hide=sculpt(0x84331c,0xf79031,(x,y,z)=>[x,y,z,(y+.88)*.54])
+  const hide=shapes.hide??=sculpt(0x84331c,0xf79031,(x,y,z)=>[x,y,z,(y+.88)*.54])
   for(let i=0;i<5;i++){
     const fold=group(root)
     const r=.756-.046*i
@@ -51,7 +51,7 @@ export function makeSand(low=false){
   const head=group(root)
   head.scale.y=.87
   pod(head,skin,0,0,-.151,.775,.749,.658,hide)
-  const ear=sculpt(0x933213,0xffb447,(x,y,z)=>[x,y+.3*x*x,z,(y+1)*.48])
+  const ear=shapes.ear??=sculpt(0x933213,0xffb447,(x,y,z)=>[x,y+.3*x*x,z,(y+1)*.48])
   for(const side of [-1,1]){
     for(let i=0;i<3;i++){
       const vane=pod(head,skin,side*(.823-i*.053),.187-i*.25,-.303,.34-i*.027,.144,.19,ear)
@@ -68,11 +68,11 @@ export function makeSand(low=false){
   }
 
   // The overlapping valves curl towards the throat at their inner ends.
-  const valves=[0xffb43d,0xe77e25].map(color=>sculpt(0x872917,color,(x,y,z)=>{
+  const valves=shapes.valves??=[0xffb43d,0xe77e25].map(color=>sculpt(0x872917,color,(x,y,z)=>{
     const k=(y+1)*.5
     return [x*(.94+.18*y)+.43*k*k,y,z+.4-.79*y*y,.14+.56*k+.36*z]
   }))
-  const rib=sculpt(0xc26023,0xffe494,(x,y,z)=>[x+.61*y,y,z-2.45*y*y-.31*y,.46+.4*z+.2*y])
+  const rib=shapes.rib??=sculpt(0xc26023,0xffe494,(x,y,z)=>[x+.61*y,y,z-2.45*y*y-.31*y,.46+.4*z+.2*y])
   for(let i=0;i<12;i++){
     const sector=group(head)
     sector.rotation.z=tau*i/12
@@ -86,7 +86,8 @@ export function makeSand(low=false){
   // Dark filter bed with two staggered rings of flexible lamellae.
   pod(head,plum,0,0,.378,.538,.538,.164)
   const throat=group(head,0,0,.536)
-  pod(throat,resin,0,0,0,1,1,1,new T.TorusGeometry(.194,.028,low?6:8,low?16:24))
+  const ring=shapes.ring??=new T.TorusGeometry(.194,.028,low?6:8,low?16:24)
+  pod(throat,resin,0,0,0,1,1,1,ring)
   pod(throat,ink,0,0,.004,.169,.169,.032)
   pod(throat,ember,0,0,.035,.079,.093,.028)
   for(let i=0;i<36;i++){
@@ -97,7 +98,8 @@ export function makeSand(low=false){
     pod(gill,i%2?rust:honey,0,0,0,.022,i%2?.101:.131,.031,small).rotation.z=.137
   }
 
-  const dust=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),cream,60)
+  const grain=shapes.grain??=new T.IcosahedronGeometry(1,0)
+  const dust=new T.InstancedMesh(grain,cream,60)
   const particle=new T.Object3D()
   root.add(dust)
   for(let i=0;i<dust.count;i++)dust.setColorAt(i,new T.Color(i%3?0xfaba67:0xbb682f))

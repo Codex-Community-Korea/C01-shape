@@ -15,13 +15,15 @@ let footprint;
 // The first rig also bakes the distant geometry and then returns to the pool.
 function pool(key, low) {
   const id = low ? key + ':low' : key;
-  if (!species.has(id)) species.set(id, { low, free: [], far: null });
+  // Share immutable geometry within one species and tier. Animation state,
+  // materials and instance matrices still belong to each rig.
+  if (!species.has(id)) species.set(id, { low, free: [], far: null, shapes: {} });
   return species.get(id);
 }
 
 function takeRig(key, cache) {
   if (cache.free.length) return cache.free.pop();
-  const rig = makeAnimal(key, cache.low);
+  const rig = makeAnimal(key, cache.low, cache.shapes);
   curveObject(rig.root);
   return rig;
 }

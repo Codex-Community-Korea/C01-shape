@@ -39,10 +39,10 @@ function plate(width,drop,depth,base,low) {
   return g
 }
 
-export function makeRed(low=false){
+export function makeRed(low=false,shapes={}){
   const root=new T.Group()
-  const globe=new T.SphereGeometry(1,low?10:16,low?6:10)
-  const bead=new T.SphereGeometry(1,low?6:8,low?4:6)
+  const globe=shapes.globe??=new T.SphereGeometry(1,low?10:16,low?6:10)
+  const bead=shapes.bead??=new T.SphereGeometry(1,low?6:8,low?4:6)
   const mat=(color,roughness=.56,emissive=0)=>new T.MeshStandardMaterial({color,roughness,emissive})
   const skin=mat(0xac4125), sand=mat(0xff9146), heel=mat(0x41222e)
   const gold=mat(0xffba56,.39)
@@ -71,13 +71,13 @@ export function makeRed(low=false){
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
     return g
   }
-  const headShape=pigment(0x9f3826,0xff9649,(x,y,z)=>z*1.24+y*.56)
-  const jointShape=pigment(0xbc321c,0xff9042,(x,y)=>Math.abs(x)*.67+y*.7)
+  const headShape=shapes.head??=pigment(0x9f3826,0xff9649,(x,y,z)=>z*1.24+y*.56)
+  const jointShape=shapes.joint??=pigment(0xbc321c,0xff9042,(x,y)=>Math.abs(x)*.67+y*.7)
   const satin=new T.MeshStandardMaterial({vertexColors:true,roughness:.55})
   const trunk=group(root)
   add(trunk,heel,0,-.055,-.075,.925,.5,1.142)
   add(trunk,skin,0,.075,-.085,.952,.535,1.185)
-  const mantle=pigment(0x9e291c,0xffb445,(x,y)=>1.1-6*Math.abs(y-.026))
+  const mantle=shapes.mantle??=pigment(0x9e291c,0xffb445,(x,y)=>1.1-6*Math.abs(y-.026))
   add(trunk,satin,0,.155,-.11,.971,.48,1.192,mantle)
   const plates=[], legs=[], lenses=[], feelers=[]
   const ranks=[
@@ -87,8 +87,9 @@ export function makeRed(low=false){
     [-.732,.547,.865,.398,.324,0xb3251a],
     [-1.032,.34,.575,.218,.217,0x982626]
   ]
-  for(const [i,[z,y,w,h,d,color]] of ranks.entries()){
-    const g=plate(w,h,d,color,low)
+  const shells=shapes.shells??=ranks.map(([,,w,h,d,color])=>plate(w,h,d,color,low))
+  for(const [i,[z,y,w,h,d]] of ranks.entries()){
+    const g=shells[i]
     const ridge=add(trunk,gold,0,y+.028,z,.112,.095,d*.88)
     ridge.rotation.x=[.35,.11,-.1,-.33,-.42][i]
     for(const s of [-1,1]){

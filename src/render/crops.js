@@ -1,12 +1,15 @@
 // A single instanced batch for all the pressure trays, plants and water jets.
 import * as T from 'three';
+import { G } from '../core/state.js';
 import { near, clamp, MIN_POWER } from '../core/constants.js';
 import { curveObject } from './curve.js';
+import { uploadParticleRange } from './particle-upload.js';
 
 export class CropBeds {
   constructor(scene,capacity) {
     const material=new T.MeshStandardMaterial({roughness:.75});
-    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),material,capacity*48+4);
+    // Per tray: 3 base, 14 plant, 7 supply and 8 sprinkler boxes. One shared cursor.
+    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),material,capacity*32+4);
     this.mesh.count=0;
     this.pose=new T.Object3D();
     this.tint=new T.Color();
@@ -82,8 +85,8 @@ export class CropBeds {
       }
     }
     this.mesh.visible=this.mesh.count>0;
-    this.mesh.instanceMatrix.needsUpdate=true;
-    if(this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate=true;
+    uploadParticleRange(this.mesh.instanceMatrix,this.mesh.count);
+    uploadParticleRange(this.mesh.instanceColor,this.mesh.count);
   }
 
   // Diagnostic overlay only while farming. Follow one bed so a whole field
@@ -128,7 +131,7 @@ export class CropBeds {
     arc(greenhouse,end,false);
     if(b.auto) {arc(pump,greenhouse,true);arc(greenhouse,end,true);}
     lines.visible=lines.count>0;
-    lines.instanceMatrix.needsUpdate=true;
-    if(lines.instanceColor) lines.instanceColor.needsUpdate=true;
+    uploadParticleRange(lines.instanceMatrix,lines.count);
+    uploadParticleRange(lines.instanceColor,lines.count);
   }
 }

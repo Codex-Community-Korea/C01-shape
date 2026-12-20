@@ -251,7 +251,7 @@ body.testFilm #testBar,
 body.testFilm #ui > :not(.overlay, .death, .ending) { display:none !important }
 body.testFilm:has(#testBar) #ui .overlay { padding:8px 0 }
 #testFilmExit { display:none }
-body.testFilm:not(:has(#loading,#testDeck[open],#shooting-stage)) #testBar:not([inert]) ~ #testFilmExit {
+body.testFilm:not(:has(#loading,#testDeck[open])) #testBar:not([inert]) ~ #testFilmExit {
   display:block;
   position:fixed;
   z-index:110;
@@ -288,16 +288,6 @@ body.testFilm:not(:has(#loading,#testDeck[open],#shooting-stage)) #testBar:not([
   body:has(#testBar) .raceWindow .refit .partCost img { width:20px }
   body:has(#testBar) .raceWindow .refit .mods { gap:4px }
   body:has(#testBar) .raceWindow .refit footer { padding-top:5px }
-}
-
-#shooting-stage:empty::before {
-  content: "귀환 항로 준비 중　 ·　 Esc 돌아가기";
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: #d8e9ee;
-  font-size: clamp(15px, 1.4vw, 20px);
 }
 
 #testDeck .showcase { margin-top:14px; padding-top:11px; border-top:1px solid #ffffff24; display:grid; gap:8px }

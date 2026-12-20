@@ -1,7 +1,7 @@
 // Cinematics: the crash intro, the helmet-off moment and the launch ending with the planet seen from space.
 import * as THREE from 'three';
 import { G, flag, has } from '../core/state.js';
-import { W, CURVE, clamp, lerp, near, rand, smooth } from '../core/constants.js';
+import { CURVE, clamp, lerp, near, rand, smooth } from '../core/constants.js';
 import { studyOn } from '../study.js';
 import { firstBreathExpression } from '../render/pilot-portrait.js';
 import { curveU } from '../render/curve.js';
@@ -13,8 +13,6 @@ import { homecoming } from '../orbit/homecoming.js';
 import { collides, sweepCamera } from './physics.js';
 import { Departure } from './departure.js';
 import { Descent } from './descent.js';
-import { blockColor } from '../render/atlas.js';
-import { BLOCKS } from '../data/blocks.js';
 
 const pendingBreath = 'first_breath_pending';
 const ease = THREE.MathUtils.smoothstep;
@@ -244,55 +242,62 @@ export class Cine {
     const view = { position: G.camera.position.clone(), rotation: G.camera.quaternion.clone() };
     const wp = new THREE.Vector3(); rocket.getWorldPosition(wp);
     pad.model.group.remove(rocket); this.scene.add(rocket); rocket.position.copy(wp);
-    this.cur = { kind: 'ending', t: 0, pad, rocket, parked, view, base: wp.clone(), y: wp.y, vy: 0, planet: null };
+    this.cur = { kind: 'ending', t: 0, pad, rocket, parked, view, base: wp.clone(), y: wp.y, vy: 0, inFlight: false };
     G.audio.setMusic('finale');
     G.ui.cineText(callsign() + '　/　발사', '스타 코어 신호 송출 · 지구 귀환 항로 확보', 0);
     this.launchLoop = G.audio.loop('rocket', { volume: 0 });
   }
 
-  returnStages(c) {
+  launchEscape(c) {
     this.launchLoop?.stop(.2);
     this.launchLoop = null;
     G.ui.cineText(null);
-    G.startStage({
-      stage: 1, shipIndex: G.recovery?.ix ?? G.flight?.shipIndex ?? 0, test: false,
-      onFinish: result => {
-        if (result?.win) {
-          c.returned = true;
-          G.fate.markSeen('escape');
-          G.stats.playTime += result.time;
-          G.events.clearAll?.();
-          G.entities.clearAliens();
-          G.mode = 'ending';
-          return;
-        }
-        // No completion or save deletion when the pilot leaves mid-flight.
-        this.cur = null;
-        c.pad.model.group.add(c.rocket);
-        c.rocket.position.copy(c.parked);
-        G.flags.delete('launched');
-        G.camera.position.copy(c.view.position);
-        G.camera.quaternion.copy(c.view.rotation);
-        curveU.uCurve.value = CURVE;
-        G.post.u.uFade.value = G.post.u.uSpeed.value = 0;
-        G.mode = 'play';
-        G.player.hidden = false;
-        G.audio.setMusic('explore');
-        G.ui.hud(true);
-        G.ui.openBuilding(c.pad);
-      },
+    // The original launchpad has no rally profile. Its completed rocket
+    // flies the same corridor with a fixed loadout, without changing a save.
+    c.inFlight = true;
+    G.mode = 'orbit';
+    G.input.enabled = false;
+    G.orbit.launch(G.recovery.ix, {
+      stock:false, attempt:0, surveySignals:0,
+      levels:{drive:1,trim:1,guard:1,salvo:1}
     });
+  }
+
+  finishLaunch(report) {
+    const c = this.cur;
+    G.post.u.uFade.value = G.post.u.uSpeed.value = 0;
+    if (report?.win) {
+      G.fate.markSeen('escape');
+      G.stats.playTime += report.time;
+      G.events.clearAll?.();
+      G.entities.clearAliens();
+      G.audio.setMusic('finale');
+      return this.orbitFinish({...report,previousRecord:null});
+    }
+    // Leaving or crashing restores the launchpad and the pre-launch save.
+    this.cur = null;
+    c.pad.model.group.add(c.rocket);
+    c.rocket.position.copy(c.parked);
+    G.flags.delete('launched');
+    G.camera.position.copy(c.view.position);
+    G.camera.quaternion.copy(c.view.rotation);
+    curveU.uCurve.value = CURVE;
+    G.mode = 'play';
+    G.player.hidden = false;
+    G.audio.setMusic('explore');
+    G.ui.hud(true);
+    G.ui.openBuilding(c.pad);
   }
 
   orbitFinish(report){
     G.mode='ending';G.player.hidden=true;
     this.cur={kind:'orbit',t:0};
     G.recovery.damage.restore({hull:true,shield:true,engines:true},true);
-    G.cover=cut(10)&&report?.previousRecord===null
+    G.cover=cut(10)
       ? homecoming(G.recovery,G.orbit.studioLight(),G.ui.root,report)
       : titleView(G.recovery,G.orbit.studioLight(),true);
     G.ui.ending('escape');
-    if(cut(10))flightLog(G.ui.root,G.rally,report);
+    if(G.rally && cut(10))flightLog(G.ui.root,G.rally,report);
   }
   returnToSite(){
     G.cover.dispose();G.cover=null;
@@ -301,48 +306,6 @@ export class Cine {
     this.cur=null;
     G.mode='play';G.player.hidden=false;
     G.ui.hud(true);G.audio.setMusic('explore');G.ui.openRally();
-  }
-
-  buildPlanet() {
-    const cw = 384, ch = 192;
-    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-    const ctx = cv.getContext('2d'); const img = ctx.createImageData(cw, ch);
-    const wl = G.water.level;
-    for (let v = 0; v < ch; v++) for (let u = 0; u < cw; u++) {
-      const x = Math.floor((u / cw) * W), z = Math.floor((v / ch) * W);
-      const y = G.world.groundY(x, z); const id = G.world.get(x, y, z);
-      let c = BLOCKS[id] && BLOCKS[id].tex ? blockColor(id, 0) : [0.6, 0.3, 0.2];
-      const shade = 0.75 + (y - 30) / 60;
-      c = [c[0] * shade, c[1] * shade, c[2] * shade];
-      if (y < wl) c = [0.08, 0.32, 0.52];
-      const i = (v * cw + u) * 4; img.data[i] = Math.min(255, c[0] * 255); img.data[i + 1] = Math.min(255, c[1] * 255); img.data[i + 2] = Math.min(255, c[2] * 255); img.data[i + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    // upscale with a soft blur (tiled sideways so the seam stays continuous), then add fine grain:
-    // the block map reads as continents and coastlines instead of pixels
-    const big = document.createElement('canvas'); big.width = 1536; big.height = 768;
-    const b = big.getContext('2d'); b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high';
-    b.filter = 'blur(5px)';
-    for (const ox of [-1536, 0, 1536]) b.drawImage(cv, ox, 0, 1536, 768);
-    b.filter = 'none';
-    const d = b.getImageData(0, 0, 1536, 768), px = d.data;
-    for (let i = 0; i < px.length; i += 4) {
-      const n = 1 + (Math.random() - 0.5) * 0.12 + Math.sin(i * 0.000731) * 0.03;
-      px[i] = Math.min(255, px[i] * n); px[i + 1] = Math.min(255, px[i + 1] * n); px[i + 2] = Math.min(255, px[i + 2] * n);
-    }
-    b.putImageData(d, 0, 0);
-    const tex = new THREE.CanvasTexture(big); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const g = new THREE.Group();
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(30, 64, 48), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-    g.add(planet);
-    const atmo = new THREE.Mesh(new THREE.SphereGeometry(31.6, 64, 48), new THREE.ShaderMaterial({
-      uniforms: { uC: { value: new THREE.Color(0.35, 0.75, 1.0) } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide,
-      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 wp = modelMatrix*vec4(position,1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix*viewMatrix*wp; }',
-      fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), 3.0); gl_FragColor = vec4(uC * f * 2.0, f); }',
-    }));
-    g.add(atmo);
-    const light = new THREE.DirectionalLight(0xffffff, 3); light.position.set(-60, 30, 40); g.add(light);
-    return { g, planet };
   }
 
   update(dt) {
@@ -387,25 +350,7 @@ export class Cine {
         cam.lookAt(ex, c.base.y - k * 40, ez);
         P.uFade.value = clamp((t - 19.5) / 1.5, 0, 1);
       } else {
-        if (!c.returned) return this.returnStages(c);
-        if (!c.planet) {
-          c.planet = this.buildPlanet();
-          G.chunks.root.visible = false; G.water.mesh.visible = false;
-          for (const b of G.buildings.list) b.model.group.visible = false;
-          r.visible = false;
-          c.planet.g.position.set(cam.position.x, cam.position.y, cam.position.z - 110);
-          this.scene.add(c.planet.g);
-          this.trail = [];
-          G.ui.ending(); G.ui.cineText(null); G.env.aurora = 0;
-        }
-        P.uFade.value = Math.max(0, 1 - (t - 21) / 2);
-        const pg = c.planet.g; pg.rotation.y += dt * 0.05; G.env.aurora = 0;
-        cam.lookAt(pg.position.x, pg.position.y - 26, pg.position.z);
-        // the escape ship: a bright point leaving the planet
-        const k = (t - 21) * 6;
-        const sp = new THREE.Vector3(pg.position.x + 10 + k, pg.position.y + 34 + k * 0.6, pg.position.z + 8 + k * 0.4);
-        G.particles.emit({ x: sp.x, y: sp.y, z: sp.z, life: 2.5, size: 2.6, size1: 0.2, color: [3, 2.4, 1.6], color1: [0.5, 0.8, 2] });
-        G.chunks.root.visible = false;
+        return this.launchEscape(c);
       }
       if (studyOn() && t < 8) {
         // Keep both the launch deck and gantry in the frame through ignition.

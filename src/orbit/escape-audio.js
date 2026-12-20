@@ -1,7 +1,15 @@
 // One short PCM voice per event. The local noise seed keeps effects independent
 // of simulation randomness, including during fixed-step input replay.
 const cues = {
-  fire:      { length:.095, gap:.036, lane:'gun' },
+  fire:      { length:.11, gap:.063, lane:'gun' },
+  scatter:   { length:.22, gap:.16, lane:'gun' },
+  laser:     { length:.34, gap:.18, lane:'gun' },
+  missile:   { length:.47, gap:.25, lane:'launch' },
+  enemy:     { length:.21, gap:.14, lane:'enemy' },
+  arc:       { length:.31, gap:.19, lane:'enemy' },
+  shield:    { length:.37, gap:.22, lane:'damage' },
+  hull:      { length:.43, gap:.24, lane:'damage' },
+  pickup:    { length:.35, gap:.19, lane:'supply' },
   hit:       { length:.115, gap:.045, lane:'impact' },
   critical:  { length:.175, gap:.07,  lane:'impact' },
   kill:      { length:.265, gap:.09,  lane:'impact' },
@@ -30,9 +38,39 @@ function synth(ctx, name) {
     }
   }
   if(name==='fire'){
-    // Breech snap and a short low thump, leaving space for a full burst.
-    pulse(0,.047,.039,1170,310,.48)
-    pulse(.004,.091,.061,214,64,.08)
+    // High, short chirp over a breech thump for the repeating pulse.
+    pulse(0,.087,.079,1570,266,.11)
+    pulse(.004,.101,.066,216,61,.07)
+    pulse(.011,.062,.026,2400,570)
+  }else if(name==='scatter'){
+    pulse(0,.19,.107,185,49,.68)
+    for(let i=0;i<4;i++)pulse(.013*i,.135,.043,870+317*i,164+i*47,1.1)
+  }else if(name==='laser'){
+    // Long phase-locked sweeps leave a thin descending harmonic.
+    pulse(0,.043,.047,480,2500,.13)
+    pulse(.021,.312,.092,2140,202)
+    pulse(.024,.288,.048,3210,303)
+    pulse(.032,.185,.072,280,66,.19)
+  }else if(name==='missile'){
+    pulse(0,.13,.124,201,47,.58)
+    pulse(.038,.425,.053,110,725,1.36)
+    pulse(.093,.325,.032,378,1160,.22)
+  }else if(name==='enemy'){
+    pulse(0,.204,.057,362,126,.23)
+    pulse(.031,.157,.038,586,174)
+  }else if(name==='arc'){
+    pulse(0,.26,.043,259,748)
+    pulse(.079,.225,.041,610,276)
+  }else if(name==='shield'){
+    pulse(0,.143,.077,186,413,.23)
+    pulse(.011,.339,.066,950,884)
+    pulse(.027,.338,.05,1430,1326)
+  }else if(name==='hull'){
+    pulse(0,.22,.136,185,39,.71)
+    pulse(.014,.289,.055,550,90,1.18)
+    pulse(.087,.341,.067,109,34,.62)
+  }else if(name==='pickup'){
+    for(const [i,hz] of [587,740,880].entries())pulse(.072*i,.195,.061,hz*.98,hz)
   }else if(name==='graze'){
     pulse(0,.16,.046,520,780)
     pulse(.063,.2,.046,820,1240)
@@ -58,7 +96,7 @@ function synth(ctx, name) {
   return buffer
 }
 
-export function createCombatAudio(G,enabled=()=>true) {
+export function createCombatAudio(G,enabled=()=>true,mode='orbit') {
   const clips=new Map(), last=new Map(), lanes=new Map()
   let context,output
   function retire(voice){
@@ -73,8 +111,8 @@ export function createCombatAudio(G,enabled=()=>true) {
   }
   function play(name){
     if(!Object.hasOwn(cues,name))return
-    const {audio,settings}=G, ctx=audio?.ctx, bus=audio?.sfxBus, game=G.orbit?.game
-    if(!enabled() || !bus || ctx?.state!=='running' || G.mode!=='orbit' ||
+    const {audio,settings}=G, ctx=audio?.ctx, bus=audio?.sfxBus, game=mode==='orbit'?G.orbit?.game:null
+    if(!enabled() || !bus || ctx?.state!=='running' || G.mode!==mode ||
        G.menu || G.paused || G.testDeck?.paused || globalThis.__sfLab?.paused ||
        globalThis.document?.hidden || game?.mods?.sound===false || game?.result || game?.wreck ||
        !(settings?.volume>0 && settings.sfx>0) || !audio.volumes?.master || !audio.volumes?.sfx){
@@ -113,6 +151,7 @@ export function createCombatAudio(G,enabled=()=>true) {
       if(voice)retire(voice)
     }
   }
+  play.has=name=>Object.hasOwn(cues,name)
   play.stop=stop
   return play
 }

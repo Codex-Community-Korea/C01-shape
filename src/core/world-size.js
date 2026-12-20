@@ -1,5 +1,5 @@
 import { demoId } from '../campaign/field-demo.mjs';
-import { resolveCheckpoint, returnStage } from './test-stages.js';
+import { resolveCheckpoint, testSource } from './test-stages.js';
 import { PREFIX, SAVE_KEY, atlasKey, hasSlot, readSlots } from '../campaign/slots.mjs';
 export { SAVE_KEY, atlasKey };
 
@@ -35,7 +35,7 @@ function chooseWorld() {
   // A comparison URL never overwrites an official campaign, even on 192/288.
   if (explicit) return { width: explicit, key: (layout==='atlas'?atlasKey:layout==='wild'?wildKey:planetKey)(explicit), explicit: true };
   const fresh = { width: DEFAULT_WIDTH, key: planetKey(DEFAULT_WIDTH) };
-  if (!browser || resolveCheckpoint(params.get('test')) || returnStage(params.get('stage'))) return fresh;
+  if (!browser || resolveCheckpoint(testSource(params))) return fresh;
   let pending;
   try {
     pending = sessionStorage.getItem(NEXT);

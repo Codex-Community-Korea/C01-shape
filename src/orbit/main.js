@@ -39,6 +39,7 @@ import {beginApproach, approachTick, flightPlan, drawApproach, FALL_SECONDS} fro
 import {approachSpec,ENTRY_OUTPUT} from './powertrain.mjs'
 import {armRace,raceTick,targetRock} from './breakout.mjs'
 import {createEscapeEnemies} from './escape-enemies.js'
+import {createFlightScore} from '../audio/flight-score.js'
 import {createCombatAudio} from './escape-audio.js'
 import {drawEscapeEnemies} from './escape-hud.js'
 import {raceBrief,raceEffects,raceHUD} from './race-view.js'
@@ -90,7 +91,7 @@ el('sound').onclick=()=>{
  if(!audio){audio=G.audio.ctx;hum=audio.createOscillator();gain=audio.createGain();gain.gain.value=0;hum.type='triangle';hum.connect(gain).connect(G.audio.sfxBus);hum.start()}
  if(mods.sound&&!engine)engine=engineLayers(audio,gain)
  sound=!sound;if(!sound)gain.gain.setTargetAtTime(0,audio.currentTime,.04);beep();el('sound').textContent=sound?'사운드 끄기':'사운드 켜기'
- if(!sound){game?.motion?.mute();game?.combatAudio?.stop()}
+ if(!sound){game?.motion?.mute();game?.combatAudio?.stop();stopScore()}
 }
 function modal(title,text,fn){
  dialog.innerHTML='<h2>'+title+'</h2><p>'+text+'</p><div class="row">'+(fn?'<button style="width:50%">취소</button>':'')+'<button class="primary">확인</button></div>'
@@ -688,7 +689,7 @@ function releaseAll(){
  escapeMouse=null
  weaponInputs.clear()
  controls.clear()
- game?.combatAudio?.stop()
+ game?.combatAudio?.stop();stopScore()
 }
 // A launch, a turn in the simulator or a checkpoint can reset the ship
 // while a real key remains down. Reapply only movement, never toggle actions.
@@ -716,7 +717,7 @@ function disposeMission(){
   lamp.dispose()
  }
  game?.motion?.dispose()
- game?.combatAudio?.stop()
+ game?.combatAudio?.stop();stopScore()
  game?.lumi?.dispose()
  game?.entryAir?.dispose()
  game?.expedition?.dispose()
@@ -806,7 +807,7 @@ function status(s){
  if(s!=='run')g.motion?.mute()
  if(s==='pause'||s==='done')downKeys.clear()
  if(!flight.hidden)flight.focus({preventScroll:true})
- if(s==='run'){restoreMovement();beep(800);if(!g.lesson&&(g.story||g.trial))G.audio.setMusic('danger');return}
+ if(s==='run'){restoreMovement();beep(800);if(!g.lesson&&(g.story||g.trial))G.audio.setMusic(combat?'none':'danger');return}
  p.scrollTop=0
  if(g.story||g.trial){
   p.innerHTML=g.trial?raceBrief(g,nameOf(ix)):g.mission==='survey'&&s==='ready'
@@ -1130,6 +1131,28 @@ function tick(dt,lastStep){
  else if(prior!==g.lastStrike&&g.damage.engine>=.75)beep(142,.4,.06)
  if(g.respawns>rescues)beep(73,.32,.1)
 }
+let flightScore
+function stopScore(){
+ flightScore?.dispose()
+ flightScore=null
+}
+function scoreFlight(g){
+ const a=G.audio
+ if(g.state!=='run'||!sound||g.result||g.wreck||dialog.open||el('circuits').open||
+    a.ctx?.state!=='running'||!a.musicBus||!a.volumes.master||!a.volumes.music||
+    G.paused||G.testDeck?.paused||globalThis.__sfLab?.paused||document.hidden)return stopScore()
+ if(!flightScore){
+  a.setMusic('none')
+  flightScore=createFlightScore(a.ctx,a.musicBus)
+ }
+ let threat=0
+ for(const enemy of g.escapeEnemies){
+  if(!enemy.active||enemy.destroyed)continue
+  if(enemy.kind==='sky'||enemy.kind==='space'){threat=1;break}
+  threat=min(.84,threat+.24)
+ }
+ flightScore.update(max(threat,g.boost?.77:.18+min(.37,g.speed/440)))
+}
 function view(dt,t){
  const g=game,launch=g.sortie
  launch?.step(g,dt)
@@ -1292,6 +1315,7 @@ function loop(ms){
  if(live){
   const state=game.state
   view(dt,ms*.001)
+  if(game.mission==='escape')scoreFlight(game)
   lastView.state=state;lastView.cockpit=game.cockpit;lastView.shot=game.shot;lastView.minimal=game.minimal
   terminal=!!((game?.result&&game.reentry>=1.65)||game?.impact?.elapsed>=FALL_SECONDS)
  }
@@ -1369,7 +1393,7 @@ el('back').onclick=()=>finish(null)
 function launch(index,setup){
  trial=setup;story=setup.stock;ix=index;tab=0
  host.hidden=false;deck.classList.add('story')
- if(!audio&&G.settings.volume>0&&G.settings.sfx>0)el('sound').click()
+ if(!audio&&G.settings.volume>0&&(G.settings.sfx>0||G.settings.music>0))el('sound').click()
  el('exit').textContent='화성 복귀'
  G.renderer.toneMappingExposure=1
  G.input.keys.clear();G.input.endFrame()
@@ -1383,7 +1407,7 @@ function open(campaign, selected){
  el('drive').textContent=story?'비행 준비　→':'시험 비행'
  G.renderer.toneMappingExposure=1
  G.input.keys.clear();G.input.endFrame()
- if(!audio&&G.settings.volume>0&&G.settings.sfx>0)el('sound').click()
+ if(!audio&&G.settings.volume>0&&(G.settings.sfx>0||G.settings.music>0))el('sound').click()
  show(selected??(campaign?0:save.pick),0)
  deck.scrollTop=0
  if(!el('garage').inert){

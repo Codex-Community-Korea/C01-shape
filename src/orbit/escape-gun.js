@@ -46,7 +46,7 @@ export function createGun(scene,g,hit){
    gun.ammo.laser+=2
    if(gun.level>0)g.ammo+=2
    gun.pickup=1
-   g.combatAudio?.('graze')
+   g.combatAudio?.('pickup')
    return
   }
   // Pickups may exceed the launch loadout. Formation rewards never
@@ -55,6 +55,7 @@ export function createGun(scene,g,hit){
   ammo.scatter+=Math.max(0,Math.min(2,stats.scatter-ammo.scatter))
   ammo.laser+=Math.max(0,Math.min(1,stats.laser-ammo.laser))
   gun.reward=1
+  g.combatAudio?.('pickup')
  }
  function counter(){
   gun.counter=2.5
@@ -135,7 +136,7 @@ export function createGun(scene,g,hit){
   gun.flash=1
   gun.cd=weapon.reload
   gun.heat=Math.min(1,gun.heat+weapon.heat)
-  g.combatAudio?.(mode==='counter'?'surge':'fire')
+  g.combatAudio?.(mode==='counter'?'surge':mode==='pulse'?'fire':mode)
   if(gun.heat>=1){
    gun.locked=true
    g.combatAudio?.('overheat')

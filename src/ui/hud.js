@@ -89,17 +89,18 @@ function raidReadout(hab, player) {
   const hp = Math.floor(100 * b.hp / b.maxHp) || '<1';
   return `${b.def.name} 피격 · 내구도 ${hp}% ${meters ? arrow + ' ' + meters + 'm' : '현재 위치'}`;
 }
-function powerWarning(hab, grid) {
-  if (hab.damaged) return '거주 모듈 수리(F)';
+function powerWarning(hab, grid, release) {
+  const repair = release ? release + ' 후 수리' : G.input?.touchMode ? '이용 → 수리' : '수리(F)';
+  if (hab.damaged) return '거주 모듈 ' + repair;
   if (G.fate?.crisis?.kind === 'rock') {
     const beacon = G.buildings.get('comet');
-    if (beacon?.damaged) return '비콘 수리(F)';
+    if (beacon?.damaged) return '비콘 ' + repair;
     // Only an unused beacon gets priority, and a bank cannot generate power.
     if (beacon && !beacon.used && beacon.build >= 1 && beacon.eff < MIN_POWER &&
         !grid.cap && grid.prod > 0 && grid.prod >= grid.startup) {
       const bank = G.buildings.get('battery');
-      if (!bank) return '배터리 뱅크 건설(B)';
-      if (bank.damaged) return '배터리 뱅크 수리(F)';
+      if (!bank) return release ? release + ' 후 배터리 뱅크 건설' : G.input?.touchMode ? '배터리 뱅크 · 더보기 → 건설' : '배터리 뱅크 건설(B)';
+      if (bank.damaged) return '배터리 뱅크 ' + repair;
     }
   }
   return grid.ratio < 1 && !hab.blastIn ? '부족' : '';
@@ -459,8 +460,15 @@ export class UI {
     if (hab) {
       const p = G.buildings.power;
       const tankRisk=hab.blastIn>0;
+      // In a preview, vehicle or garden the same touch buttons have different jobs.
+      const release = !G.input.touchMode ? '' : G.buildings.ghost ? '건설 취소' :
+        G.expedition?.riding || G.player.boarding ? '하차' : G.buildings.farm?.enabled ? '농사 종료' : '';
+      const minimum = p.cons * TANK_MIN_POWER;
+      const tankGuide = !tankRisk ? '' : release ? `${release} 후 발전량 ${minimum} 이상 확보` : G.input.touchMode
+        ? `발전량 ${minimum} 이상(더보기 → 건설) 또는 정제기 이용 → 철거`
+        : `발전량 ${minimum} 이상(B) 또는 정제기 철거(F)`;
       const power=`${powerText(p.prod)} / ${p.cons}`;
-      const warning = powerWarning(hab, p);
+      const warning = powerWarning(hab, p, release);
       const battery=p.cap ? chargeText(p.stored/p.cap*100)+'%' : '';
       const people=(has('ch4') || G.entities.colonists.length) ? G.entities.colonists.length+' / '+G.buildings.housing() : '';
       const buildings=G.buildings.list.length-(G.buildings.get('wreck')?1:0), shards=G.play?.count||0;
@@ -469,7 +477,7 @@ export class UI {
       const water=beds ? G.inv.count('water') : 0;
       const tending=beds ? farm.plots.reduce((n,b)=>n+(b.auto?1:0),0) : 0;
       // Compare the displayed values before constructing inline SVG strings.
-      const summary=`${power}|${warning}|${battery}|${people}|${buildings}|${shards}|${tankRisk}|${beds}|${tending}|${water}`;
+      const summary=`${power}|${warning}|${battery}|${people}|${buildings}|${shards}|${tankGuide}|${beds}|${tending}|${water}`;
       if(this.colonyPanel!==summary){
         this.colonyPanel=summary;
         col.innerHTML=`<span>${IC.power} ${power}${warning?` <b style="color:#ff9aa6">${warning}</b>`:''}</span>`+
@@ -477,7 +485,7 @@ export class UI {
           (people?`<span>${IC.people} ${people}</span>`:'')+
           `<span>${IC.build} ${buildings}</span>`+(shards?`<span>${IC.shard} ${shards} / 20</span>`:'')+
           (beds?`<span style="color:#7cdfff">물 ${water}</span><span style="color:#bcf79a">자동 재배 ${tending}/${beds}</span>`:'')+
-          (tankRisk?`<div style="flex-basis:100%;word-break:keep-all"><b style="color:#ff9aa6">거주 모듈 폭발까지 <time></time>초</b><br>발전량 ${p.cons*TANK_MIN_POWER} 이상(B) 또는 정제기 철거(F)</div>`:'');
+          (tankRisk?`<div style="flex-basis:100%;word-break:keep-all"><b style="color:#ff9aa6">거주 모듈 폭발까지 <time></time>초</b><br>${tankGuide}</div>`:'');
         this.tankClock=tankRisk ? col.querySelector('time') : null;
       }
       if(tankRisk)setText(this.tankClock,String(hab.blastIn));

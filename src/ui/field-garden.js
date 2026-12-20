@@ -54,7 +54,7 @@ function gardenStep() {
   const { inv, buildings: { list }, sky } = G;
   const intact = list.filter(b => !b.damaged);
   if (intact.some(b => b.type === 'seeder')) return;
-  const repair = b => ({ type: b.type, broken: b, note: '파손 · F로 수리' });
+  const repair = b => ({ type: b.type, broken: b, note: G.input?.touchMode ? '파손 · 이용 → 수리' : '파손 · F로 수리' });
   const seeder = list.find(b => b.type === 'seeder');
   if (seeder) return repair(seeder);
   const food = inv.craftStock('food'), need = BUILDINGS.seeder.cost.food;

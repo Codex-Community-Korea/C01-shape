@@ -58,8 +58,17 @@
 #hud.touchField #colony { max-width:var(--field-pane); gap:2px 7px }
 #hud.touchField #colony span:first-child { min-width:0; white-space:normal }
 #hud.touchField :is(#tf .tfrow,#colony span:nth-child(n+3),#colony:has(time) span) { display:none }
-#hud.touchField #tf:not(.hidden) + #colony:not(:has(time)) { max-width:calc(var(--field-pane) - 102px) }
-#hud.touchField:has(#colony time) #tf { display:none }
+#hud.touchField #tf:not(.hidden) + #colony:not(:has(b)) { max-width:calc(var(--field-pane) - 102px) }
+#hud.touchField:has(#colony:not(.hidden) b) #tf { display:none }
+#hud.touchField #colony:has(b) span:first-child { white-space:nowrap }
+#hud.touchField #colony span b { white-space:normal; word-break:keep-all }
+@media (width < 500px) and (height >= 460px) {
+  /* A two-line repair or tank alert ends below the usual start of dialogue. */
+  #ui:has(> #hud.touchField #colony:not(.hidden) b) {
+    #hud { --note-top:208px }
+    > :is(.dialog,#fate), > #tierban .to { top:208px!important }
+  }
+}
 
 /* The mining card, facility prompt and placement preview share a sight line. */
 #hud.touchField :is(#digFocus:not([hidden]),#prompt,#ghost) {
@@ -146,7 +155,7 @@ body:has(#testBar) #hud.touchField ~ .dialog { top:93px }
   #hud.touchField .vrow .num { font-size:13px }
   #hud.touchField #tf { width:62px; right:calc(var(--field-pane) - 54px); padding-inline:3px }
   #hud.touchField #tf .head { flex-direction:column; font-size:10px }
-  #hud.touchField #tf:not(.hidden) + #colony:not(:has(time)) { max-width:calc(var(--field-pane) - 66px) }
+  #hud.touchField #tf:not(.hidden) + #colony:not(:has(b)) { max-width:calc(var(--field-pane) - 66px) }
 }
 @media (width < 408px) and (height < 460px) {
   body:has(#testBar) #hud.touchField { --goal-top:54px }

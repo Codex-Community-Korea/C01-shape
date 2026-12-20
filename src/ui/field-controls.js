@@ -124,6 +124,8 @@ export function fieldControls(ui) {
   const menu = find('Menu'), aux = find('Aux'), use = find('Use'), jump = find('Jump'), fire = find('Fire');
   hud.append(pad);
   let showing = false, lastSlot = -1, survey = null;
+  // A narrower belt can lose the current tool even when the selection did not change.
+  window.addEventListener('resize', () => { lastSlot = -1; });
   const ready = () => G.mode === 'play' && !G.menu && !G.paused && !G.player?.dead &&
     !G.filmMode && !G.photoCam && !G.testDeck?.paused && !document.hidden &&
     hud.style.opacity !== '0' && input.enabled !== false;

@@ -766,6 +766,7 @@ function makeGame(){
    game.combatAudio=createCombatAudio(G,()=>sound&&!!audio&&game?.state==='run')
    game.flock=createEscapeEnemies(scene,game)
    if(trial.fromPad&&!reduced.matches)game.transfer=createLaunchTransfer(scene,G,game)
+   else if(G.cine?.cur?.padFrame)G.cine.cur.padFrame=null
   }
  }
  reset()
@@ -944,7 +945,7 @@ addEventListener('keydown',e=>{
   else if(c==='KeyR'&&!trial&&!game.lesson){reset();game.sortie?.skip();go()}
   else if((c==='Enter'||c==='Space')&&game.state==='run'&&game.sortie?.active)game.sortie.skip()
   else if((c==='Enter'||c==='Space')&&game.state!=='run')go()
-  else if(c==='KeyW'&&game.state==='ready'){go();press(c)}
+  else if(c==='KeyW'&&game.state==='ready'){if(!game.transfer?.active)go();press(c)}
   else if(game.state==='run'||game.state==='ready')press(c)
  }else if(c==='Escape'){
   const field=root.activeElement

@@ -52,8 +52,10 @@ const soils={
 
 // Surface -X points down the canyon. The inverse transform below samples
 // actual columns, including the workshop and the player's own paved paths.
-function ground(G,wreck,terrain,site,own,solid,lights){
+function ground(G,origin,terrain,site,own,solid,lights){
  const {world}=G,bed=washHeights(terrain)
+ const pad=origin.type==='launchpad'
+ const water=pad?G.water?.level:undefined
  const stride=G.renderTier==='low'?2:1,n=2*radius/stride+1
  // Write directly into the final buffers. Even the full grid is only 129² vertices.
  const points=new T.BufferAttribute(new Float32Array(n*n*3),3)
@@ -71,7 +73,7 @@ function ground(G,wreck,terrain,site,own,solid,lights){
    // Off-grid columns can still carry individual blocks and lights.
    if(!vertex&&!decorate)continue
    const i=index(x,z)
-   const gx=Math.floor(wreck.cx+z),gz=Math.floor(wreck.cz-x)
+   const gx=Math.floor(origin.cx+z),gz=Math.floor(origin.cz-x)
    let y=world.surface?.(gx,gz)??world.groundY(gx,gz)
    let block=world.get(gx,y,gz)
    const rise=max(0,bed[i]+.38)
@@ -84,20 +86,24 @@ function ground(G,wreck,terrain,site,own,solid,lights){
      const leaf=block===B.LEAVES||block===B.LEAVES2
      const lit=block===B.LAMP||block===B.CRYSTAL_LAMP
      const box=lit?lights:solid
-     box.push([wreck.cz-gz-.5,y+.5-wreck.y+rise,gx+.5-wreck.cx,
+     box.push([origin.cz-gz-.5,y+.5-origin.y+rise,gx+.5-origin.cx,
        .99,leaf?.91:.998,.99,paint,0,lit?2.8:1])
     }
     block=world.get(gx,--y,gz)
    }
    if(!vertex)continue
    const edge=smoothstep(r,49,63)
-   const delta=y+1-wreck.y
+   // Keep the reservoir at its live waterline, below the walkways and pier.
+   const depth=water>y+1?water-y-1:0
+   const delta=y+1+depth-origin.y
    const relief=max(bed[i]+.38,rise+delta*smoothstep(r,5,8))
-   points.setXYZ(j,x,lerp(relief,bed[i]-.36,edge),z)
+   const deck=pad&&abs(x)<6&&abs(z)<6
+   points.setXYZ(j,x,deck?0:lerp(relief,bed[i]-.36,edge),z)
    uv.setXY(j,(x-track.x)/62,-z/62)
    tint.setHex(soils[block]??0xc66c45)
+   if(depth)tint.setHex(depth<1.5?0x49c3bc:0x197593)
    // The surface rover's southbound access lane and its paired tyre ruts.
-   if(x<-6&&abs(z)<3.4&&abs(delta)<1.5){
+   if(!pad&&x<-6&&abs(z)<3.4&&abs(delta)<1.5){
     tint.lerp(sand,.55)
     if(abs(abs(z)-1)<.45)tint.multiplyScalar(.63)
    }
@@ -122,7 +128,7 @@ function ground(G,wreck,terrain,site,own,solid,lights){
  regolith.name='Launch terrace'
  site.add(regolith)
  return (x,z,y)=>{
-  if(y!=null)return y-wreck.y+max(0,bed[index(x,z)]+.38)
+  if(y!=null)return y-origin.y+max(0,bed[index(x,z)]+.38)
   const a=Math.floor(x/stride)*stride,b=Math.floor(z/stride)*stride
   const u=(x-a)/stride,v=(z-b)/stride
   const i=((b+radius)*n+a+radius)/stride
@@ -133,12 +139,14 @@ function ground(G,wreck,terrain,site,own,solid,lights){
 
 // Snapshot the authored hierarchy, not the transient colour-pass batches.
 // Read transforms directly so even the source's cached matrices are untouched.
-function facilities(G,wreck,site,at,own){
+function facilities(G,origin,site,at,own){
  const copies=new Map(),bins=new Map(),zero=new T.Vector3()
  const turn=new T.Matrix4().makeRotationY(-PI/2)
  const local=new T.Matrix4()
  function collect(o,parent,root=false){
-  if(!root&&!o.visible)return
+  // The launch cinematic usually detaches the rocket. Replays can sample
+  // the stand while it is still parked, before that reparenting step.
+  if(o===origin.rocket?.group||(!root&&!o.visible))return
   const pose=root||o.matrixAutoUpdate?local.compose(root?zero:o.position,o.quaternion,o.scale):o.matrix
   const matrix=new T.Matrix4().multiplyMatrices(parent,pose)
   const m=o.material,g=o.geometry
@@ -160,9 +168,10 @@ function facilities(G,wreck,site,at,own){
   for(const child of o.children)collect(child,matrix)
  }
  for(const b of G.buildings.list){
-  if(b===wreck||b.hidden||!b.model?.group)continue
-  const x=-wdelta(b.cz,wreck.cz),z=wdelta(b.cx,wreck.cx)
-  if(hypot(x,z)>50||hypot(x,z)<4.8)continue
+  const stand=b===origin&&b.type==='launchpad'
+  if(b.hidden||!b.model?.group)continue
+  const x=-wdelta(b.cz,origin.cz),z=wdelta(b.cx,origin.cx)
+  if(!stand&&(hypot(x,z)>50||hypot(x,z)<4.8))continue
   const base=turn.clone().setPosition(x,at(x,z,b.y),z)
   collect(b.model.group,base,true)
  }
@@ -195,10 +204,10 @@ function facilities(G,wreck,site,at,own){
  }
 }
 
-function guidance(at,solid,lights){
+function guidance(at,solid,lights,pad){
  // Flush perimeter lights and inset plates follow the actual slope. Keep
- // the centre clear, including the small, off-axis cockpit of OFFSET.
- for(let j=0;j<40;j++){
+ // a completed pad's own trench lights and markings clear.
+ if(!pad)for(let j=0;j<40;j++){
   const a=j*PI/20,x=5.3*sin(a),z=5.3*cos(a),h=at(x,z)
   solid.push([x,h-.24,z,.8,.6,.54,j%5===0?0xea923a:0x434958,a])
   lights.push([x,h+.09,z,.51,.068,.135,j%5===0?0xffbe54:0x8af8ff,a,3.3])
@@ -211,8 +220,8 @@ function guidance(at,solid,lights){
 }
 
 export function createLaunchSite(scene,G){
- const wreck=G?.buildings?.get('wreck')
- if(!wreck||!G.world)return {dispose(){}}
+ const origin=G?.buildings?.get('wreck')??G?.buildings?.get('launchpad')
+ if(!origin||!G.world)return {dispose(){}}
  const owned=new Set()
  const own=o=>{owned.add(o);return o}
  const terrain=scene.getObjectByName('Valles · ironstone')
@@ -222,9 +231,9 @@ export function createLaunchSite(scene,G){
  lod.addLevel(site,0)
  lod.addLevel(new T.Group(),485)
  const solid=[],lights=[]
- const at=ground(G,wreck,terrain,site,own,solid,lights)
- facilities(G,wreck,site,at,own)
- guidance(at,solid,lights)
+ const at=ground(G,origin,terrain,site,own,solid,lights)
+ facilities(G,origin,site,at,own)
+ guidance(at,solid,lights,origin.type==='launchpad')
  const cube=own(new T.BoxGeometry()),pose=new T.Object3D(),color=new T.Color()
  for(const blocks of [solid,lights]){
   const mat=own(blocks===solid?new T.MeshStandardMaterial({roughness:.69}):new T.MeshBasicMaterial())

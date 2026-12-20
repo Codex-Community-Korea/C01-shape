@@ -1,8 +1,8 @@
 // Cinematics: the crash intro, the first breath and the launch ending with the planet seen from space.
 import * as THREE from 'three';
 import { G, flag, has } from '../core/state.js';
-import { CURVE, clamp, lerp, near, rand, smooth } from '../core/constants.js';
-import { studyOn } from '../study.js';
+import { CURVE, clamp, lerp, rand } from '../core/constants.js';
+import { padLift, PAD_DEPARTURE, padCamera } from '../orbit/pad-lift.mjs';
 import { curveU } from '../render/curve.js';
 import { callsign } from './recovery.js';
 import { titleView } from '../render/title.js';
@@ -163,7 +163,7 @@ export class Cine {
       c.t=c.endTime;
       if(c.kind==='intro')c.skipped=true;
     }
-    if(c?.kind==='ending' && c.t>4)c.t=Math.max(c.t,22);
+    if(c?.kind==='ending' && c.t>4)c.skipped=true;
   }
 
   helmetOff() {
@@ -209,13 +209,24 @@ export class Cine {
     G.player.hidden = true;
     const rocket = pad.rocket.group;
     const parked = rocket.position.clone();
-    const view = { position: G.camera.position.clone(), rotation: G.camera.quaternion.clone() };
+    const view = { position: G.camera.position.clone(), rotation: G.camera.quaternion.clone(), fov:G.camera.fov };
     const wp = new THREE.Vector3(); rocket.getWorldPosition(wp);
     pad.model.group.remove(rocket); this.scene.add(rocket); rocket.position.copy(wp);
-    this.cur = { kind: 'ending', t: 0, pad, rocket, parked, view, base: wp.clone(), y: wp.y, vy: 0, inFlight: false };
+    this.cur = { kind: 'ending', t: 0, pad, rocket, parked, view, base: wp.clone(), y: wp.y, yaw:rocket.rotation.y, inFlight: false };
     G.audio.setMusic('finale');
     G.ui.cineText(callsign() + '　/　발사', '스타 코어 신호 송출 · 지구 귀환 항로 확보', 0);
     this.launchLoop = G.audio.loop('rocket', { volume: 0 });
+  }
+
+  capturePadFrame(canvas) {
+    // Capture before the shared WebGL back buffer is released for flight.
+    const still=document.createElement('canvas');
+    still.width=Math.min(canvas.width,1600);
+    still.height=Math.max(1,Math.round(still.width*canvas.height/canvas.width));
+    const ctx=still.getContext('2d');
+    if(!ctx)return;
+    ctx.drawImage(canvas,0,0,still.width,still.height);
+    this.cur.padFrame=still;
   }
 
   launchEscape(c) {
@@ -228,14 +239,16 @@ export class Cine {
     G.mode = 'orbit';
     G.input.enabled = false;
     G.orbit.launch(G.recovery.ix, {
-      stock:false, attempt:0, surveySignals:0,
+      stock:false, fromPad:!c.skipped, attempt:0, surveySignals:0,
       levels:{drive:1,trim:1,guard:1,salvo:1}
     });
   }
 
   finishLaunch(report) {
     const c = this.cur;
-    G.post.u.uFade.value = G.post.u.uSpeed.value = 0;
+    G.post.u.uFade.value = G.post.u.uSpeed.value = G.post.u.uLetter.value = 0;
+    G.camera.fov=c.view.fov;
+    G.camera.updateProjectionMatrix();
     if (report?.win) {
       G.fate.markSeen('escape');
       G.stats.playTime += report.time;
@@ -248,6 +261,7 @@ export class Cine {
     this.cur = null;
     c.pad.model.group.add(c.rocket);
     c.rocket.position.copy(c.parked);
+    c.rocket.rotation.y=c.yaw;
     G.flags.delete('launched');
     G.camera.position.copy(c.view.position);
     G.camera.quaternion.copy(c.view.rotation);
@@ -290,15 +304,21 @@ export class Cine {
       return;
     }
     if (c.kind === 'ending') {
-      const t = c.t; const r = c.rocket;
+      // Render the last surface pose before the flight renderer takes over.
+      if (c.skipped || c.atHandoff) return this.launchEscape(c);
+      const t = Math.min(c.t,PAD_DEPARTURE), r = c.rocket;
+      c.atHandoff = t === PAD_DEPARTURE;
       const fire = clamp(t / 3, 0, 1);
-      if (this.launchLoop) this.launchLoop.setVolume(Math.min(1, t / 3) * (t > 26 ? Math.max(0, 1 - (t - 26) / 3) : 1));
+      if (this.launchLoop) this.launchLoop.setVolume(fire);
       if (t < 4.2) {
         const n = 3 - Math.floor(t * 0.75);
         if (c.count !== n && n >= 1) { c.count = n; G.ui.bigCount(n); G.audio.play('ui_click'); }
       } else if (!c.lift) { c.lift = 1; G.ui.cineText(null); G.ui.bigCount('발사!'); G.audio.play('rocket_launch', { volume: 1 }); G.fx.shake = 1.2; }
-      if (t > 4.2) { c.vy += dt * (4 + (t - 4.2) * 6); c.y += c.vy * dt; }
-      G.post.u.uSpeed.value = t > 4.2 && t < 14 ? Math.min(0.8, c.vy / 60) : Math.max(0, G.post.u.uSpeed.value - dt);
+      const lift=padLift(t,c.pad.rocket.center);
+      c.y=c.base.y+lift.rise;
+      r.rotation.y=c.yaw+Math.PI*.5*lift.blend;
+      P.uSpeed.value=.32*lift.blend*(1-lift.blend);
+      P.uLetter.value=ease(t,0,.65);
       r.position.y = c.y;
       if (c.pad.rocket.update) c.pad.rocket.update(dt, { t: G.t, dt, fire: t > 1 ? 1 : fire, launchTime:t });
       const ex = r.position.x, ez = r.position.z;
@@ -306,34 +326,8 @@ export class Cine {
       for (let k = 0; k < nflame; k++) G.particles.emit({ x: ex + rand(-0.8, 0.8), y: c.y + rand(-0.5, 0.5), z: ez + rand(-0.8, 0.8), vx: rand(-2, 2), vy: -18 + rand(-4, 4), vz: rand(-2, 2), life: 0.7, size: 2.4, size1: 0.6, color: [2.4, 3.4, 5], color1: [0.3, 0.7, 2.6], drag: 1.5 });
       if (t < 8) for (let k = 0; k < 2 * fire; k++) { const a = rand(0, Math.PI * 2); G.particles.emit({ x: ex + Math.cos(a) * 2, y: c.base.y + 0.5, z: ez + Math.sin(a) * 2, vx: Math.cos(a) * rand(8, 14), vy: rand(0.5, 2), vz: Math.sin(a) * rand(8, 14), life: 3, size: 1.5, size1: 4.2, color: [0.66, 0.48, 0.35], drag: 1, additive: false, alpha: 0.22 }); }
       G.fx.flash(ex, c.y - 2, ez, 0xffb060, 80 * fire, 60, 0.1);
-      // camera
-      if (t < 4.2) { cam.position.set(ex + 15, c.base.y + 5, ez + 15); cam.lookAt(ex, c.base.y + 5, ez); }
-      else if (t < 13) {
-        const k = smooth(clamp((t - 4.2) / 8.8, 0, 1));
-        cam.position.set(ex + lerp(18, 40, k), c.base.y + lerp(6, 60, k) + Math.max(0, c.y - c.base.y) * 0.55, ez + lerp(18, 40, k));
-        cam.lookAt(ex, c.y + 4, ez);
-        curveU.uCurve.value = lerp(CURVE, 0.02, k);
-      } else if (t < 21) {
-        const k = smooth(clamp((t - 13) / 8, 0, 1));
-        curveU.uCurve.value = lerp(0.02, 0.06, k);
-        cam.position.set(ex + 40, c.base.y + lerp(60, 300, k), ez + 40 + k * 60);
-        cam.lookAt(ex, c.base.y - k * 40, ez);
-        P.uFade.value = clamp((t - 19.5) / 1.5, 0, 1);
-      } else {
-        return this.launchEscape(c);
-      }
-      if (studyOn() && t < 8) {
-        // Keep both the launch deck and gantry in the frame through ignition.
-        // Follow the midpoint of the gap until handing off to the chase shot.
-        const rise = Math.max(0, c.y - c.base.y);
-        const handoff = smooth(clamp((t - 6.35) / 1.65, 0, 1));
-        const dx = 10 + .18*rise, dz = 21 + .5*rise;
-        const drop = (dx*dx + dz*dz) * curveU.uCurve.value;
-        cam.position.set(lerp(ex+dx, cam.position.x, handoff),
-          lerp(c.base.y + 8.5 + .2*rise, cam.position.y, handoff),
-          lerp(ez+dz, cam.position.z, handoff));
-        cam.lookAt(ex, lerp(c.base.y + 6.3 + .5*rise - drop, c.y + 4, handoff), ez);
-      }
+      curveU.uCurve.value=CURVE*(1-lift.blend);
+      padCamera(cam,r.position,c.pad.rocket.center,lift.blend);
     }
   }
 }

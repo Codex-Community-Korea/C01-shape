@@ -6,6 +6,7 @@ import { WINDOW, targetRock, departureStats } from './breakout.mjs';
 import { cut } from '../cuts.js';
 import { raceKit } from './race-kit.js';
 import { distress, damageReadout } from './race-distress.js';
+import { hullReinforcement } from './damage.mjs';
 import { kiteReadout, kiteBeams, kiteMissile, barrierContact, canopyBarrier } from './kite-effects.js';
 
 // Both arming a new run and restoring a checkpoint replace the shot list.
@@ -25,6 +26,8 @@ function equipmentState(g){
 function escapeBrief(g,name,paused){
   const kit=kiteReadout(g);
   const gear=[];
+  const fitted=hullReinforcement(g.trial.levels);
+  if(fitted<2)gear.push(fitted?'선체 보강 1/2 · 부품을 한 번 더 강화하세요':'응급 수리 상태 · 부품을 두 번 강화하면 선체 내구도가 회복됩니다.');
   if(g.shields)gear.push((kit?.barrier.name??'방어막')+' '+g.shields+'회');
   if(g.ammo)gear.push('K　'+(kit?.weapon.name??'유도탄')+' '+g.ammo+'발');
   const record=paused?'　·　기록 '+(g.time+g.penalty).toFixed(2)+'초':'';

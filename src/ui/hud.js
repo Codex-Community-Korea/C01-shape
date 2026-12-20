@@ -1116,9 +1116,11 @@ export class UI {
       repair.onclick = () => {
         if (!G.inv.has(cost) || !flag('field_repair')) return;
         G.inv.take(cost);
-        G.audio.play('build');
-        this.repairPanel();
-        this.toast(label+' 응급 수리 완료', 'ok');
+        G.cine.departure('repair',()=>{
+          G.mode='play';this.hud(true);
+          this.repairPanel();
+          this.toast(label+' 응급 수리 완료', 'ok');
+        });
       };
       pane.querySelector('.repair-action').appendChild(repair);
     }

@@ -176,7 +176,7 @@ export function rallyPanel(ui){
       ${r.need||!r.near?'<button class="btn" data-track>'+(r.need?ITEMS[r.need].name:'기체')+' 찾기</button>':''}
       ${retry&&r.near?'<button class="btn" data-service>'+(recommend?'추천 부품 보기':'장비 선택')+'</button>':''}
       <button class="btn big" data-shooting title="화성 탈출과 소행성대를 거쳐 지구로 귀환" ${r.near&&r.canFly?'':'disabled'}>슈팅 스테이지</button>
-      <button class="btn big gold" data-launch ${r.near&&r.canFly?'':'disabled'}>${retry?'그대로 재출격':'출격 · 궤도 탈출'}</button>`;
+      <button class="btn big gold" data-launch ${r.near&&r.canFly?'':'disabled'}>${!r.serviced?'수리 후 재출격':retry?'그대로 재출격':'출격 · 궤도 탈출'}</button>`;
     flightReport(footer,r);
     for(const button of mods.querySelectorAll('[data-module]'))button.onclick=()=>{
       const id=button.dataset.module,cost=MODULES.find(m=>m.id===id).cost[r.levels[id]];
@@ -203,7 +203,14 @@ export function rallyPanel(ui){
     const shooting = footer.querySelector('[data-shooting]');
     if (G.testDeck?.demo) shooting.remove();
     else shooting.onclick=()=>r.launch('shooting');
-    footer.querySelector('[data-launch]').onclick=()=>r.launch();
+    footer.querySelector('[data-launch]').onclick=()=>{
+      if(!r.near||!r.canFly||r.flying||G.mode!=='play')return;
+      if(r.serviced)return r.launch();
+      G.cine.departure('repair',()=>{
+        G.mode='play';
+        r.launch();
+      });
+    };
     updatePreview?.(part);
     if(focus){
       const button=body.querySelector(focus);

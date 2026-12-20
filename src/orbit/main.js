@@ -789,7 +789,9 @@ for(let b of root.querySelectorAll('#touch button')){
 flight.addEventListener('pointerdown',e=>{
  if(!game||game.state!=='run'||e.target.tagName!=='CANVAS'||e.button!==0)return
  e.target.setPointerCapture(e.pointerId)
- game.joystick={id:e.pointerId,x:0,y:0,ox:e.clientX,oy:e.clientY,fine:!!game.mission&&e.pointerType==='mouse'}
+ const mouse=e.pointerType==='mouse'
+ game.joystick={id:e.pointerId,x:0,y:0,ox:e.clientX,oy:e.clientY,
+  fine:mouse&&!!game.mission,returnMouse:mouse&&game.mission==='escape'&&!!game.trial}
 })
 flight.addEventListener('pointermove',e=>{
  const j=game?.joystick;if(!j||j.id!==e.pointerId)return

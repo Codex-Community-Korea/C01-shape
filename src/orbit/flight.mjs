@@ -104,7 +104,8 @@ const rotationAxes=['x','y','z']
 export function dragStick(j,dx,dy,radius,settings) {
  const distance=hypot(dx,dy)
  if(distance<=4){j.x=j.y=0;return}
- const u=min(1,(distance-4)*settings.sens/max(1,radius-4))
+ const sensitivity=settings.sens*(j.returnMouse ? .84 : 1)
+ const u=min(1,(distance-4)*sensitivity/max(1,radius-4))
  const scale=u*(j.fine ? .21+.79*u : .46+.54*u)/distance
  j.x=dx*scale
  j.y=dy*scale*(settings.invertY?-1:1)

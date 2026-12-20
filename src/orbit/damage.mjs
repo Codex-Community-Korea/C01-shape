@@ -45,6 +45,22 @@ export function cascadeFailure(g){
  Object.assign(report.damage,d)
  report.engineOutput=g.engineOutput
 }
+export function hullReinforcement(levels={}){
+ let fitted=0
+ for(const key of ['drive','trim','guard','salvo']){
+  const n=levels[key]
+  if(Number.isInteger(n)&&n>0)fitted+=n
+ }
+ return min(fitted,2)
+}
+function hullImpact(g,raw,speed){
+ if(g.mission!=='escape'||!g.trial)return raw
+ const fitted=hullReinforcement(g.trial.levels)
+ if(fitted===2)return raw
+ const floor=min(.34,.10+(speed-12)*.006)
+ const exposed=min(.95,max(raw*1.38,floor))
+ return fitted===1?(raw+exposed)/2:exposed
+}
 export function strike(g,normal,speed,material){
  if(!g.damage||g.wreck||g.protection>0||g.time-g.lastStrike<.32||speed<12)return
  const local=normal.clone().applyQuaternion(g.attitude.clone().invert())
@@ -55,7 +71,8 @@ export function strike(g,normal,speed,material){
  const severity=min(1.23,((speed-10)/157)**1.18)*(material==='ice'?.91:1)
  g.scar={direction:local.clone().negate(),severity}
  const old=d[side],engine=d.engine
- d.hull=clamp(d.hull+severity*(.46+.29*head+.08*abs(local.y))*hullLoad(g))
+ const raw=severity*(.46+.29*head+.08*abs(local.y))
+ d.hull=clamp(d.hull+hullImpact(g,raw,speed)*hullLoad(g))
  d.engine=clamp(d.engine+severity*(blast?1.22:.22+.87*stern+.49*head))
  d[side]=clamp(d[side]+severity*(.11+1.09*lateral))
  const other=side==='left'?'right':'left'

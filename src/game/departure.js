@@ -1,5 +1,6 @@
 // Field repair and vertical take-off use the recovered flight mesh. The
 // contact grid stays anchored at the landing site while the ship is airborne.
+import { RepairJig } from './repair-jig.js';
 import * as T from 'three';
 import { G } from '../core/state.js';
 import { CURVE, near, rand } from '../core/constants.js';
@@ -74,7 +75,7 @@ function fieldView(p,cam){
 export class Departure {
   constructor(scene,kind,onDone){
     this.kind=kind;this.t=0;this.holdPilot=true;
-    this.endTime=kind==='repair'?2.9:4.25;
+    this.endTime=kind==='repair'?20:4.25;
     this.wreck=G.buildings.get('wreck');
     this.body=this.wreck.model.parts.body;
     const w=this.wreck,p=G.player;
@@ -91,7 +92,8 @@ export class Departure {
       // The callback leaves cinematic mode and clears its input. Recheck
       // the boom against the serviced hull without advancing the suit.
       onDone?.();
-      if(!p.updateCamera)return;
+      // A repaired retry may have already started the boarding sequence.
+      if(G.cine?.active || !p.updateCamera)return;
       p.updateCamera(0);
       p.model.group.visible=p.camMode!==2&&!p.camClose;
       const eye=p.eye,ray=p.dronePos.clone().sub(eye),distance=ray.length();
@@ -124,7 +126,6 @@ export class Departure {
   beginRepair(scene){
     const part=G.flight.part;
     const side=part==='left'?-1:part==='right'?1:0;
-    this.side=side;
     const local=vec(side*.92,.4,part==='engine'?2.5:side ? .6 : -.3);
     this.seam=this.ship.localToWorld(local);
     // Find the top skin of the actual spacecraft, including low-profile wings.
@@ -132,93 +133,63 @@ export class Departure {
     this.ship.updateMatrixWorld(true);
     const hit=cast.intersectObject(G.recovery.rig,true)[0];
     if(hit)this.seam.copy(hit.point);
-    if(cut(5)){
-      // Keep the molten bead on the same tangent as the sampled hull.
-      const normal=hit?.face?.normal.clone().transformDirection(hit.object.matrixWorld)??up.clone();
-      if(normal.y<0)normal.negate();
-      this.jig=new T.Group();
-      this.jig.position.copy(this.seam).addScaledVector(normal,.04);
-      this.jig.quaternion.setFromUnitVectors(up,normal);
-      scene.add(this.jig);
-      const ring=new T.RingGeometry(.59,.625,64).rotateX(-Math.PI/2);
-      this.gauge=new T.Mesh(ring,new T.MeshBasicMaterial({color:0x70e2ff,side:T.DoubleSide,
-        transparent:true,opacity:.86,depthWrite:false}));
-      this.jig.add(this.gauge);
-      this.bead=[];
-      for(let i=0;i<19;i++){
-        const spot=new T.Mesh(new T.SphereGeometry(.05,8,6),new T.MeshBasicMaterial());
-        spot.position.set((i/18-.5)*.92,.016,.048*Math.sin(i*1.5));
-        spot.scale.set(1.1,.44,1);
-        this.jig.add(spot);this.bead.push(spot);
-      }
-    }
-    this.arc=glowSprite('#d8f2ff',1.65);
+    const normal=hit?.face?.normal.clone().transformDirection(hit.object.matrixWorld)??up.clone();
+    if(normal.y<0)normal.negate();
+    normal.lerp(up,.42).normalize();
+    this.jig=new T.Group();
+    this.jig.position.copy(this.seam).addScaledVector(normal,.065);
+    this.jig.quaternion.setFromUnitVectors(up,normal);
+    scene.add(this.jig);
+    this.jigWork=new RepairJig(this.jig,part,diagnosis().label);
+    this.arc=glowSprite('#d8f2ff',.24);
     this.beam=new T.Mesh(new T.CylinderGeometry(.009,.026,1,6),
       curveMaterial(new T.MeshBasicMaterial({color:0x8cdfff,transparent:true,opacity:.77,depthWrite:false})));
     scene.add(this.arc,this.beam);
     this.loop=G.audio.loop('drill',{volume:0,pitch:1.25});
     this.spark=0;
-    const task=side?'규사로 날개 단열재 복구':part==='engine'?'철광석을 녹여 노즐 용접':'레골리스로 내열층 복구';
-    G.ui.cineText(diagnosis().label+' 수리','LUMI　/　'+task);
+    G.ui.cineText(diagnosis().label+' 수리','손상 부위 스캔 중 · 루미가 작업을 도와줍니다');
   }
   weld(dt){
     const t=this.t,cam=G.camera,p=G.player;
-    const k=ease(t,.32,2.1),out=ease(t,1.8,2.9);
-    const sign=this.side===1?-1:1;
-    const tip=this.seam.clone().add(vec(.64*(k-.5),.05,.12*Math.sin(8*k)));
-    if(this.jig){
-      const progress=ease(t,.32,1.83);
-      const done=ease(t,1.78,2.28);
-      tip.set((progress-.5)*.92,.022,.048*Math.sin(27*progress)).applyQuaternion(this.jig.quaternion).add(this.jig.position);
-      this.gauge.geometry.setDrawRange(0,Math.ceil(64*progress)*6);
-      this.gauge.scale.setScalar(1+.9*done);
-      this.gauge.material.opacity=.87*(1-done);
-      this.gauge.material.color.set(t<1.79?0x83ecff:0x54ffb9);
-      this.bead.forEach((spot,i)=>{
-        const age=progress-i/18;
-        spot.visible=age>=0;
-        const heat=(1-ease(age,0,.35))*(1-done);
-        spot.material.color.setRGB(.24+heat*4,.29+heat*1.4,.32+heat*.18);
-      });
-    }
+    const out=ease(t,17,19.8),close=ease(t,.15,1.96)*(1-out);
+    const {tip,heat}=this.jigWork.update(t,dt);
     const drone=p.drone.group;
     drone.visible=true;
-    drone.position.copy(tip).add(vec(-.83-out*1.4,1.18+.17*Math.sin(5*t)+out,sign*(.68+out)));
+    const offset=vec(-1.02-out,1.02+.08*Math.sin(4*t)+out,-.66);
+    drone.position.copy(tip).add(offset.applyQuaternion(this.jig.quaternion));
     drone.lookAt(tip);p.drone.anim(dt,{t,talking:false,alert:false});
     this.beam.position.lerpVectors(tip,drone.position,.5);
     this.beam.scale.y=tip.distanceTo(drone.position);
     this.beam.quaternion.setFromUnitVectors(up,drone.position.clone().sub(tip).normalize());
-    const hot=ease(t,.3,.5)*(1-ease(t,1.92,2.14))*(.84+.16*Math.sin(t*68));
-    this.arc.position.copy(tip);this.arc.material.opacity=hot;
+    const hot=heat*ease(t,.16,.4)*(.84+.16*Math.sin(t*68));
+    this.arc.position.copy(tip);this.arc.material.opacity=hot*.45;
     this.beam.visible=hot>.08;
     if(this.lights){
       this.lights.hot.position.copy(tip).y+=.26;
-      this.lights.hot.intensity=hot*6;
+      this.lights.hot.intensity=hot*.095;
     }
     this.loop.setVolume(hot*.26);
-    this.spark+=dt*hot*48;
+    this.spark+=dt*(this.jigWork.phase===3?hot*42:0);
     while(this.spark>=1){
       G.fx.sparks(tip.x,tip.y,tip.z,[4,1.6,.35],2,3.4);
       this.spark--;
     }
-    if(t>=1.79&&!this.patched){
+    if(t>=17&&!this.patched){
       this.patched=true;
       this.wreck.model.parts.service();
       G.audio.play('build',{volume:.7});
-      if(this.jig){
-        G.fx.sparks(tip.x,tip.y,tip.z,[1,3,2.2],14,2.5);
-        G.ui.cineText(diagnosis().label+' 복구 완료','LUMI　/　추진기 정상 · 출격 준비 완료');
-      }
+      G.fx.sparks(tip.x,tip.y,tip.z,[1,3,2.2],14,2.5);
     }
-    cam.position.copy(this.seam).add(vec(3.7+out*3,2.95+out*1.1,sign*(4.5+t*.44+out*2.2)));
-    cam.lookAt(this.seam.clone().lerp(this.base,.26+out*.6).addScaledVector(up,.27));
-    cam.fov=46+out*5;
-    if(this.jig){
-      const close=ease(t,0,.5)*(1-ease(t,1.76,2.73));
-      cam.position.lerp(this.seam.clone().add(vec(1.95-.6*k,2.38,sign*(2.25+.45*k))),close);
-      cam.lookAt(this.seam.clone().lerp(this.base,out*.7).addScaledVector(up,.31));
-      cam.fov=44+out*7;
-    }
+    this.jig.scale.setScalar(1-ease(t,17.25,18.1));
+    this.jig.visible=t<18.1;
+    const wide=this.seam.clone().add(vec(3.7+out*3,3.3+out,5+out*2));
+    const slide=ease(t,7,8.5)*(1-ease(t,11.4,12.5));
+    const focus=this.jig.position.clone().add(vec(.42*slide,.14,0).applyQuaternion(this.jig.quaternion));
+    const range=Math.max(1.18,1.46/cam.aspect)*(1+.44*slide);
+    const eye=vec(.12,1.61,.86).multiplyScalar(range).applyQuaternion(this.jig.quaternion).add(focus);
+    cam.position.copy(wide).lerp(eye,close);
+    cam.lookAt(this.base.clone().lerp(focus,close));
+    cam.fov=49-6*close;
   }
   ignite(){
     const {ix}=G.recovery;
@@ -300,6 +271,7 @@ export class Departure {
     return false;
   }
   finish(){
+    this.jigWork?.dispose();
     this.lights?.restore();
     this.lights=null;
     this.boarding?.dispose();

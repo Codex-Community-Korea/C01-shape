@@ -36,6 +36,7 @@ function displace(h, x, z, radius, strength) {
 const tyreDepth = (actor, mount, level) => level - actor.p.y - mount.position.y + .46;
 
 function contact(actor, level) {
+  if (actor.boarding) return 1;
   if (!actor.riding) {
     const depth = level - actor.p.y - (actor.footOff || 0);
     return smooth(depth,.015,.14) * (1 - smooth(depth,1.4,1.89));
@@ -50,7 +51,12 @@ function contact(actor, level) {
 }
 
 function disturb(h, actor, level, x, z, dx, dz, load) {
-  if (actor.riding) {
+  if (actor.boarding) {
+    // Twin jets apply pressure astern, along the direction of travel.
+    for (const sign of [-1,1]) {
+      displace(h,x+scale*(sign*.35*dz-dx),z-scale*(sign*.35*dx+dz),3.6,load*.72);
+    }
+  } else if (actor.riding) {
     const c = Math.cos(actor.yaw), s = Math.sin(actor.yaw);
     for (const {mount} of actor.model.wheels) {
       const p = mount.position, depth = tyreDepth(actor,mount,level);

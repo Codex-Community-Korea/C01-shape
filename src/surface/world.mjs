@@ -1,5 +1,9 @@
 import {PerspectiveCamera,Scene,HemisphereLight} from 'three'
 import {createLander} from '../art/lander.mjs'
+import {createScanner} from '../art/lumi-scan.mjs'
+import {createChart} from '../interface/chart.mjs'
+import {createExpedition} from './expedition.mjs'
+import {createGarage} from './garage.mjs'
 import {createExtractor} from '../art/extractor.mjs'
 import {createOutpost} from '../art/outpost.mjs'
 import {createWork,cargo,checklist,affordable} from './work.mjs'
@@ -33,6 +37,10 @@ export function createWorld({radio,tune,open}){
   const scene=new Scene(), camera=new PerspectiveCamera(58,1,.06,180)
   const ground=createTerrain(1220), scenery=createScenery(scene,ground)
   const kite=createLander(),crew=createCrew(),rig=chase(camera)
+  const trip=createExpedition(ground,toast)
+  const garage=createGarage(scene,camera,ground,trip)
+  const chart=createChart(ground)
+  const scanner=createScanner(scene,ground)
   const work=createWork({radio,toast})
   const tool=createExtractor(scene)
   const outpost=createOutpost(scene,ground,resources)
@@ -46,6 +54,9 @@ export function createWorld({radio,tune,open}){
   scene.add(kite.root,crew.pilot,crew.lumi,ramp,fill)
   function reset(){
     work.reset()
+    trip.reset()
+    scanner.reset()
+    garage.view.reset()
     dust.reset()
     boarding=dock()
     hour=7.7
@@ -97,6 +108,22 @@ export function createWorld({radio,tune,open}){
   function step(input,dt){
     hour=(hour+dt/60+(input.pressed.has('KeyT')?12:0))%24
     const prev=boarding.phase,p=boarding.pilot
+    if(prev==='walking'){
+      if(input.pressed.has('KeyN')){work.cancel();open('chart');return}
+      if(input.pressed.has('KeyR')&&trip.toggle(boarding,work.economy)){
+        work.cancel()
+        rig.reset()
+        garage.view.reset()
+        radio.play('select')
+      }
+      trip.commands(boarding,work.economy,input)
+      if(trip.riding){
+        trip.drive(boarding,work.economy,input,dt)
+        garage.view.follow(p,trip.yaw,trip.speed,input,dt)
+        yaw=-trip.yaw
+        return
+      }
+    }
     if(input.pressed.has('Space')&&p.grounded&&prev==='walking')radio.play('jump')
     if(input.pressed.has('KeyF')&&prev==='walking'&&!boarding.canBoard)toast('탑승하려면 기체 옆 주황색 발판으로 돌아오세요.')
     stepBoarding(boarding,input,dt,rig.heading)
@@ -109,8 +136,10 @@ export function createWorld({radio,tune,open}){
     }
     work.step(boarding,input,dt)
     if(boarding.phase==='walking'){
+      trip.survey.sample(p,false)
       const target=work.target
       if(input.pressed.has('KeyQ')&&target){
+        scanner.pulse()
         rig.face(Math.atan2(delta(target.x-p.x),delta(p.z-target.z)))
         radio.play('scan')
       }
@@ -134,6 +163,21 @@ export function createWorld({radio,tune,open}){
     text('bearing',String((Math.round(-yaw*180/Math.PI)%360+360)%360).padStart(3,'0')+'°')
     text('telemetry',Math.round(p.x)+' E   /   '+Math.round(p.z)+' S   ·   '+p.speed.toFixed(1)+' m/s')
     const e=work.economy, node=work.target, tracking=work.tracking
+    const rec=trip.survey.state.recording?'● REC　':''
+    text('missionNo',rec+(trip.riding?'ROVER   /   SURVEY':'MARS   /   SOL 01'))
+    if(trip.riding){
+      const target=trip.next(p),range=distance(p,target)
+      text('headline',target.name)
+      html('goals','<span>표본 '+trip.collected+'/3</span><span>전력 '+Math.floor(trip.charge)+'%</span>')
+      html('cargo','보급 키트 '+(3-trip.survey.state.posts.length)+'　'+(trip.survey.active(p)?'충전 중':''))
+      text('tips','W 가속　A D 조향　Space 제동　N 지도')
+      show('nearby')
+      html('prompt',(range<(target.home?9:6)?'<kbd>E</kbd> '+(target.home?'반납':'시추'):'<kbd>R</kbd> 하차')+'　<kbd>U</kbd> 보급소　<kbd>Y</kbd> 기록')
+      el('progress').style.width=trip.charge+'%'
+      keys([['KeyR','하차'],['KeyE','시추'],['Space','제동'],['KeyN','지도'],['KeyU','보급소'],['KeyY','기록']])
+      pinpoint(camera,ground,p,target,target.name,trip.yaw)
+      return
+    }
     const goal=node, ready=affordable(e,'repair')
     let title=!e.repaired?(ready?'기체 수리':'수리 재료 모으기'):tracking?labels[tracking]:'기체 정비'
     let goals=!e.repaired?checklist(e,'repair'):tracking?checklist(e,tracking):'<span class="done">응급 수리 완료</span><span>M 정비</span>'
@@ -145,11 +189,12 @@ export function createWorld({radio,tune,open}){
     const action=node?.id==='repair'?'기체 수리':node?.id==='install'?node.label:node?.label+' 채취'
     const prompt=work.job?(work.job.repairing?'수리 중':'채취 중')+'　'+Math.floor(100*work.job.progress)+'%':
       node?.near&&node.id!=='dock'?'<kbd>E</kbd> '+action:'<kbd>Q</kbd> 목표 보기'
-    const seat=boarding.canBoard? '　<kbd>F</kbd> 탑승':''
+    const roverNear=walking&&distance(p,trip.park)<=4
+    const seat=(boarding.canBoard?'　<kbd>F</kbd> 탑승':'')+(roverNear?'　<kbd>R</kbd> 로버':'')
     show('nearby',walking||seated)
     html('prompt',seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):prompt+seat)
     el('progress').style.width=((work.job?.progress??0)*100)+'%'
-    keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':'채취'],['KeyQ','목표'],['Space','점프'],['KeyF','탑승'],['KeyM','정비']]:seated?[['KeyF','하선'],['KeyM','정비']]:[])
+    keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':'채취'],['KeyQ','목표'],['Space','점프'],boarding.canBoard?['KeyF','탑승']:['KeyM','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyM','정비']]:[])
     pinpoint(camera,ground,p,walking?goal:null,goal?.label??labels[goal?.kind],rig.heading)
   }
   function render(time){
@@ -159,24 +204,36 @@ export function createWorld({radio,tune,open}){
     kite.update({time,gear:1-clamp(height/12),repaired:height>6||work.economy.repaired,thrust:clamp(height*.1)})
     const p=boarding.pilot,l=boarding.lumi
     ramp.visible=height<=0
-    crew.pilot.visible=crew.lumi.visible=boarding.phase!=='seated'
+    crew.pilot.visible=crew.lumi.visible=boarding.phase!=='seated'&&!trip.riding
     crew.pilot.position.set(p.x,p.y,p.z)
     crew.pilot.rotation.y=-p.heading
     crew.lumi.position.set(l.x,l.y+.064*Math.sin(time*3.5),l.z)
     crew.lumi.rotation.y=yaw+Math.PI
-    dust.update({time,height,player:p,walking:boarding.phase==='walking'})
+    dust.update({time,height,player:p,walking:boarding.phase==='walking'&&!trip.riding})
     crew.update({time,speed:p.speed,grounded:p.grounded,mining:!!work.job,repairing:work.job?.repairing})
     const target=work.target
     const point=work.job?.repairing?{x:142.75,y:pad+1.75,z:145.3}:work.job?{x:target.x,y:ground.height(target.x,target.z)+.38,z:target.z}:null
     tool.update({time,pilot:crew.pilot,target:point,progress:work.job?.progress,repairing:work.job?.repairing})
-    outpost.update(work.economy,time,target?.id)
+    garage.render(time,p)
+    scanner.update({time,player:p,lumi:crew.lumi,target,items:resources.filter(r=>!work.economy.depleted.includes(r.id)),visible:boarding.phase==='walking'&&!trip.riding})
+    outpost.update(work.economy,time,trip.riding?null:target?.id)
     instruments()
   }
   function snapshot(){
     const {phase,canBoard,pilot:{x,y,z,grounded}}=boarding
-    return {hour,height,x,y,z,grounded,canBoard,phase,heading:rig.heading,
+    return {riding:trip.riding,recording:trip.survey.state.recording,trail:trip.survey.state.trail.length,
+      posts:trip.survey.state.posts.length,charge:trip.charge,samples:trip.samples,carried:trip.cargo,speed:trip.speed,
+      hour,height,x,y,z,grounded,canBoard,phase,heading:rig.heading,
       bag:work.economy.bag,repaired:work.economy.repaired,upgrades:work.economy.upgrades,
       tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null}
   }
-  return {scene,camera,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({speed:boarding.pilot.speed,mining:!!work.job})}
+  function recover(){
+    trip.recover(boarding)
+    work.cancel()
+    work.focus(boarding)
+    rig.reset()
+    garage.view.reset()
+    follow(empty,1/60)
+  }
+  return {scene,camera,trip,chart:()=>chart(boarding.pilot,trip),recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
 }

@@ -17,7 +17,7 @@ export function chapterPicker(chapters, launch, classic) {
       <p>정착 캠페인은 진행 상황을 자동으로 저장합니다.</p></div></div>
     <div class="chapterLead"><strong>챕터 바로 시작</strong><span>체험 중에는 저장하지 않습니다</span></div>
     <div id="chsel"></div>
-    <p class="fieldGuide">B 건설　·　쉼표(,) 농사와 공급망　·　/ 작물 선택　·　F 심기, 물 주기, 수확　·　Shift+F 재배대 회수</p>`;
+    <p class="fieldGuide">B 건설　·　쉼표(,) 농사와 공급망　·　/ 작물 선택　·　F 심기, 물 주기, 수확　·　Shift+F 재배대 회수　·　0 화면 표시 전환　·　Shift+0 전경 보기</p>`;
   body.querySelector('.chapterCampaign').append(classic);
   const grid=body.querySelector('#chsel');
   for (const [index,chapter] of chapters.entries()) {

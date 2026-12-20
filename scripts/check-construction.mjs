@@ -10,6 +10,12 @@ const neighbors=mask=>(x,y,z)=>{
 };
 const part=(mask,type=B.PANEL)=>moduleShape(neighbors(mask),0,0,0,type);
 
+test('직각으로 꺾인 길의 안쪽 조명이 원호로 이웃 셀에 이어진다',()=>{
+  const elbow=moduleShape((x,y,z)=>y===0 && ((x===1&&z===0)||(z===1&&x===0))?B.PANEL:B.AIR,0,0,0,B.PANEL);
+  const mid=.5-.196/Math.sqrt(2);
+  assert.ok(elbow.gl.some((g,i)=>g>.5 && Math.abs(elbow.pos[i*3]-mid)<1e-4 && Math.abs(elbow.pos[i*3+2]-mid)<1e-4));
+});
+
 test('수평·수직 조합 64가지에서 건축 모듈이 셀 안에 있고 법선과 발광 값이 유효하다',()=>{
   for(const id of [B.BRICK,B.PANEL]) for(let i=0;i<64;i++) {
     const t=part(i,id);

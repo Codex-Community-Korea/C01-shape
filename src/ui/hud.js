@@ -217,6 +217,7 @@ export class UI {
   }
 
   update(dt) {
+    this.root.classList.toggle('chapterClean', !!G.player?.vista?.sync());
     this.skipEl.classList.toggle('hidden', !this.canSkip());
     const P = G.player; if (!P) return;
     const q = this.q;

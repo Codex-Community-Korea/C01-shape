@@ -84,3 +84,31 @@ test('터치 질주와 회수 버튼이 같은 프레임에 놓여도 구분한�
   farm.action({},input);
   assert.equal(remove,false);
 });
+
+test('재배대 자리는 자동 녹화·호숫가 개화·도로 조명으로 덮지 않는다',async t=>{
+  const {Terraform}=await import('../src/game/terraform.js');
+  const {pave,bloom}=await import('../src/game/climate-engine.js');
+  const {B}=await import('../src/data/blocks.js');
+  const {hash2}=await import('../src/core/noise.js');
+  const original={world:G.world,buildings:G.buildings,water:G.water,player:G.player};
+  t.after(()=>Object.assign(G,original));
+  const cells=new Map(), idx=(x,y,z)=>[x,y,z].join(',');
+  const set=(x,y,z,id)=>cells.set(idx(x,y,z),id);
+  const world=G.world={get:(...p)=>cells.get(idx(...p))??B.AIR,groundY:()=>27,idx,set,setRaw:set,edits:new Map(),relightArea(){}};
+  G.water={level:25,target:25};
+  G.player={p:{x:124,z:72}};
+  const farm=new Farm();
+  farm.view={draw(){},flow(){}};
+  G.buildings={farm,list:[]};
+  let x=1;
+  while(hash2(x,40,77)>=.22)x++;
+  for(const [a,y,z,id] of [[x,27,40,B.REGOLITH],[110,27,72,B.GRASS],[122,29,90,B.BRICK]]) {
+    set(a,y,z,id);
+    farm.plots.push({...bed(),x:a,y,z});
+  }
+  new Terraform().patch(x,40,0,1,25,false);
+  bloom(world);
+  pave(world,[],123,29,90,true);
+  farm.update(0,G.buildings);
+  assert.equal(farm.plots.length,3);
+});

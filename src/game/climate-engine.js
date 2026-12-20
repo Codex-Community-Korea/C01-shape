@@ -17,6 +17,7 @@ export function pave(world,buildings,x,y,z,acrossX) {
     const id=world.get(a,y,b);
     if(!paving.has(id) && !(id===B.BRICK && dockHeight(a,b)===y)) continue;
     if(buildings.some(f=>Math.abs(wdelta(a+.5,f.cx))<f.w/2 && Math.abs(wdelta(b+.5,f.cz))<f.d/2)) continue;
+    if(G.buildings?.farm?.occupies(a,y,b)) continue;
     const above=world.get(a,y+1,b);
     if(above!==B.AIR && above!==B.TALLGRASS) continue;
     if(above===B.TALLGRASS) world.set(a,y+1,b,B.AIR,{noLight:true});
@@ -70,6 +71,7 @@ export function bloom(world) {
   for(let x=110;x<=138;x++) for(let z=58;z<=86;z++) {
     const d=Math.hypot(x-124,z-72);
     if(d<13 || d>14.7 || world.get(x,27,z)!==B.GRASS || world.get(x,28,z)!==B.AIR) continue;
+    if(G.buildings?.farm?.occupies(x,27,z)) continue;
     if(world.edits.get(world.idx(x,28,z))===B.AIR) continue;
     world.set(x,28,z,(x+z)%3 ? B.FLOWER : B.ROSE,{noLight:true});
     count++;

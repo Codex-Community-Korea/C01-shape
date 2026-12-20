@@ -77,6 +77,11 @@ export class Farm {
     this.seed=0;
     this.enabled=false;
   }
+  occupies(x,y,z) {
+    if(!this.plots.length) return false;
+    const a=wrapi(x), b=wrapi(z);
+    return this.plots.some(plot=>plot.x===a && plot.y===y && plot.z===b);
+  }
   save() {
     if(!this.plots.length && this.starter) return undefined;
     return {starter:this.starter,plots:this.plots.map(({x,y,z,crop,progress,wet})=>({x,y,z,crop,progress,wet}))};

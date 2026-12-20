@@ -9,6 +9,7 @@ import { SHIP_FUEL, ITEMS, BUILDINGS } from '../data/content.js';
 import { MODULES } from '../orbit/breakout.mjs';
 import { Rally } from './rally.js';
 import { validFarm } from './farming.js';
+import { restoreBoard } from './water-board.js';
 import { CHAPTERS } from './quests.js';
 import { planet, planetKey, DEFAULT_WIDTH } from '../core/world-size.js';
 import { underWater, waterDepth } from './immersion.js';
@@ -83,6 +84,7 @@ function canResume(d) {
   if (!finite(d, ['t','dayTime'])) return false;
   if (!finite(d.player, ['x','y','z','yaw','hp','o2']) || !Array.isArray(d.flags)) return false;
   if (!position(d.player.x,d.player.y,d.player.z)) return false;
+  if (d.player.boarding !== undefined && typeof d.player.boarding !== 'boolean') return false;
   if (!validFarm(d.farm) || !validClimate(d)) return false;
   if (!Array.isArray(d.buildings?.list) || !d.buildings.list.every(validBuilding)) return false;
   if (!validComet(d)) return false;
@@ -196,6 +198,7 @@ export const Save = {
           x: c.x, z: c.z, loot: c.loot, id: c.id, landedY: c.landed ? c.gy : undefined,
         })),
         player: { x: wrapf(P.p.x), y: P.p.y, z: wrapf(P.p.z), yaw: P.yaw, pitch: P.pitch,
+          ...(P.boarding && { boarding:true }),
           camMode: P.camMode, bodyYaw: P.bodyYaw, jet: P.jet, hp: P.hp, o2: P.o2 },
       };
       if (!canResume(d)) return false;
@@ -256,7 +259,8 @@ export const Save = {
     if ([0,1,2].includes(p.camMode)) pilot.camMode = p.camMode;
     if (Number.isFinite(p.jet)) pilot.jet = Math.max(0, p.jet);
     pilot.hp = p.hp; pilot.o2 = p.o2;
-    const diving = underWater(waterDepth(p.y, G.water?.level));
+    if (p.boarding && !d.expedition?.riding) restoreBoard(pilot, G.world, G.water?.level);
+    const diving = underWater(waterDepth(pilot.p.y, G.water?.level));
     pilot.checkResume = (d.flight || diving) && !G.testMode && !G.noSave ? 3 : 0;
     G.player.helmetPopped = has('breathable') && !has('first_breath_pending');
     if (d.comet) G.events.spawnComet(cometBeacon(d.comet, G.buildings.list), d.comet);

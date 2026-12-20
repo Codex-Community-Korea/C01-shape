@@ -409,15 +409,20 @@ export class UI {
       const warning = powerWarning(hab, p);
       const battery=p.cap ? chargeText(p.stored/p.cap*100)+'%' : '';
       const people=(has('ch4') || G.entities.colonists.length) ? G.entities.colonists.length+' / '+G.buildings.housing() : '';
-      const buildings=G.buildings.list.length-1, shards=G.play?.count||0;
+      const buildings=G.buildings.list.length-(G.buildings.get('wreck')?1:0), shards=G.play?.count||0;
+      const farm=G.buildings.farm;
+      const beds=farm?.plots.length;
+      const water=beds ? G.inv.count('water') : 0;
+      const tending=beds ? farm.plots.reduce((n,b)=>n+Number(b.auto),0) : 0;
       // Compare the displayed values before constructing inline SVG strings.
-      const summary=`${power}|${warning}|${battery}|${people}|${buildings}|${shards}|${tankRisk}`;
+      const summary=`${power}|${warning}|${battery}|${people}|${buildings}|${shards}|${tankRisk}|${beds}|${tending}|${water}`;
       if(this.colonyPanel!==summary){
         this.colonyPanel=summary;
         col.innerHTML=`<span>${IC.power} ${power}${warning?` <b style="color:#ff9aa6">${warning}</b>`:''}</span>`+
           (battery?`<span>${IC.battery} ${battery}</span>`:'')+
           (people?`<span>${IC.people} ${people}</span>`:'')+
           `<span>${IC.build} ${buildings}</span>`+(shards?`<span>${IC.shard} ${shards} / 20</span>`:'')+
+          (beds?`<span style="color:#7cdfff">물 ${water}</span><span style="color:#bcf79a">자동 재배 ${tending}/${beds}</span>`:'')+
           (tankRisk?`<div style="flex-basis:100%;word-break:keep-all"><b style="color:#ff9aa6">거주 모듈 폭발까지 <time></time>초</b><br>발전량 ${p.cons*TANK_MIN_POWER} 이상(B) 또는 정제기 철거(F)</div>`:'');
         this.tankClock=tankRisk ? col.querySelector('time') : null;
       }
@@ -516,6 +521,8 @@ export class UI {
       else if (!rover.nearby && canLaunchBoard(P,G.water.level) && (!ptxt || P.swimming))
         ptxt = '<b>R</b>수상 보드　<b>Space</b>수면으로　<b>Z</b>잠수';
     }
+    if(interactive && G.buildings.farm?.enabled && !P.swimming && !rover?.riding)
+      ptxt=G.buildings.farm.prompt;
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
     if (ptxt && (pr.dataset.hint !== ptxt || this.promptTouch !== G.input.touchMode)) {

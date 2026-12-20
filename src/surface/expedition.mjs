@@ -1,3 +1,4 @@
+import {usePost} from '../planet/post-site.mjs'
 import {makeStation} from '../planet/supplies.mjs'
 import {delta,distance,wrap,SIZE} from '../planet/terrain.mjs'
 import {createRelays} from '../planet/relay.mjs'
@@ -6,6 +7,7 @@ import {createSurvey,changeRide} from '../planet/survey.mjs'
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const roverRadius=1.08
 const boostSpeed=18
+const stationRate=SIZE===1536?18:14
 const depot={x:134.55,z:142.4}
 const home={x:144,z:144}
 export const sites=[
@@ -144,17 +146,35 @@ export function createExpedition(ground,notify){
     carried.push(i)
     notify(sites[i].name+' 시추 완료 · '+(SIZE===1536?next(p).name+' 안내 중':'착륙지에 반납하세요.'))
   }
-  function commands(board,e,input){
+  function commands(board,e,input,plots,heading=board.pilot.heading){
     const p=board.pilot
-    if(input.pressed.has('KeyY'))notify(survey.toggle()?'탐사 경로 기록 시작':'탐사 경로 기록 정지')
-    if(input.pressed.has('KeyU')){
+    if(input.pressed.has('KeyY')){
+      if(SIZE===1536&&survey.state.full)notify('탐사로 저장 한도 도달 · 지형 측량은 계속됩니다.')
+      else notify(survey.toggle()?'탐사 경로 기록 시작':'탐사 경로 기록 정지')
+    }
+    if(SIZE===1536&&input.pressed.has('KeyU')){
+      const previous=survey.state.posts.length
+      notify(usePost(ground,survey,p,{
+        riding,heading:riding?yaw:heading,speed:riding?speed:p.speed,park,
+        plots,buildings:e.buildings,free:(site,margin)=>free(site,board,e,margin),
+        craft:()=>makeStation(e)
+      }))
+      if(previous!==survey.state.posts.length)revision++
+    }else if(input.pressed.has('KeyU')){
       const angle=riding?yaw:p.heading
       const site={x:coordinate(p.x+2.15*Math.cos(angle)+Math.sin(angle)),z:coordinate(p.z+2.15*Math.sin(angle)-Math.cos(angle))}
       const retrieve=survey.state.posts.some(post=>distance(p,post)<=4)
       if(!retrieve&&(!free(site,board,e)||(!riding&&distance(park,site)<1.85)))notify('시설을 피해 평지에 설치하세요.')
-      else notify(survey.station(p,riding?speed:p.speed,undefined,site,SIZE===1536?()=>makeStation(e):undefined))
+      else notify(survey.station(p,riding?speed:p.speed,undefined,site))
     }
     if(riding&&input.pressed.has('KeyE'))drill(p,e)
+  }
+  function chargeParked(dt){
+    if(SIZE!==1536||riding||charge>=100||!Number.isFinite(dt)||dt<=0)return
+    if(!survey.active(park))return
+    const prior=Math.floor(charge/5)
+    charge=Math.min(100,charge+stationRate*dt)
+    revision+=Math.floor(charge/5)-prior
   }
   function drive(board,e,input,dt){
     const p=board.pilot
@@ -176,15 +196,15 @@ export function createExpedition(ground,notify){
     }
     p.speed=Math.abs(speed)
     p.heading=yaw
-    const charging=survey.active(p)||distance(p,depot)<9
-    const rateIn=(charging?14:Math.abs(speed)<.15?(returned.length===3?3:1):0)+(input.region?.charge??0)
+    const charging=survey.active(p)?stationRate:distance(p,depot)<9?14:0
+    const rateIn=(charging||(Math.abs(speed)<.15?(returned.length===3?3:1):0))+(input.region?.charge??0)
     charge=clamp(charge+dt*(rateIn-Math.abs(speed)*.115),0,100)
 
     survey.sample(p,true)
   }
   function roll(){const d=travel;travel=0;return d}
   reset()
-  return {reset,save,service,relays,get revision(){return revision},commands,toggle,drive,next,roll,recover,setAnimal(pos){animal=pos},
+  return {reset,save,service,relays,get revision(){return revision},commands,toggle,drive,chargeParked,next,roll,recover,setAnimal(pos){animal=pos},
     canStand(point,board,e){return free(point,board,e,.22)},
     setSites(sites){campSites=sites??[]},
     get survey(){return survey},get park(){return park},get riding(){return riding},

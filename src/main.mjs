@@ -4,7 +4,9 @@ import {createRadio} from './art/radio.mjs'
 import {createWorld} from './surface/world.mjs'
 import {createTitle} from './art/title.mjs'
 import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
+import {groundRequested,mountPlanetChoice,showPlanetChoice,planetShortcut,switchPlanet} from './planet/planet-choice.mjs'
 import {manual} from './interface/manual.mjs'
+import {createPerformance} from './interface/performance.mjs'
 import {createHotbar} from './interface/hotbar.mjs'
 import {lumi} from './interface/lumi.mjs'
 import {workbench} from './interface/workbench.mjs'
@@ -14,6 +16,9 @@ import {demoStart} from './campaign/demo.mjs'
 import {createDemoHud,demoMenu} from './interface/demo.mjs'
 import {createTrial} from './campaign/trial.mjs'
 import {createJourney} from './campaign/journey.mjs'
+import {createColony,demoCheckpoint} from './campaign/colony.mjs'
+import {chapterMenu,colonyMenu,createColonyHud} from './interface/colony.mjs'
+import './interface/defense.css'
 import {createReturn} from './campaign/return.mjs'
 import {createPursuit} from './race/pursuit.mjs'
 import {createPursuitView} from './art/pursuit.mjs'
@@ -57,6 +62,28 @@ const demoActions=new Set(['demo-menu','demo-retry','demo-repair','demo-launch',
 let world, hotbar, storage
 try{storage=window.localStorage}catch{}
 const journey=createJourney(storage)
+const colony=createColony(), colonyHud=createColonyHud()
+let demoChapter=0
+// Public demos and lab URLs never join a journey or a chapter rehearsal.
+const settling=()=>!trial.active&&!demoOnly&&!demoId&&!practice&&(!!demoChapter||journey.mode==='settlement')
+const stamp=()=>settling()?world.stamp()+'|'+colony.stamp():world.stamp()
+function colonyStatus(){
+  const s=world.snapshot()
+  // Temporary scenery and extra homes are not part of the three-site power chain.
+  return {...s,buildings:world.work.economy.buildings.length,nearShip:world.nearShip()}
+}
+function advanceColony(events,dt=0){
+  const e=world.work.economy
+  const update=colony.step({repaired:e.repaired,buildings:e.buildings.length,green:e.green,...events},dt)
+  if(update&&!modal)toast(update.message)
+  return update
+}
+function stopDefense(){
+  if(!world?.defense?.active&&!world?.defense?.result)return
+  controls.clear()
+  touch.clear()
+  world.stopDefense()
+}
 const hud=createFlightHud(), training=createTraining()
 const cockpit=createFlightAudio(), deck=createKiteDeck()
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -68,8 +95,8 @@ let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromRes
 const loadout=()=>practice?{engine:0,gyro:0,shield:0,missile:1}:world.work.economy.upgrades
 let lastSave=-Infinity,lastStamp='',saveWarning=''
 function saveProgress(data,manual=false){
-  if(trial.active||demoId||demoOnly)return false
-  const ok=journey.save(data&&{...data,signals})
+  if(trial.active||demoId||demoOnly||demoChapter)return false
+  const ok=journey.save(data&&{...data,signals,...(settling()?{colony:colony.save()}:{})})
   const msg=journey.status()
   if(!ok&&msg===saveConflict){
     // Stop this tab before it can launch or settle another copy of the old flight.
@@ -82,11 +109,12 @@ function saveProgress(data,manual=false){
   return ok
 }
 function checkpoint(manual=false){
-  if(trial.active||demoId||demoOnly||!journey.active||practice||modal==='sortie')return
+  if(trial.active||demoId||demoOnly||demoChapter||!journey.active||practice||modal==='sortie')return
   if(stage==='flight'||stage==='liftoff'||stage==='summary'&&modal==='hangar')return saveProgress(voyage.pack(world.checkpoint()),manual)
   if(stage!=='surface')return
+  if(settling())advanceColony()
   lastSave=time
-  lastStamp=world.stamp()
+  lastStamp=stamp()
   const ground=world.checkpoint()
   const history=voyage.pack(ground)
   // Keep the flight record after choosing to explore Mars again.
@@ -108,9 +136,30 @@ function enterDemo(id){
   world.restore(saved)
   last=performance.now()
 }
+function rehearse(chapter){
+  if(trial.active||demoOnly||demoId||(!demoChapter&&stage!=='intro'))return
+  const saved=demoCheckpoint(chapter)
+  stopDefense()
+  close()
+  demoChapter=chapter
+  colony.reset(saved.colony)
+  practice=fromResult=false
+  selected=signals=arrival=0
+  saveWarning=''
+  voyage=createReturn()
+  world??=createWorld({radio,tune,open,canvas})
+  hotbar??=createHotbar(world.work,world.suit,act)
+  change('surface',world)
+  world.restore(saved)
+  last=performance.now()
+  render()
+  open('colony')
+}
 function enter(mode){
   close()
   const saved=journey.start(mode)
+  demoChapter=0
+  colony.reset(journey.mode==='settlement'?saved?.colony:null)
   signals=Number.isInteger(saved?.signals)&&saved.signals>=0&&saved.signals<=3?saved.signals:0
   voyage=createReturn(saved)
   practice=fromResult=false
@@ -121,8 +170,9 @@ function enter(mode){
   if(saved){
     change('surface',world)
     world.restore(saved)
+    if(settling())advanceColony({returned:voyage.link.summary().last?.outcome==='success'})
     lastSave=time
-    lastStamp=world.stamp()
+    lastStamp=stamp()
     if(voyage.hasFlight&&saved.stage==='launch'){
       selected=voyage.resume().ship.index
       fly()
@@ -158,9 +208,12 @@ function enter(mode){
   change('approach',approach)
 }
 const renderer=new WebGLRenderer({canvas,antialias:true,alpha:false})
-let stage='intro', screen=title, modal='', low=matchMedia('(pointer:coarse)').matches
+const quality=createPerformance(storage)
+let stage='intro', screen=title, modal='', low=quality.low
+let pendingDraw=true,lastDraw=null
 let time=0,elapsed=0,acc=0,last=performance.now(),ready=false
 const choose=bindMenu(act,radio)
+if(!demoOnly)mountPlanetChoice()
 const controls=connect(canvas,paused=>{
   if(paused && !modal && stage!=='intro') open('pause')
   else if(paused && stage==='intro' && modal!=='sortie')controls.pause(false)
@@ -170,13 +223,13 @@ const controls=connect(canvas,paused=>{
 const demoRestricted=()=>demoOnly||!!demoId||modal==='demo-menu'
 const labKeys=new Set(['F2','F4','F6','F8','PageUp','PageDown','Backquote','IntlBackslash'])
 window.addEventListener('keydown',event=>{
-  if(!demoRestricted()||!labKeys.has(event.code)&&event.key!=='₩'&&event.key!=='`')return
+  if(!(demoRestricted()||demoChapter)||!labKeys.has(event.code)&&event.key!=='₩'&&event.key!=='`')return
   event.preventDefault()
   event.stopImmediatePropagation()
 },true)
 function restrictPanel(){
   const panel=document.querySelector('[data-debug="true"]')
-  if(panel)panel.hidden=panel.inert=demoRestricted()
+  if(panel)panel.hidden=panel.inert=demoRestricted()||!!demoChapter
 }
 const trial=createTrial({
   read:()=>({world,stage,modal}),home,open,close,redraw:render,
@@ -196,7 +249,14 @@ const trial=createTrial({
     last=performance.now()
   }
 })
+function invalidate(){
+  pendingDraw=true
+  lastDraw=null
+  quality.reset()
+}
 function fit(){
+  invalidate()
+  low=quality.low
   renderer.shadowMap.enabled=screen===world&&!low
   fitView(renderer,screen.camera,innerWidth,innerHeight,low)
   document.body.classList.toggle('touch',navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)
@@ -221,6 +281,7 @@ function change(next,target){
   show('intro',stage==='intro')
   show('hud',stage==='surface')
   if(stage!=='surface'||!demoId)demoHud?.hide()
+  colonyHud.hide()
   const cinematic=stage==='descent'||stage==='liftoff'
   show('cine',cinematic)
   show('system',!cinematic)
@@ -232,12 +293,15 @@ function change(next,target){
   canvas.focus({preventScroll:true})
 }
 function home(){
-  if(trial.active||demoId){
+  stopDefense()
+  if(trial.active||demoId||demoChapter){
     trial.stop()
     world.reset()
   }
   close()
   demoId=''
+  demoChapter=0
+  colony.reset()
   practice=fromResult=false
   voyage=createReturn()
   change('intro',title)
@@ -255,6 +319,7 @@ function closeBay(){
 }
 function close(){
   closeBay()
+  invalidate()
   const leavingDemoMenu=modal==='demo-menu'
   modal=''
   if(leavingDemoMenu)restrictPanel()
@@ -267,7 +332,12 @@ function close(){
   approach?.clear()
   canvas.focus({preventScroll:true})
 }
+function canChoosePlanet(){
+  return stage==='intro'&&!demoChapter&&!demoRestricted()&&!trial.active&&!practice&&!journey.active
+}
 function open(name){
+  if(name==='hangar'&&settling()&&!colony.state.pad)name='colony'
+  if(name==='colony'&&(!settling()||stage!=='surface'||world.defense.active))return
   if((demoOnly||demoId)&&!['demo-menu','pause','settings','hangar','result'].includes(name))return
   deck.clear()
   closeBay()
@@ -281,6 +351,8 @@ function open(name){
   pursuitHud?.clear()
   approach?.clear()
   const back=button('close','돌아가기','Esc')
+  if(name==='chapters'){chapterMenu(!!demoChapter);return}
+  if(name==='colony'){colonyMenu(colony,colonyStatus());return}
   if(name==='demo-menu'){
     restrictPanel()
     demoMenu()
@@ -293,6 +365,15 @@ function open(name){
       (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
       button('demo-retry','이 구간 다시 시작')+button('demo-menu','구간 선택')+
       button('settings','설정')+(demoOnly?'':button('home','데모 종료')))
+    return
+  }
+  if(demoChapter&&name==='pause'){
+    dialog('SETTLEMENT   /   DEMO','정착 연습 '+demoChapter+'장','<p>연습은 저장되지 않습니다.</p>',
+      button('close','계속하기','Esc','primary')+
+      (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','Backspace'):'')+
+      (stage==='surface'&&!world.defense.active?button('colony','현재 목표','5'):'')+
+      button('chapter-retry','이 장 다시 시작')+button('chapters','다른 장 연습')+
+      button('settings','설정')+button('home','연습 종료'))
     return
   }
   if(name==='testdeck')trial.deck()
@@ -328,6 +409,15 @@ function open(name){
       if(reselect)reselect.textContent='KITE 01 정비창'
       if(summary.last?.kiteFit)deck.record(voyage.records.progress(summary.last),summary.last)
     }
+    if(settling()){
+      const label=el('sheet').querySelector('.eyebrow')
+      label.textContent=(demoChapter?'정착 연습 · 저장 안 함':'정착 캠페인')+
+        (summary.last?.outcome==='success'?'　 /　 귀환 완료':'　 /　 5장')
+      if(demoChapter){
+        const actions=el('sheet').querySelector('.actions')
+        actions.insertAdjacentHTML('beforeend',button('chapters','다른 장 연습'))
+      }
+    }
     if(demoId){
       const actions=el('sheet').querySelector('.actions')
       actions.querySelector('[data-act="sortie"]')?.remove()
@@ -340,7 +430,7 @@ function open(name){
     }
   }
   if(name==='slots')slots(journey)
-  if(name==='new'||name==='quick')slots(journey,name)
+  if(name==='new'||name==='quick'||name==='settle')slots(journey,name)
   if(name==='lumi')lumi(world.work,world.snapshot())
   if(name==='workbench')workbench(world.work,world.suit)
   if(name==='base')world.base.menu(world.work)
@@ -353,7 +443,8 @@ function open(name){
       button('practice-restart','선택 구간 재시작','R'):'')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단',kiteActive()?'Backspace':'C'):'')+
     (stage==='pursuit'?button('pursuit-retry','훈련 다시 시작','R')+button('end-pursuit','훈련 중단','C'):'')+
-    (stage==='surface'&&!trial.active?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+
+    (stage==='surface'&&settling()&&!world.defense.active?button('colony','현재 목표','5'):'')+
+    (stage==='surface'&&!trial.active?button('save','진행 저장',settling()?'정착':journey.mode==='campaign'?'여정':'탐사'):'')+
     (trial.camera||trial.hidden?button('lab-return','촬영 종료','₩'):'')+
     button('testdeck','테스트 모드',trial.active?'₩':'새 탭')+
     (trial.active?button('lab-retry','현재 단계 다시','Shift + ₩'):'')+
@@ -363,7 +454,12 @@ function open(name){
     button('home','다시 저장하고 나가기','','primary')+
     button('close',voyage.link.race?.result&&stage==='flight'?'결과로 돌아가기':'게임으로 돌아가기','Esc')+
     button('discard','저장 없이 나가기'))
-  if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
+  if(name==='planet-choice')showPlanetChoice()
+  if(name==='settings'){
+    const planet=canChoosePlanet()?planetShortcut():''
+    dialog('SYSTEM','설정',planet?'<p>지상 탐사는 지도마다 따로 저장됩니다.</p>':'',
+      button('quality','화질',quality.label)+button('sound','음향',radio.muted?'꺼짐':'켜짐')+planet+back)
+  }
 }
 function flightPractice(rewind=false){
   const startGate=rewind?training.rewind(voyage.link.race):training.restart()
@@ -388,7 +484,7 @@ function freeFlight(retry=false,teach=false){
 }
 async function launchKite(){
   const source=bay
-  if(!source||!world.work.economy.repaired||!world.nearShip())return
+  if(!source||!world.work.economy.repaired||!world.nearShip()||settling()&&!colony.state.pad)return
   // Unlock the sound while the original click still counts as a user gesture.
   kiteScene??=createKiteFlight()
   kiteScene.unlock()
@@ -418,7 +514,10 @@ function fly(launchScene=false){
 function finishFlight(receipt){
   if(!receipt?.fresh)return
   if(practice)training.record(receipt)
-  else checkpoint()
+  else{
+    if(settling()&&receipt.outcome==='success')advanceColony({returned:true})
+    checkpoint()
+  }
   if(stage==='intro')return
   if(kiteActive()&&(receipt.outcome==='success'||voyage.link.race.wreck)){
     hud.show(false)
@@ -513,11 +612,13 @@ function combat(){
   }
 }
 function act(action){
-  if(trial.active&&action.startsWith('demo-'))return
+  if(trial.active&&(action.startsWith('demo-')||['chapters','settlement'].includes(action)))return
+  if(demoChapter&&!/^demo-[1-5]$/.test(action)&&/^(demo-|test|lab-|base-demo-|fresh-|load-)/.test(action))return
   if(demoRestricted()&&!demoActions.has(action)&&!/^ship-[0-5]$/.test(action))return
   radio.unlock()
   radio.play('select')
-  if(!demoRestricted()&&trial.handle(action))return
+  if(!demoRestricted()&&!demoChapter&&trial.handle(action))return
+  if(/^demo-[1-5]$/.test(action)){rehearse(Number(action.at(-1)));return}
   if(action.startsWith('route-')){close();world.route(action.slice(6));checkpoint();return}
   if(action.startsWith('ship-')&&(practice||trial.active||demoId)){selected=Number(action.slice(-1));open('hangar');return}
   if(action.startsWith('track-')){
@@ -540,6 +641,30 @@ function act(action){
     return
   }
   switch(action){
+    case 'chapters':
+      if(stage==='intro'||demoChapter)open('chapters')
+      break
+    case 'settlement':
+      if(stage==='intro'&&!demoChapter)journey.settlement?open('settle'):enter('settle')
+      break
+    case 'chapter-retry':if(demoChapter)rehearse(demoChapter);break
+    case 'colony':open('colony');break
+    case 'colony-defense':
+      if(modal!=='colony'||!settling()||colony.state.chapter!==4||world.defense.active)break
+      close()
+      checkpoint()
+      if(stage==='surface')world.startDefense()
+      break
+    case 'colony-align':{
+      if(modal!=='colony'||!settling()||el('sheet').querySelector('[data-act="colony-align"]')?.disabled!==false)break
+      const result=colony.act(action,colonyStatus())
+      if(result.ok){
+        checkpoint()
+        if(stage==='surface')open('colony')
+      }
+      if(stage==='surface')toast(result.message)
+      break
+    }
     case 'sortie':combat();break
     case 'demo-menu':open('demo-menu');break
     case 'demo-repair':case 'demo-launch':enterDemo(action.slice(5));break
@@ -600,6 +725,10 @@ function act(action){
     case 'record':world.trip.survey.toggle();world.chart();break
     case 'settings':case 'guide':case 'pause':open(action);break
     case 'close':
+      if(modal==='chapters'&&demoChapter){
+        open(voyage.link.race?.result&&stage==='flight'?'result':'pause')
+        break
+      }
       if(modal==='demo-menu'&&demoOnly&&stage==='intro')break
       if(modal==='demo-menu'&&stage==='flight'&&voyage.link.race.result){open('result');break}
       if(modal==='testdeck'&&!trial.active&&stage!=='intro'){open('pause');break}
@@ -622,7 +751,13 @@ function act(action){
       else if(stage!=='intro')open('save-exit')
       break
     case 'discard':if(modal==='save-exit')home();break
-    case 'quality':low=!low;fit();open('settings');break
+    case 'planet-choice':if(!modal&&canChoosePlanet())open(action);break
+    case 'planet-switch':if(modal==='planet-choice'&&canChoosePlanet())switchPlanet();break
+    case 'planet-ground':if(modal==='settings'&&canChoosePlanet())switchPlanet(true);break
+    case 'quality':
+      if(quality.cycle()){fit();render()}
+      open('settings')
+      break
     case 'sound':
       icon('volume',radio.toggle()?'mute':'volume')
       if(cockpit.muted!==radio.muted)cockpit.toggle()
@@ -630,7 +765,7 @@ function act(action){
       if(modal==='settings')open('settings')
       break
     case 'continue':
-      if(journey.campaign&&journey.explore)open('slots')
+      if(journey.count>1)open('slots')
       else enter('continue')
       break
     case 'start':journey.campaign?open('new'):enter('new');break
@@ -672,7 +807,10 @@ function input(){
     f.boost||=flightPad.boost
     f.fire||=flightPad.fire
     f.roll=flightPad.roll||Number(f.held.has('KeyE'))-Number(f.held.has('KeyQ'))
-    if(kiteActive()&&!voyage.link.race.result)deck.input(f)
+    if(kiteActive()&&!voyage.link.race.result){
+      deck.input(f)
+      f.kiteFree=!!voyage.link.race.beacons
+    }
   }
   return f
 }
@@ -721,9 +859,22 @@ function tick(dt){
       toast('조종 교습 완료')
     }
   }else if(stage==='surface'){
+    const settlement=settling(),defending=settlement&&world.defense.active
+    if(settlement&&!defending&&f.pressed.has('Digit5')){open('colony');return}
     f.story=journey.mode!=='explore'
+    f.settlementLocked=settlement&&!colony.state.pad
+    f.defending=defending
     world.step(f,dt)
-    if(!trial.active&&!demoId&&stage==='surface'&&(lastStamp!==world.stamp()||time-lastSave>=12))checkpoint()
+    if(settlement){
+      const ended=defending&&!world.defense.active
+      const won=ended&&world.defense.result==='success'
+      advanceColony({defenseWon:won},dt)
+      if(ended){
+        stopDefense()
+        if(!won)toast('방어 중단 · 목표에서 다시 도전하세요.')
+      }
+    }
+    if(!trial.active&&!demoId&&!demoChapter&&stage==='surface'&&(lastStamp!==stamp()||time-lastSave>=12))checkpoint()
   }else if(stage==='flight'){
     const {link}=voyage
     const race=link.race
@@ -743,6 +894,7 @@ function tick(dt){
   }
 }
 function render(){
+  pendingDraw=false
   if(screen===title){
     if(stage==='descent')title.reentry(elapsed/2.8,time,low)
     else title.update(time)
@@ -774,6 +926,8 @@ function render(){
     world.render(time,low)
     hotbar?.update(!demoId&&stage==='surface'&&world.onFoot)
     if(demoId&&stage==='surface')demoHud.update(demoId,world.snapshot())
+    if(stage==='surface'&&settling()&&!world.defense.active)colonyHud.update(colony,colonyStatus,time)
+    else colonyHud.hide()
   }
   renderer.render(screen.scene,screen.camera)
   radio.update({stage:stage==='flight'||stage==='approach'||stage==='pursuit'?'orbit':stage,time,paused:!!modal,
@@ -781,37 +935,59 @@ function render(){
     ...(stage==='surface'?world.audio():{})})
 }
 function frame(now){
-  const dt=Math.min(.15,(now-last)/1000)
+  const dt=Math.max(0,Math.min(.15,(now-last)/1000))
   last=now
   const budget=!modal&&!document.hidden?trial.slice(dt):0
+  let drawDt=0
   if(budget>0){
     if(trial.paused)acc=0
     acc+=budget
-    while(acc>=1/60 && !modal){acc-=1/60;tick(1/60)}
-    render()
+    // Input stays latched until a simulation tick. A 120 Hz screen need not
+    // submit the same 3D scene twice between 60 Hz ticks.
+    while(acc+1e-6>=1/60&&!modal){
+      acc=Math.max(0,acc-1/60)
+      tick(1/60)
+      pendingDraw=true
+    }
+    if(pendingDraw){
+      const live=!modal&&!trial.active&&['surface','flight','approach','pursuit'].includes(stage)
+      if(quality.sample(now,live))fit()
+      render()
+      if(lastDraw!==null&&!trial.paused)drawDt=Math.min(.15,(now-lastDraw)/1000)
+      lastDraw=now
+    }
   }else{
     acc=0
+    if(lastDraw!==null)invalidate()
     radio.update({stage,time,paused:true})
     if(stage==='flight')cockpit.update(voyage.link.race,true)
     if(kiteActive())kiteScene.silence()
   }
-  trial.update(dt)
+  // The lab uses real draw intervals, independent of refresh rate and time scale.
+  trial.update(drawDt)
   requestAnimationFrame(frame)
 }
 function snapshot(){
   const r=voyage.link.race
-  const mode=demoId||demoOnly?'demo':trial.active?'test':journey.mode
-  const saveStatus=mode==='demo'?'데모 · 저장 안 함':trial.active?'테스트 · 저장 안 함':journey.status()
-  return {ready,stage,modal,low,demoId,mode,trial:trial.snapshot(),saveStatus,paused:!!modal||trial.paused,response:tune.response,...world?.snapshot(),
-    kite:kiteActive()?{...deck.snapshot(),fit:(splash?.race??r)?.kiteFit}:world?.work.economy.kite,
-    sortie:sortie?.snapshot(),practice,selected,arrival,rehearsing:practice&&training.rehearsing,
+  const mode=demoId||demoOnly?'demo':trial.active?'test':demoChapter?'settlement-demo':journey.mode
+  const saveStatus=mode==='demo'||demoChapter?'데모 · 저장 안 함':trial.active?'테스트 · 저장 안 함':journey.status()
+  return {ready,stage,modal,low,quality:quality.mode,demoId,mode,trial:trial.snapshot(),saveStatus,paused:!!modal||trial.paused,response:tune.response,...world?.snapshot(),
+    ...(settling()?{demoChapter,colony:colony.save(),objective:colony.objective(colonyStatus()),
+      defense:world.defense.snapshot()}:{}),
+    kite:kiteActive()?{...deck.snapshot(),fit:(splash?.race??r)?.kiteFit,altitude:r?.ship.y,verticalSpeed:r?.ship.vy??0,flipping:!!r?.ship.flipping}:world?.work.economy.kite,
+    docking:bay?.docking?.()??null,sortie:sortie?.snapshot(),practice,selected,arrival,rehearsing:practice&&training.rehearsing,
     splashdown:!!splash,lesson:stage==='pursuit'?lessons?.state:null,
     pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,
     flight:r&&{track:r.track,distance:r.distance,escape:r.escape,centered:r.centered,offCourse:r.offCourse,gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},
     signals,approach:stage==='approach'?approach.snapshot():null,wins:voyage.link.summary().wins}
 }
 window.addEventListener('pagehide',()=>checkpoint())
-document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint()})
+document.addEventListener('visibilitychange',()=>{
+  invalidate()
+  acc=0
+  last=performance.now()
+  if(document.hidden)checkpoint()
+})
 window.addEventListener('resize',()=>{fit();render()})
 window.addEventListener('pointerdown',radio.unlock,{once:true})
 window.addEventListener('keydown',radio.unlock,{once:true,capture:true})
@@ -820,6 +996,11 @@ if(demoOnly&&demoParam!=='1')enterDemo(demoParam)
 else{
   home()
   if(!demoOnly)trial.boot()
+  if(groundRequested&&canChoosePlanet()){
+    const saved=journey.explore
+    if(saved&&saved.stage!=='surface')open('quick')
+    else enter(saved?'explore':'quick')
+  }
 }
 render()
 ready=true

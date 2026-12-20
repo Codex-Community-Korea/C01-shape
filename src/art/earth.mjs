@@ -52,7 +52,7 @@ function weather(rand){
 
 function panorama(map){
   const uniforms={noiseMap:{value:map},view:{value:new T.Vector4()},frame:{value:new T.Vector4()},sun:{value:new T.Vector2()},
-    water:{value:new T.Vector4()}}
+    water:{value:new T.Vector4()},rear:{value:0}}
   const shader=new T.ShaderMaterial({
     uniforms,depthWrite:false,depthTest:false,
     vertexShader:`
@@ -63,6 +63,7 @@ function panorama(map){
       uniform sampler2D noiseMap;
       uniform vec4 view,frame,water;
       uniform vec2 sun;
+      uniform float rear;
       vec4 cell(vec2 uv){return texture2D(noiseMap,uv);}
       void main(){
         float t=frame.x, travel=frame.y, arrival=frame.z;
@@ -89,7 +90,7 @@ function panorama(map){
         color+=vec3(1.,.62,.31)*exp(-74.*abs(level));
         // A tilted globe rises directly ahead as Mars falls below the horizon.
         float size=.069+.31*travel*travel+arrival*arrival*5.;
-        vec2 globe=(p-vec2(-.44+.37*travel,.115-.06*travel))/size;
+        vec2 globe=(p-vec2(-.44+.37*travel,.115-.06*travel+rear*1.8))/size;
         float r=length(globe);
         color+=vec3(.11,.48,1.)*exp(-15.*abs(r-1.));
         if(r<1.){
@@ -502,8 +503,11 @@ export function createOrbit({createModel=createCraft}={}){
     const roll=arrival?Math.atan2(Math.sin(bank),Math.cos(bank))*fade:bank
     const splash=clamp((arrival-.8)*5)
     const bob=.064*Math.sin(time*5)+.32*Math.sin(splash*tau)*Math.exp(-2.5*splash)
+    // Only the fitted KITE has independent vertical and angular momentum.
+    const free=race.beacons&&s.vy!=null&&!race.result
+    const climb=free?Math.tanh(s.vy/65):0
     model.root.position.set(s.x,s.y+bob,s.z)
-    model.root.rotation.set(.028+.14*arrival*(1-splash),-s.bearing*fade,0,'YXZ')
+    model.root.rotation.set(.028+.14*arrival*(1-splash)+.19*climb,-s.bearing*fade,0,'YXZ')
     pose.speed=s.speed*(1-arrival)
     pose.boosting=s.boosting&&!arrival
     pose.bank=roll
@@ -511,11 +515,15 @@ export function createOrbit({createModel=createCraft}={}){
     // Use the selected eye for the sky projection, target brackets and culling too.
     const inside=view===3&&!race.result
     model.root.visible=!inside
-    const yaw=inside?s.bearing:s.course*fade
+    // Follow the nose through a half-turn even as the ship coasts forward.
+    // Periodic sky coordinates avoid a jump at the +/- pi angle boundary.
+    const yaw=inside||free?s.bearing:s.course*fade
+    const skyYaw=free?Math.sin(yaw):yaw
+    const rear=free?1-Math.cos(yaw):0
     const extra=view===1?6:view===2?13:0
     const back=inside?0:(12.6+arrival*3)*Math.max(1,.84/camera.aspect)+extra
-    const high=inside?.40:back*(.27+arrival*.04)
-    const pitch=inside?0:.108+arrival*.062
+    const high=inside?.40:back*(.27+arrival*.04-.095*climb)
+    const pitch=inside?0:.108+arrival*.062-.104*climb
     camera.position.set(s.x-back*Math.sin(yaw),s.y+high,s.z+back*Math.cos(yaw))
     camera.rotation.set(-pitch,-yaw,(inside?bank*.55:s.bank*.062*fade)+.042*impact*Math.sin(time*49),'YXZ')
     const fov=50+speed*8+(s.boosting?4:0)*fade
@@ -525,7 +533,8 @@ export function createOrbit({createModel=createCraft}={}){
       camera.updateProjectionMatrix()
     }
     const lens=Math.tan(camera.fov*Math.PI/360)
-    sky.material.uniforms.view.value.set(lens*camera.aspect,lens,yaw,pitch)
+    sky.material.uniforms.view.value.set(lens*camera.aspect,lens,skyYaw,pitch)
+    sky.material.uniforms.rear.value=rear
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
     ascent?.update(race)
@@ -540,9 +549,10 @@ export function createOrbit({createModel=createCraft}={}){
     // through the rolled camera, then drift toward the orbital sun.
     lightRay.set(.19,.102,-1).applyQuaternion(inverse.copy(camera.quaternion).invert())
     const mix=distance===5160?T.MathUtils.smoothstep(travel,.22,.5):1
+    const depth=Math.min(-.025,lightRay.z)
     sky.material.uniforms.sun.value.set(
-      T.MathUtils.lerp(-lightRay.x/lightRay.z+yaw*.72,.49,mix),
-      T.MathUtils.lerp(-lightRay.y/lightRay.z-pitch,.135,mix))
+      T.MathUtils.lerp(-lightRay.x/depth+skyYaw*.72,.49,mix),
+      T.MathUtils.lerp(-lightRay.y/depth-pitch,.135+rear*1.8,mix))
     sky.material.uniforms.water.value.set(high+altitude,back,impact,haze)
     ambient.intensity=1.41+pulse*1.48+arrival
     markers(race,s.z+back)
@@ -552,12 +562,14 @@ export function createOrbit({createModel=createCraft}={}){
       zoneSource=race.zoneTargets
       zoneObjects=zoneSource?new Set(zoneSource):null
     }
+    const facingX=Math.sin(yaw),facingZ=Math.cos(yaw)
     let count=0
     for(let i=0;i<rocks.length;i++){
       const rock=rocks[i]
       if(zoneObjects?.has(rock))continue
-      if(rock.destroyed||rock.hit||rock.z>s.z+back)continue
-      if(s.z-rock.z>(low?720:1200)&&rock!==race.threat?.rock)continue
+      if(rock.destroyed||rock.hit)continue
+      if(free?(rock.x-s.x)*facingX+(s.z-rock.z)*facingZ+back < -rock.radius:rock.z>s.z+back)continue
+      if(Math.abs(s.z-rock.z)>(low?720:1200)&&rock!==race.threat?.rock)continue
       dummy.position.copy(rock)
       dummy.scale.setScalar(rock.radius)
       dummy.rotation.set(i*3.2+time*.13,i*6.7,time*.08)

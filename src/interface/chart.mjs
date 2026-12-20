@@ -44,6 +44,11 @@ function guidancePath(points){
   return d
 }
 
+// The selected district keeps its identity when its next observation moves.
+const sitePin=t=>SIZE===1536?{siteId:t.id,name:t.name,x:t.x,y:t.y,z:t.z}:{x:t.x,z:t.z}
+const selectedSite=(pin,t)=>SIZE===1536?pin?.siteId===t.id:
+  !!pin&&pin.x===Math.floor(t.x)&&pin.z===Math.floor(t.z)
+
 function pinControls(svg,p,pin,onPin,fieldTargets,previous){
   if(pin){
     svg.insertAdjacentHTML('beforeend',`<g class="chart-pin survey-pin" transform="translate(${wrap(pin.x)} ${wrap(pin.z)})">
@@ -58,7 +63,8 @@ function pinControls(svg,p,pin,onPin,fieldTargets,previous){
   const plot=svg.closest('.chart-plot')
   const readout=el('chart-guide').querySelector('.chart-cursor')
   const cursor=previous??{pin,x:Math.floor(wrap(pin?.x??p.x)),z:Math.floor(wrap(pin?.z??p.z))}
-  const atPin=()=>cursor.x===pin?.x&&cursor.z===pin?.z
+  const atCell=point=>point&&cursor.x===Math.floor(wrap(point.x))&&cursor.z===Math.floor(wrap(point.z))
+  const atPin=()=>atCell(pin)
   function move(){
     const {x,z}=cursor
     plot.style.setProperty('--pin-x',100*x/SIZE+'%')
@@ -83,16 +89,21 @@ function pinControls(svg,p,pin,onPin,fieldTargets,previous){
     if(e.target.closest('.survey-pin'))return onPin(null)
     const field=e.target.closest('.chart-field-point')
     if(field)return el('sheet').querySelector('[data-site="'+field.dataset.field+'"]')?.click()
-    if(!e.detail&&!e.pointerType&&e.target===plot)return onPin(atPin()?null:{x:cursor.x,z:cursor.z})
+    if(!e.detail&&!e.pointerType&&e.target===plot){
+      if(atPin())return onPin(null)
+      const site=SIZE===1536&&fieldTargets.find(atCell)
+      return onPin(site?sitePin(site):{x:cursor.x,z:cursor.z})
+    }
     const matrix=svg.getScreenCTM()
     if(!matrix)return
     const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+    if(SIZE===1536)return onPin({x:wrap(Math.floor(q.x)),z:wrap(Math.floor(q.y))})
     if(q.x>=0&&q.x<SIZE&&q.y>=0&&q.y<SIZE)onPin({x:Math.floor(q.x),z:Math.floor(q.y)})
   })
   el('sheet').querySelector('.chart-pin-clear')?.addEventListener('click',()=>onPin(null))
   for(const t of fieldTargets){
     const button=el('sheet').querySelector('[data-site="'+t.id+'"]')
-    button.addEventListener('click',()=>onPin(button.getAttribute('aria-pressed')==='true'?null:{x:t.x,z:t.z}))
+    button.addEventListener('click',()=>onPin(selectedSite(pin,t)?null:sitePin(t)))
   }
   return {cursor,move}
 }
@@ -122,7 +133,7 @@ function investigations(p,fieldTargets,records,pin,onPin,paid){
   if(!fieldTargets.length&&!records.length)return ''
   const outer=SIZE===1536
   const sites=fieldTargets.map(t=>{
-    const picked=pin&&pin.x===Math.floor(t.x)&&pin.z===Math.floor(t.z)
+    const picked=selectedSite(pin,t)
     return `<li><button type="button" data-site="${t.id}" aria-pressed="${!!picked}" ${onPin?'':'disabled'}>
       <b>${t.name} <small>${t.step}/${t.total}</small></b>
       <strong>${picked?'핀 해제':meters(p,t)}</strong><span>${fieldTitle(t.id)} · ${t.hint}${outer?' · '+supplyName(t.id):''}</span></button></li>`
@@ -202,7 +213,7 @@ export function createChart(ground){
     const measured=(trip.survey.state.coverage?.percent??0).toFixed(1)
     const length=trip.survey.state.meters
     const route=`<strong>측량 ${measured}%</strong><span>경로 ${trail.length}점${Number.isFinite(length)?' · '+Math.round(length)+'m':''}</span><span>보급소 ${posts.length}개</span><span>표본 ${trip.collected}개</span>`
-    const pinInfo=pin?`<span>${guide?.mode==='trail'?'탐사로':'탐사 핀'} ${pin.x} E / ${pin.z} S · ${Math.ceil(guide?.meters??distance(p,pin))} m${pinnedRoute?' · 원정 우선':''}</span><button type="button" class="chart-pin-clear">핀 해제</button>`:'<span class="chart-help">지도 클릭·터치로 탐사 핀 지정</span>'
+    const pinInfo=pin?'<span class="chart-pin-label"></span><button type="button" class="chart-pin-clear">핀 해제</button>':'<span class="chart-help">지도 클릭·터치로 탐사 핀 지정</span>'
     const options=button('record',recording?'경로 기록 정지':'경로 기록 시작','Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
     const body=`<div class="chart-layout" tabindex="0" aria-label="탐사 지도와 관찰 기록">
       <div class="chart-map">
@@ -232,6 +243,17 @@ export function createChart(ground){
     </div>`
     dialog('SURVEY   /   '+SIZE+' × '+SIZE+' M','탐사 지도',body,options,true)
     const svg=el('chart')
+    if(pin&&onPin){
+      const label=el('chart-guide').querySelector('.chart-pin-label')
+      const viaTrail=!pinnedRoute&&guide?.mode==='trail'
+      const where=Math.floor(pin.x)+' E / '+Math.floor(pin.z)+' S'
+      const length=Math.ceil(viaTrail?guide.meters:distance(p,pin))+' m'
+      const priority=pinnedRoute?' · 원정 우선':''
+      if(SIZE===1536){
+        const name=fieldTargets.find(t=>t.id===pin.siteId)?.name||pin.name||'탐사 핀'
+        label.textContent=name+' · '+where+' · '+(viaTrail?'탐사로 ':'직선 ')+length+priority
+      }else label.textContent=(viaTrail?'탐사로 ':'탐사 핀 ')+where+' · '+length+priority
+    }
     // The expanded atlas owns its clickable landing and resupply markers.
     const mapState=SIZE===1536?{...trip.survey.state,posts:[]}:trip.survey.state
     paint(svg,p,mapState,natureState?.anchor,{
@@ -247,7 +269,7 @@ export function createChart(ground){
     const navigation=pinControls(svg,p,pin,onPin,fieldTargets,cursor)
     cursor=navigation?.cursor
     if(SIZE===1536){
-      addSurveyOverlay(svg,p,ground,trip.survey.state,seen,onPin)
+      addSurveyOverlay(svg,p,ground,trip.survey.state,seen,onPin,pin)
       enableAtlas(svg,p,onPin,navigation,newPin)
       enableRoutePreview(svg,p,ground,trip.survey.state,fieldTargets)
     }

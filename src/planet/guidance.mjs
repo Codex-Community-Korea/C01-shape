@@ -126,14 +126,46 @@ export function createGuidance(ground){
   function pin(p){
     if(!valid(p))return null
     clear()
-    state.pin={x:coord(Math.floor(p.x)),z:coord(Math.floor(p.z)),name:'탐사 핀'}
+    const siteId=typeof p.siteId==='string'&&p.siteId
+    const postId=typeof p.postId==='string'&&p.postId
+    if(!siteId&&!postId&&!p.home){
+      state.pin={x:coord(Math.floor(p.x)),z:coord(Math.floor(p.z)),name:'탐사 핀'}
+    }else{
+      const x=coord(p.x),z=coord(p.z)
+      const id=siteId?{siteId}:postId?{postId}:{home:true}
+      const y=Number.isFinite(p.y)?p.y:ground.height(x,z)
+      state.pin={...id,x,y,z,name:p.name||'탐사 핀'}
+    }
     return state.pin
   }
-  function guide(player,trail=[]){
+  function guide(player,trail=[],destinations={}){
     const target=state.pin
     if(!target||!valid(player))return null
+    let accessible=true
+    const {posts,targets,records}=destinations
+    // Resolve the selected object every time. A recovered station no longer
+    // exists, while a field task may have moved to its next measurement site.
+    if(target.postId||target.siteId){
+      const next=target.postId?posts?.find(s=>s.id===target.postId)
+        :targets?.find(t=>t.id===target.siteId)
+      const done=target.siteId&&records?.some(r=>r.id===target.siteId)
+      if(!next&&!done&&(target.postId?posts:targets)){
+        clear()
+        return {mode:'cancelled',target,next:null,meters:0,path:[]}
+      }
+      if(valid(next)){
+        const x=coord(next.x),z=coord(next.z),y=next.y??ground.height(x,z)
+        if(target.x!==x||target.z!==z||target.y!==y){
+          Object.assign(target,{x,y,z})
+          cache=null
+        }
+        if(next.name)target.name=next.name
+      }
+      accessible=target.siteId?!!done:next?.active===true&&!player.submerged
+    }
     const meters=distance(player,target)
-    if(meters<7){
+    const sameLevel=target.y==null||Math.abs(player.y-target.y)<5
+    if(meters<7&&sameLevel&&accessible){
       clear()
       return {mode:'arrived',target,next:null,meters,path:[]}
     }

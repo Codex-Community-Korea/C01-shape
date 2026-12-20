@@ -7,8 +7,8 @@ const count = (value, max = Number.MAX_SAFE_INTEGER) =>
 
 function valid(r) {
   if (r.kind !== 'sortie-review' || r.version !== 1 ||
-      ![null,0,3,4,6].includes(r.entry) || r.practice !== (r.entry !== 0) ||
-      !count(r.chapter,6) || r.chapter < (r.entry ?? 0) ||
+      ![null,0,3,4,6,7].includes(r.entry) || r.practice !== (r.entry !== 0) ||
+      !count(r.chapter,7) || r.chapter < (r.entry ?? 0) ||
       !count(r.score) || !count(r.kills) || !count(r.retries) ||
       !count(r.index,5) || !count(r.ammo,8) || !count(r.shield,4) ||
       !Number.isFinite(r.elapsed) || r.elapsed < 0 || r.elapsed > Number.MAX_SAFE_INTEGER) return false
@@ -16,9 +16,16 @@ function valid(r) {
     return r.status === 'abort' && r.mode === 'ready' && r.chapter === 0 &&
       r.elapsed === 0 && r.score === 0 && r.kills === 0 && r.retries === 0
   }
+  // A direct atmospheric run has no enemies. A run through the asteroid
+  // must still have destroyed at least its core, even if retried at entry.
+  if (r.entry === 7) {
+    if (r.kills !== 0) return false
+    // Only the three- or four-ring landing bonus is possible in this practice mode.
+    if (r.status === 'clear' ? ![875,1000].includes(r.score) : r.score !== 0) return false
+  }
   if (r.status === 'clear') {
-    return r.chapter === 6 && (r.mode === 'ending' || r.mode === 'complete') &&
-      r.elapsed > 0 && r.kills > 0 && r.score > 0
+    return r.chapter === 7 && (r.mode === 'ending' || r.mode === 'complete') &&
+      r.elapsed >= 16 - 1e-8 && r.score > 0 && (r.entry === 7 || r.kills > 0)
   }
   if (r.status !== 'abort') return false
   if (r.mode === 'service' || r.mode === 'victory') return r.chapter === 3
@@ -44,6 +51,7 @@ export function readReport(input) {
 
 export function createReport(g,status) {
   if (!g?.ship) return null
+  if (status === 'clear' && (g.reentry?.result !== 'clear' || ![3,4].includes(g.reentry.passed))) return null
   return readReport({
     version: 1, kind: 'sortie-review', status, practice: g.practice ?? true,
     entry: g.entry ?? null, chapter: g.chapter, mode: g.mode,

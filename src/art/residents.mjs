@@ -248,5 +248,8 @@ export function createResidents(scene,ground){
     }
     draw(gap(pilot,hab)>120?[]:staff,time,dark)
   }
-  return {reset,update,get count(){return staff.length}}
+  function near(x,z,radius){
+    return staff.some(c=>Math.hypot(delta(x-c.x),delta(z-c.z))<radius)
+  }
+  return {reset,update,near,get count(){return staff.length}}
 }

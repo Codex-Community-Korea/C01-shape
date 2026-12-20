@@ -26,7 +26,52 @@ export function stepKiteBoost(s,held,enabled,dt) {
   s.boost=100*fuel/capacity
 }
 
-export function stepKiteDrive(s,input,throttle,dt) {
+// The escape mission has a level horizon. A half turn changes the nose, not
+// the direction of travel. Unlike a camera change, this also turns thrust.
+export function turnKite(s,input,steer,dt) {
+  if (input.flip && !s.flip && !s.flipHeld) s.flip={from:s.bearing,elapsed:0}
+  s.flipHeld=!!input.flip
+  const turn=s.flip
+  if (turn) {
+    turn.elapsed+=dt
+    const t=Math.min(1,turn.elapsed/1.12)
+    s.bearing=turn.from-Math.PI*t*t*(3-2*t)
+    if (t===1) s.flip=null
+  } else {
+    s.bearing+=steer*s.turn*dt*(input.precision?.28:1)
+  }
+  s.bearing=Math.atan2(Math.sin(s.bearing),Math.cos(s.bearing))
+  s.flipping=!!s.flip
+}
+
+function liftKite(s,input,target,dt,braking,stop,stability) {
+  const axis=value=>Math.min(1,Math.max(0,Number(value)||0))
+  const lift=axis(input.up)-axis(input.down)
+  let velocity=s.vy??0
+  if (braking) {
+    velocity-=Math.sign(velocity)*Math.min(Math.abs(velocity),stop*dt)
+  } else if (lift) {
+    const impulse=lift*s.acceleration*(input.precision?.087:.81)*dt
+    const limit=input.precision?8:s.maxSpeed*(s.boosting?1:.76)
+    const cap=Math.max(limit,Math.abs(velocity))
+    velocity=Math.max(-cap,Math.min(cap,velocity+impulse))
+  } else if (input.align && !s.flip && Number.isFinite(target?.y)) {
+    // A held climb overrides guidance. On release, settle onto the next
+    // beacon without jumping to its height or overshooting at close range.
+    const delta=target.y-s.y
+    const range=Math.hypot((target.x??s.x)-s.x,(target.z??s.z)-s.z)
+    const gain=Math.max(1.5,3*s.speed/Math.max(1,range))
+    const maxClimb=input.precision?8:80
+    const aim=delta*(-Math.expm1(-gain*dt))/dt
+    velocity=Math.max(-maxClimb,Math.min(maxClimb,aim))
+  } else if (input.assist!==false && !s.flip && (input.z>0||s.boosting)) {
+    velocity*=Math.exp(-dt*(2.6+.036*stability))
+  }
+  s.vy=velocity
+  s.y+=velocity*dt
+}
+
+export function stepKiteDrive(s,input,throttle,dt,target) {
   const brake=throttle<0
   const trim=!!input.precision
   const reverse=!!input.reverse
@@ -35,6 +80,7 @@ export function stepKiteDrive(s,input,throttle,dt) {
 
   const stability=s.stability??98*(1+.4*s.modules.gyro)
   const stopping=108+stability*.71
+  if (input.kiteFree===true) liftKite(s,input,target,dt,brake,stopping,stability)
   if (brake) s.speed=Math.max(0,s.speed+throttle*dt*stopping)
   const demand=brake||s.flip?0:reverse?-.66:s.boosting?1:throttle
   if (demand) {

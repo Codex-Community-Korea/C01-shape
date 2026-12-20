@@ -100,6 +100,12 @@ export function createKiteDeck(){
   const systems=createSystems(host)
   const keys=host.querySelector('.fh-keys')
   const original=keys.innerHTML
+  const vector=document.createElement('div')
+  vector.id='kiteVector'
+  vector.hidden=true
+  vector.innerHTML='<span></span><b></b>'
+  host.querySelector('.fh-drive').prepend(vector)
+  const [rate,guidance]=vector.children
   const weapon=host.querySelector('[data-f=weapon]').firstChild
   const shield=host.querySelector('.fh-defense span').firstChild
   const originalWeapon=weapon.data,originalShield=shield.data
@@ -107,30 +113,62 @@ export function createKiteDeck(){
   bar.id='kiteDeck'
   bar.hidden=true
   bar.innerHTML='<button data-pilot="KeyC">조종석</button><button data-pilot="KeyV">시점</button><button data-pilot="KeyM">보조</button>'
+  bar.insertAdjacentHTML('beforeend',
+    '<button data-axis="Space">상승</button><button data-axis="KeyZ">하강</button><button data-pilot="KeyF">반전</button>'+
+    '<button data-axis="KeyT">정밀</button><button data-axis="KeyX">후진</button><button data-pilot="KeyH">계기</button>')
+  const [cockpit,zoom,stabilizer]=bar.children
   host.append(bar)
   let active=false,view=0,assist=true,minimal=false,range=0
-  const tapped=new Set()
-  bar.addEventListener('pointerdown',e=>{
-    const code=e.target.dataset.pilot
-    if(!code||e.button!==0)return
-    e.preventDefault()
-    tapped.add(code)
-  })
-  function show(enabled){
+  const tapped=new Set(),pointers=new Map()
+  let precise=false
+  function release(e){
+    const button=pointers.get(e.pointerId)
+    if(!button)return
+    pointers.delete(e.pointerId)
+    for(const other of pointers.values())if(other===button)return
+    button.classList.remove('down')
+  }
+  function clear(){
     tapped.clear()
+    precise=false
+    for(const [id,button] of pointers){
+      button.classList.remove('down')
+      if(button.hasPointerCapture(id))button.releasePointerCapture(id)
+    }
+    pointers.clear()
+    systems.clear()
+  }
+  bar.addEventListener('pointerdown',e=>{
+    const button=e.target.closest('button')
+    if(!active||!button||e.button!==0)return
+    e.preventDefault()
+    if(button.dataset.pilot)tapped.add(button.dataset.pilot)
+    else{
+      button.setPointerCapture(e.pointerId)
+      pointers.set(e.pointerId,button)
+      button.classList.add('down')
+      tapped.add(button.dataset.axis)
+    }
+  })
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(type,release)
+  function show(enabled){
+    clear()
     systems.hide()
-    bar.hidden=!enabled
+    vector.hidden=bar.hidden=!enabled
     if(active===enabled)return
     active=enabled
     range=view=0
     minimal=false
     assist=true
     host.classList.remove('kite-minimal')
-    keys.innerHTML=enabled?'<kbd>C</kbd> 조종석　<kbd>V</kbd> 시점　<kbd>M</kbd> 보조　<kbd>H</kbd> 계기　<kbd>⌫</kbd> 중단':original
+    keys.innerHTML=enabled?'<kbd>Space</kbd> 상승　<kbd>Z</kbd> 하강　<kbd>F</kbd> 반전　<kbd>T</kbd> 정밀　<kbd>X</kbd> 후진<br>'+
+      '<kbd>C</kbd> 조종석　<kbd>V</kbd> 시점　<kbd>M</kbd> 보조　<kbd>H</kbd> 계기　<kbd>⌫</kbd> 중단':original
     weapon.data=originalWeapon
     shield.data=originalShield
   }
   function input(f){
+    if(!active)return
+    for(const button of pointers.values())f.held.add(button.dataset.axis)
     for(const code of tapped)f.pressed.add(code)
     tapped.clear()
     if(f.pressed.has('KeyC'))view=view===3?range:3
@@ -142,14 +180,26 @@ export function createKiteDeck(){
     if(f.pressed.has('KeyH'))minimal=!minimal
     host.classList.toggle('kite-minimal',minimal)
     f.assist=assist
-    f.reverse=f.held.has('KeyX')
-    f.precision=f.held.has('KeyT')
+    f.up=f.held.has('Space')||f.pressed.has('Space')
+    f.down=f.held.has('KeyZ')||f.pressed.has('KeyZ')
+    f.flip=f.pressed.has('KeyF')
+    f.reverse=f.held.has('KeyX')||f.pressed.has('KeyX')
+    f.precision=precise=f.held.has('KeyT')||f.pressed.has('KeyT')
     f.repair=systems.holding||f.held.has('KeyB')
   }
   function update(r){
     systems.update(r)
-    const labels=[view===3?'추적':'조종석',views[view],assist?'보조 켬':'보조 끔']
-    for(const [i,b] of Array.from(bar.children).entries())if(b.textContent!==labels[i])b.textContent=labels[i]
+    write(cockpit,view===3?'추적':'조종석')
+    write(zoom,views[view])
+    write(stabilizer,assist?'보조 켬':'보조 끔')
+    const s=r.ship,vy=Math.round(s.vy??0)
+    const target=r.offCourse?r.routeY:r.gates[r.next]?.y??s.y
+    const dy=Math.round(target-s.y)
+    const reversed=Math.cos(s.bearing-s.course)<-.25
+    write(rate,(precise?'정밀 ':'수직 ')+(vy>0?'+':'')+vy+' m/s')
+    write(guidance,s.flipping?'기수 반전 중':reversed?'역방향 추력':
+      Math.abs(dy)<=2?'고도 일치':(r.offCourse?'복귀 ':'목표 ')+(dy>0?'↑ ':'↓ ')+Math.abs(dy)+' m')
+    vector.classList.toggle('turning',!!s.flipping||reversed)
     const arm=r.equipment
     if(arm){
       const name=weapons[arm.weapon]+' ',guard=barriers[arm.barrier]+' '
@@ -170,5 +220,5 @@ export function createKiteDeck(){
     marker.textContent='KITE 01 최단 기록 '+(progress.fastest.elapsed+progress.fastest.penalty).toFixed(2)+'초'
     best.append(marker)
   }
-  return {show,input,update,record,clear(){tapped.clear();systems.clear()},get view(){return view},snapshot:()=>({view,assist,minimal})}
+  return {show,input,update,record,clear,get view(){return view},snapshot:()=>({view,assist,minimal,precise})}
 }

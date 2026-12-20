@@ -36,15 +36,15 @@ function signals(svg,districts,known){
   return cells.size
 }
 
-export function addSurveyOverlay(svg,p,ground,state,known,onPin){
+export function addSurveyOverlay(svg,p,ground,state,known,onPin,pin){
   if(ground.size!==width)return
   const info=svg.closest('.chart-layout')?.querySelector('.chart-info')
   svg.querySelectorAll('.survey-signals,.survey-stops').forEach(node=>node.remove())
   info?.querySelector('.survey-destinations')?.remove()
   const undiscovered=signals(svg,ground.districts??[],known??new Set())
   const layer=shape(svg,'g',{class:'survey-stops'})
-  const pin=svg.querySelector('.survey-pin')
-  if(pin)pin.before(layer)
+  const marker=svg.querySelector('.survey-pin')
+  if(marker)marker.before(layer)
   const panel=document.createElement('section')
   panel.className='survey-destinations'
   panel.innerHTML='<h3>귀환과 보급 <small>선택하여 핀 지정</small></h3>'+
@@ -62,7 +62,9 @@ export function addSurveyOverlay(svg,p,ground,state,known,onPin){
     const color=home?'#ffab76':active?'#81ffdf':'#ff9889'
     const distance=meters(p,point)+' m'
     const x=wrap(point.x),z=wrap(point.z)
-    const pick=()=>onPin?.({x,z})
+    const selected=home?!!pin?.home:!!point.id&&pin?.postId===point.id
+    const destination=home?{x,z,name,home:true}:{x,z,y:point.y,name,postId:point.id}
+    const pick=()=>onPin?.(selected?null:destination)
     const mark=shape(layer,'g',{transform:'translate('+x+' '+z+')',cursor:onPin?'pointer':'default'})
     shape(mark,'title',{},name+' · '+status+' · '+distance)
     const icon=shape(mark,'g',{style:'transform:scale(calc(6 / var(--atlas-zoom, 6)))'})
@@ -81,11 +83,12 @@ export function addSurveyOverlay(svg,p,ground,state,known,onPin){
     const button=document.createElement('button')
     button.type='button'
     button.dataset.stop=home?'landing':number
+    button.setAttribute('aria-pressed',String(selected))
     button.disabled=!onPin
     button.innerHTML='<b></b><strong></strong><span></span>'
     button.querySelector('b').textContent=name
     button.querySelector('b').style.color=color
-    button.querySelector('strong').textContent=distance
+    button.querySelector('strong').textContent=selected?'핀 해제':distance
     button.querySelector('span').textContent=status
     button.addEventListener('click',pick)
     row.append(button)

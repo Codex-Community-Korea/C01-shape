@@ -1,4 +1,4 @@
-import {stepKiteDrive} from './kite-drive.mjs'
+import {stepKiteDrive,turnKite} from './kite-drive.mjs'
 
 // Metres, seconds, radians. At bearing 0 the nose faces -Z. +X is starboard.
 // Flight owns the hull and its consumables. Gate scoring, race timing, hit
@@ -50,6 +50,7 @@ function integrate(s, input, target) {
   const dt = flightTick
   const manual = clamp(input.x || 0,-1,1)
   const throttle = clamp(input.z || 0,-1,1)
+  const freeKite=s.kiteFrame && input.kiteFree===true
   let steer = manual
   if (target) {
     const dx=target.x-s.x, dz=target.z-s.z
@@ -59,14 +60,15 @@ function integrate(s, input, target) {
       steer = clamp(offset*7/s.turn,-1,1)
     }
     // Match the next waypoint without teleporting on a target change.
-    if (Number.isFinite(target.y)) {
+    if (!freeKite && Number.isFinite(target.y)) {
       const rise = (target.y-s.y)*gain(Math.max(1.5,3*s.speed/Math.max(distance,1)),dt)
       s.y += clamp(rise,-80*dt,80*dt)
     }
   }
-  s.bearing = angle(s.bearing + steer*s.turn*dt)
+  if (freeKite) turnKite(s,input,steer,dt)
+  else s.bearing = angle(s.bearing + steer*s.turn*dt)
   s.bank += (-steer*.68-s.bank)*gain(8,dt)
-  if (s.kiteFrame) stepKiteDrive(s,input,throttle,dt)
+  if (s.kiteFrame) stepKiteDrive(s,input,throttle,dt,target)
   else {
     s.course = angle(s.course + angle(s.bearing-s.course)*gain(s.grip,dt))
     s.boosting = Boolean(input.boost && throttle>=0 && s.boost>0)

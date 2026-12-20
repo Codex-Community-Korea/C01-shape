@@ -3,7 +3,7 @@ import {createView} from './view.mjs'
 import {createSound} from './sound.mjs'
 import {createReport} from './report.mjs'
 export const bindings=['KeyA','KeyS','KeyD','KeyW','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
-  'ShiftLeft','ShiftRight','KeyQ','KeyE','KeyP','KeyK','KeyM','Digit1','Digit2','Digit3','Digit4','Escape','Enter','Space']
+  'ShiftLeft','ShiftRight','KeyQ','KeyE','KeyP','KeyK','KeyM','Digit1','Digit2','Digit3','Digit4','Digit5','Escape','Enter','Space']
 
 // The host owns pausing the campaign and any decision about rewards.
 // An embedded run reports only once. No storage, race ledger or route is mutated.
@@ -53,7 +53,7 @@ export function mountSortie(root,team,options={}){
     if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select'))return
     // The host listens on document even while its hangar or report is inert.
     if(!bindings.includes(e.code)){
-      if(options.onFinish&&['KeyR','Digit5','Digit6','Tab'].includes(e.code)){
+      if(options.onFinish&&['KeyR','Digit6','Tab'].includes(e.code)){
         e.preventDefault()
         e.stopImmediatePropagation()
       }
@@ -111,6 +111,8 @@ export function mountSortie(root,team,options={}){
     if(g.stick?.id===e.pointerId)g.stick=null
     if(pointers.delete(e.pointerId))sync()
   })
+  // The score has seven themes. Reuse the ascent theme during the guided descent.
+  const music=()=>g.chapter===7?2:g.chapter
   let holdIntermission=false
   function blur(){
     clear()
@@ -118,7 +120,7 @@ export function mountSortie(root,team,options={}){
     // Neither the victory animation nor the repair countdown accepts P.
     // Freeze both so a background window cannot start the next fight.
     holdIntermission=g.mode==='victory'||g.mode==='service'
-    sound.update(g.chapter,false)
+    sound.update(music(),false)
   }
   function refocus(){
     if(holdIntermission)last=performance.now()
@@ -143,7 +145,7 @@ export function mountSortie(root,team,options={}){
     if(g.mode!=='play'&&(held.size||g.stick))clear()
     const frozen=g.mode==='paused'||g.mode==='lost'
     if(!frozen)sceneTime+=seconds
-    sound.update(g.chapter,g.mode==='play')
+    sound.update(music(),g.mode==='play')
     view.draw(frozen?0:seconds,sceneTime)
     if(g.mode==='complete')quit('clear')
   }
@@ -167,6 +169,8 @@ export function mountSortie(root,team,options={}){
     return {ready:true,mode:g.mode,chapter:g.chapter,phase:g.phase,points:g.points,kills:g.kills,
       hp:g.hp,shield:g.ship.shield,ammo:g.ship.ammo,shots:g.ship.shots,energy:Math.round(g.energy),
       lock:g.lock?.kind??'',weapon:g.weapon,x:+g.ship.x.toFixed(2),y:+g.ship.y.toFixed(2),
+      reentry:g.reentry&&{passed:g.reentry.passed,missed:g.reentry.missed,heat:Math.round(g.reentry.heat),
+        aligned:g.reentry.aligned,target:g.reentry.target},
       time:+g.t.toFixed(2),retries:g.retries,grazes:g.grazes,flux:g.flux,bossHp:g.boss?.hp??0}
   }
   return {dispose,snapshot,...(options.manual?{step,g,held,start,press,tick}:{})}

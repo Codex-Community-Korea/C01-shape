@@ -133,7 +133,7 @@ function tick(r,input) {
   r.roll+=clamp(input.roll||0,1)*flightTick*2.4
   const target=input.fire && s.ammo>0 && s.cooldown<=flightTick+EPS ? lockTarget(r,p) : null
   if (r.beacons) stepKiteSystems(r,input,flightTick)
-  const controls=steer(r,input,goal)
+  const controls=r.beacons && input.kiteFree?{...input}:steer(r,input,goal)
   controls.fire=!!target
   stepFlight(s,controls,flightTick,goal)
   if (r.escape && updateCorridor(r,p)) s.z=p.z
@@ -205,6 +205,13 @@ export function stepRace(r,input={},dt=1/60) {
   const budget=r.remainder+Math.min(dt,.25)
   const ticks=Math.floor(budget/flightTick+EPS)
   r.remainder=Math.max(0,budget-ticks*flightTick)
-  for(let i=0;i<ticks && !r.result;i++) tick(r,input)
+  // Consume the flip edge exactly once, even on a frame shorter than a fixed step.
+  if(r.beacons && input.flip)r.flipPending=true
+  for(let i=0;i<ticks && !r.result;i++){
+    if(r.beacons && (r.flipPending || input.flip)){
+      tick(r,{...input,flip:!!r.flipPending})
+      r.flipPending=false
+    }else tick(r,input)
+  }
   return r
 }

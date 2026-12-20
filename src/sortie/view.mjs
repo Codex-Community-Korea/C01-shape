@@ -3,6 +3,7 @@ import {createWorld} from './world.mjs'
 import {createCreature} from './creatures.mjs'
 import {createObstacle} from './obstacles.mjs'
 import {createHUD} from './hud.mjs'
+import {createReentry} from './reentry.mjs'
 import {createLight} from './light.mjs'
 
 const {min,max,sin,cos,PI,abs}=Math
@@ -61,7 +62,9 @@ export function createView(root,g,createCraft,low){
   const rim=new T.DirectionalLight(0x93cfff,2.45)
   rim.position.set(5,3,-8)
   scene.add(key,rim)
-  const world=createWorld(scene)
+  const world=createWorld(scene, {ground:g.ground,landing:g.landing})
+  const reentry=createReentry(scene)
+  const corridor=scene.getObjectByName('Return corridor')
   let current=g.ship.index,craft=createCraft(current)
   scene.add(craft.root)
   const hud=createHUD(root,g,camera)
@@ -204,6 +207,8 @@ export function createView(root,g,createCraft,low){
     craft.update({speed:landing<0?270:275*(1-descent),boosting:!!g.dash,
       bank:ready?-.26:T.MathUtils.clamp(-g.vx*.025,-.67,.67)*(1-descent)})
     world.update(camera,ready?0:g.chapter,ready?.5+.3*sin(time*.16):g.t,ready?time:g.elapsed+max(0,landing),landing,low)
+    if(corridor)corridor.visible=!(g.chapter===7&&landing<0)
+    reentry.update(g)
     sync()
     projectiles(dt)
     light.update(g,engines,dt,landing)
@@ -212,7 +217,7 @@ export function createView(root,g,createCraft,low){
   }
   function dispose(){
     for(const m of models.values()){m.root.removeFromParent();m.dispose()}
-    craft.dispose();world.dispose();hud.dispose()
+    craft.dispose();world.dispose();reentry.dispose();hud.dispose()
     scene.traverse(o=>{
       o.geometry?.dispose()
       if(o.material)for(const m of [o.material].flat())m.dispose()

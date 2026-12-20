@@ -1,4 +1,5 @@
 import {route,schedule,moveEnemy} from './route.mjs'
+import {stepReentry} from './reentry.mjs'
 import {handling} from './handling.mjs'
 
 export const dt=1/120
@@ -14,7 +15,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
   const {modules={engine:1,gyro:1,missile:2,shield:2},tuning={assist:2.6}}=options
   const g={mode:'ready',chapter:0,clock:0,t:0,elapsed:0,points:0,mult:1,hp:health,kills:0,
     weapon:0,ship:pilot.launch({index,modules}),energy:100,upgrade:false,retries:0,flux:35,grazes:0,
-    selectable:options.selectable,shipName:pilot.ships[index].name}
+    selectable:options.selectable,shipName:pilot.ships[index].name,ground:options.ground,landing:options.landing}
   let wave,cursor,checkpoint,flight
   function mode(name){g.mode=name;g.clock=0}
   function note(text,duration=1.6){g.note=text;g.noteUntil=g.t+duration}
@@ -38,6 +39,8 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     g.missiles=flight.missiles
     checkpoint={ammo:ship.ammo,shield:ship.shield,hp:g.hp,energy:g.energy,points:g.points,
       kills:g.kills,mult:g.mult,weapon:g.weapon,flux:g.flux,grazes:g.grazes}
+    g.stageDone=false
+    g.reentry=null
     wave=schedule(chapter)
     cursor=0
     if(chapter===3){
@@ -55,7 +58,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     emit('reset')
   }
   function start(chapter=0){
-    if(![0,3,4,6].includes(chapter))throw new RangeError('Unsupported entry')
+    if(![0,3,4,6,7].includes(chapter))throw new RangeError('Unsupported entry')
     Object.assign(g,{ship:pilot.launch({index,modules}),points:0,mult:1,hp:health,kills:0,
       weapon:0,energy:100,upgrade:false,elapsed:0,retries:0,practice:chapter!==0,entry:chapter,
       flux:chapter===0?35:75,grazes:0})
@@ -89,6 +92,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       else if(code==='Digit2')start(3)
       else if(code==='Digit3')start(4)
       else if(code==='Digit4')start(6)
+      else if(code==='Digit5')start(7)
       return
     }
     if(code==='Escape'){enter(0);mode('ready');return}
@@ -104,6 +108,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     if(code==='KeyP'&&['play','paused'].includes(g.mode)){mode(g.mode==='play'?'paused':'play');return}
     if(g.mode==='complete'&&code==='Enter')return start(g.entry)
     if(g.mode!=='play')return
+    if(g.chapter===7&&!code.startsWith('Shift'))return
     if(code==='KeyX' && !g.nova){
       if(g.flux<100)return note('근접 회피와 격파로 노바 충전',1)
       g.nova=1.15
@@ -241,8 +246,8 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       if(hypot((p.x-e.x)/e.radius,(p.y-e.y)/(gate?3.2:3.6))<1){
         award(160)
         if(exit){
-          mode('ending')
-          emit('clear')
+          g.stageDone=true
+          emit('pass')
         }else{
           p.ammo=min(4*p.modules.missile,p.ammo+2)
           p.shield=min(2*p.modules.shield,p.shield+1)
@@ -366,7 +371,17 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     g.vx+=(dx*speed-g.vx)*response;g.vy+=(dy*speed-g.vy)*response
     p.x=clamp(p.x+g.vx*dt,-12,12);p.y=clamp(p.y+g.vy*dt,-6,6)
     g.energy=min(100,g.energy+dt*12)
+    if(g.chapter===7){
+      const outcome=stepReentry(g,dt,emit)
+      if(outcome==='clear'){
+        g.points+=500+125*g.reentry.passed
+        mode('ending')
+        emit('clear')
+      }else if(outcome)lose(outcome)
+      return
+    }
     routeTick()
+    if(g.stageDone)return enter(7)
     if(g.mode==='play')beam()
     if(g.mode==='play')fire(keys)
     g.enemies=g.enemies.filter(e=>!e.dead)

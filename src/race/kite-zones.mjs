@@ -100,7 +100,7 @@ export function stepKiteZones(r) {
   r.sectorLabel=sectors[r.zoneSector]
   r.zoneWarning=null
   const forward=ship.speed*Math.cos(ship.course), lateral=ship.speed*Math.sin(ship.course)
-  const lead=2.3+.35*Math.min(2,r.signalCount??0)
+  const lead=2.35+.25*Math.min(3,r.signalCount??0)
   const forecast={}
   for (const b of r.zoneTargets) {
     if (b.hit || b.destroyed) continue

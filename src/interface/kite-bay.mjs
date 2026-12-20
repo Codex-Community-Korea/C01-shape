@@ -1,4 +1,5 @@
 import {WebGLRenderer,Scene,PerspectiveCamera,DirectionalLight,HemisphereLight,Color,Points,PointsMaterial,BufferGeometry,Float32BufferAttribute} from 'three'
+import {createDockPractice} from './dock-practice.mjs'
 import {createDockStation} from '../pilot/dock-station.mjs'
 import {el,show,button} from './ui.mjs'
 import {createShowroom} from '../pilot/showroom.mjs'
@@ -124,6 +125,7 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
           <canvas aria-label="기체를 좌우로 드래그해 회전하세요"></canvas>
           <div class="kb-caption"><span>01　 /　 KITE</span><strong data-kb="frameName"></strong></div>
           <div class="kb-view-tools"><button data-station aria-pressed="false">정거장</button><button data-auto>자동 회전</button></div>
+          <button data-dock-practice hidden disabled>도킹 연습　↗</button>
           <div class="kb-camera">${Object.entries(lookouts).map(([id,label])=>'<button data-look="'+id+'">'+label+'</button>').join('')}</div>
         </div>
         <div class="kb-instruments" data-kb="stats"></div>
@@ -149,11 +151,12 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
   const ui=Object.fromEntries([...root.querySelectorAll('[data-kb]')].map(n=>[n.dataset.kb,n]))
   const launchButton=root.querySelector('[data-act=launch]')
   const skip=root.querySelector('.kb-skip'),auto=root.querySelector('[data-auto]')
+  const train=root.querySelector('[data-dock-practice]')
   const stationButton=root.querySelector('[data-station]'),caption=root.querySelector('.kb-caption span')
   const sound=createDockAudio()
   if(muted)sound.toggle()
   else sound.unlock()
-  let station,orbital=false,zoom=false
+  let practice,station,orbital=false,zoom=false
   let bay,renderer,gear,disposed=false,leaving=false,finish,deadline,request,last=0,time=0
   try{
     renderer=new WebGLRenderer({canvas,antialias:!low})
@@ -169,6 +172,7 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
       station??=stationPreview()
       bay.setAuto(false)
     }
+    train.disabled=train.hidden=!visible
     orbital=visible
     zoom=false
     stationButton.setAttribute('aria-pressed',String(orbital))
@@ -208,13 +212,14 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     time+=dt
     last=now
     bay?.update(time)
+    if(practice){practice.update(dt);return}
     if(orbital)station.update(renderer,time,dt,zoom)
     const label=orbital?(zoom?'전체 보기':'접속구 확대'):bay?.auto?'회전 정지':'자동 회전'
     if(auto.textContent!==label)auto.textContent=label
     if(leaving&&time>=deadline)finish?.(true)
   }
   function depart(){
-    if(disposed||leaving)return Promise.resolve(false)
+    if(disposed||leaving||practice)return Promise.resolve(false)
     leaving=true
     if(orbital)focus('all')
     const duration=bay?.depart()??0
@@ -229,12 +234,21 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
   }
   root.addEventListener('click',e=>{
     const target=e.target.closest('button')
-    if(disposed||!target||target.disabled)return
+    if(disposed||practice||!target||target.disabled)return
     if(target===skip){finish?.(true);return}
     if(leaving)return
     if(!muted)sound.unlock()
     const {look,group,choice,fit}=target.dataset
     if(look){focus(look);sound.play('focus')}
+    if(target===train&&orbital){
+      sound.play('focus')
+      practice=createDockPractice({root,renderer,sound,close(){
+        practice.dispose()
+        practice=null
+        train.focus({preventScroll:true})
+      }})
+      return
+    }
     if(target===stationButton){
       if(orbital)focus('all')
       else viewStation(true)
@@ -268,7 +282,7 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     }
   })
   function key(e){
-    if(disposed||e.altKey||e.ctrlKey||e.metaKey)return
+    if(disposed||practice||e.altKey||e.ctrlKey||e.metaKey)return
     if(leaving&&e.code==='Space'){
       e.preventDefault();e.stopPropagation()
       if(!e.repeat)finish?.(true)
@@ -284,6 +298,7 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
     finish?.(false)
     cancelAnimationFrame(request)
     window.removeEventListener('keydown',key,true)
+    practice?.dispose()
     sound.dispose()
     station?.dispose()
     bay?.dispose()
@@ -297,5 +312,5 @@ export function kiteBay({economy,muted=false,low=false,ground=false,onInstall,on
   launchButton.focus({preventScroll:true})
   last=performance.now()
   render(last)
-  return {refresh,depart,dispose}
+  return {refresh,depart,dispose,docking:()=>practice?.snapshot()??null}
 }

@@ -2,6 +2,7 @@ import { Box3, Frustum, Matrix4, Mesh, Vector3 } from 'three';
 import { G } from '../core/state.js';
 import { bendBounds } from './curve.js';
 import { buildingDetail } from './models.js';
+import { roverDetail } from './rover.js';
 import { SettlementBatches } from './settlement-batches.js';
 
 // Fracture cuts and seat draw ranges only remove triangles. A custom
@@ -76,9 +77,12 @@ export class SettlementView {
       if (b.bubble) this.check(scene, b.bubble);
     }
     for (const resident of G.entities?.colonists ?? []) this.check(scene, resident.model.group);
+    for (const animal of G.wildlife?.animals ?? []) {
+      if (animal.active) animal.view.cull(this);
+    }
     const rover = G.expedition;
     if (rover?.model?.group) {
-      this.check(scene, rover.model.group, rover.model.beam);
+      this.check(scene, rover.model.group, rover.model.beam, focal);
       for (const site of rover.sites ?? []) this.check(scene, site.mesh);
       for (const relay of rover.relays ?? []) this.check(scene, relay.mesh);
       if (rover.dock) this.check(scene, rover.dock.mesh);
@@ -144,14 +148,20 @@ export class SettlementView {
         const m = this.matrix.elements;
         const depth = m[15] + Math.min(min.x*m[3], max.x*m[3]) +
           Math.min(min.y*m[7], max.y*m[7]) + Math.min(min.z*m[11], max.z*m[11]);
-        if (depth > 6) for (const part of this.parts) {
-          const detail = buildingDetail(part, depth / focal);
+        const rover = root === G.expedition?.model?.group;
+        if (rover || depth > 6) for (const part of this.parts) {
+          if (rover && part.userData.roverTrim && depth > focal * .012) {
+            this.hidden.push(part);
+            part.visible = false;
+            continue;
+          }
+          const detail = rover ? roverDetail(part) : buildingDetail(part, depth / focal);
           if (!detail) continue;
           this.swaps.push(part, part.geometry);
           part.geometry = detail;
         }
       }
-      for (const part of this.parts) this.batches.collect(part);
+      for (const part of this.parts) if (part.visible) this.batches.collect(part);
     }
   }
 

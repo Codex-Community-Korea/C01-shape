@@ -6,10 +6,10 @@ const shade=x=>new T.Color(x)
 
 // Each plate has a curved spine-to-flank centreline. The cross section
 // rolls over at the edge into a band of amber keratin.
-function plate(width,drop,depth,base) {
+function plate(width,drop,depth,base,low) {
   const g=new T.BufferGeometry()
   const pos=[],rgb=[],index=[]
-  const n=16, sides=16
+  const n=low?10:16, sides=low?10:16
   const ink=shade(base), honey=shade(0xffb94f), wine=shade(0x811f24)
   for(let i=0;i<=n;i++){
     const t=i/n
@@ -39,8 +39,10 @@ function plate(width,drop,depth,base) {
   return g
 }
 
-export function makeRed(){
-  const root=new T.Group(), globe=new T.SphereGeometry(1,16,10), bead=new T.SphereGeometry(1,8,6)
+export function makeRed(low=false){
+  const root=new T.Group()
+  const globe=new T.SphereGeometry(1,low?10:16,low?6:10)
+  const bead=new T.SphereGeometry(1,low?6:8,low?4:6)
   const mat=(color,roughness=.56,emissive=0)=>new T.MeshStandardMaterial({color,roughness,emissive})
   const skin=mat(0xac4125), sand=mat(0xff9146), heel=mat(0x41222e)
   const gold=mat(0xffba56,.39)
@@ -61,7 +63,7 @@ export function makeRed(){
   }
   // Skin pigment follows the light-facing tips with no intersecting overlay.
   function pigment(a,b,weight){
-    const g=new T.SphereGeometry(1,20,12), pos=g.attributes.position, rgb=[]
+    const g=new T.SphereGeometry(1,low?12:20,low?8:12), pos=g.attributes.position, rgb=[]
     for(let i=0;i<pos.count;i++){
       const c=shade(a).lerp(shade(b),T.MathUtils.smoothstep(weight(pos.getX(i),pos.getY(i),pos.getZ(i)),.19,1))
       rgb.push(c.r,c.g,c.b)
@@ -86,7 +88,7 @@ export function makeRed(){
     [-1.032,.34,.575,.218,.217,0x982626]
   ]
   for(const [i,[z,y,w,h,d,color]] of ranks.entries()){
-    const g=plate(w,h,d,color)
+    const g=plate(w,h,d,color,low)
     const ridge=add(trunk,gold,0,y+.028,z,.112,.095,d*.88)
     ridge.rotation.x=[.35,.11,-.1,-.33,-.42][i]
     for(const s of [-1,1]){

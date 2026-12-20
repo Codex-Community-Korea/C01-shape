@@ -1,4 +1,5 @@
 import {prominences} from './space-weather.js'
+import {G} from '../core/state.js'
 import * as T from 'three'
 const V=(...p)=>new T.Vector3(...p)
 export const solar=V(.77,.51,-.72).normalize()
@@ -42,6 +43,9 @@ function visibleFaces(mesh){
 }
 
 export function celestial(scene,g,tex,glow){
+ // Pick the shell once per scene. Keep the same sky rotation and star seed
+ // as the full-resolution camera, including on the title and final flyby.
+ const low=scene.userData.lowPower ?? G.renderTier==='low'
  const shell=g.sky=new T.Group();scene.add(shell)
  const sky=new T.Mesh(new T.SphereGeometry(63500,64,32),new T.MeshBasicMaterial({
   map:tex('8k_stars_milky_way.jpg'),color:new T.Color(.68,.77,.98),side:T.BackSide,fog:false,depthWrite:false
@@ -50,7 +54,7 @@ export function celestial(scene,g,tex,glow){
  // Star directions are independent of camera translation.
  let seed=1724
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const count=9600,points=new Float32Array(count*3),colors=new Float32Array(count*3),sizes=new Float32Array(count)
+ const count=low?3600:9600,points=new Float32Array(count*3),colors=new Float32Array(count*3),sizes=new Float32Array(count)
  const palette=[0xb9d8ff,0xffe4c9,0xcde8ff,0xf8faff].map(rgb=>new T.Color(rgb)),color=new T.Color()
  for(let i=0;i<count;i++){
   const a=random()*6.283185,z=random()*2-1,r=Math.sqrt(1-z*z),k=random()**12
@@ -93,7 +97,7 @@ export function celestial(scene,g,tex,glow){
   map1:{value:tex(['saturn4096.jpg','2k_jupiter.jpg','2k_mars.jpg','2k_sun.jpg'][k])},
   rings:{value:sat?tex('8k_saturn_ring_alpha.png'):null},
   atmosphere:{value:new T.Color([0xffdeaa,0xffd3ad,0xff9358,0xff8216][k])}}
- const globe=new T.Mesh(new T.SphereGeometry(radius,180,110),new T.ShaderMaterial({uniforms,vertexShader:orbitVS,
+ const globe=new T.Mesh(new T.SphereGeometry(radius,low?96:180,low?56:110),new T.ShaderMaterial({uniforms,vertexShader:orbitVS,
   fragmentShader:`varying vec3 v,n,p; varying vec2 st;
   uniform vec3 light,L,atmosphere;uniform float clock;uniform bool sat,hot;uniform sampler2D map1,rings;
   void main(){
@@ -125,7 +129,7 @@ export function celestial(scene,g,tex,glow){
  if(hot)planet.rotation.set(0,0,0)
  planet.add(globe);visibleFaces(globe)
  if(!hot){
-  const haze=new T.Mesh(new T.SphereGeometry(radius*1.023,180,100),new T.ShaderMaterial({
+  const haze=new T.Mesh(new T.SphereGeometry(radius*1.023,low?96:180,low?56:100),new T.ShaderMaterial({
    transparent:true,side:T.BackSide,blending:T.AdditiveBlending,depthWrite:false,
    uniforms,vertexShader:orbitVS,fragmentShader:`
     varying vec3 n,v; uniform vec3 light;
@@ -160,7 +164,7 @@ export function celestial(scene,g,tex,glow){
  }
  // Small fictional airless moons use a lunar relief texture.
  for(const [x,y,z,r] of [[15500,-4300,-24900,1590],[-8700,3800,20800,2830]]){
-  const moon=new T.Mesh(new T.SphereGeometry(r,80,56),new T.ShaderMaterial({
+  const moon=new T.Mesh(new T.SphereGeometry(r,low?40:80,low?24:56),new T.ShaderMaterial({
    uniforms:{b:{value:tex('2k_moon.jpg')},l:{value:light}},vertexShader:orbitVS,
    fragmentShader:`varying vec3 n;varying vec2 st;uniform vec3 l;uniform sampler2D b;
    void main(){vec3 a=texture2D(b,st).rgb;

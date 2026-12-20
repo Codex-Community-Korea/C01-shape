@@ -49,6 +49,21 @@ function loadImage(url) {
     image.src = url;
   });
 }
+// A decoded sheet alone is 64 MiB. Own one bitmap at a time so it can be
+// closed before the next decode, including in the self-contained file.
+async function loadSheet(url, side) {
+  if (globalThis.createImageBitmap) {
+    try {
+      const blob = url.startsWith('data:') && Uint8Array.fromBase64
+        ? new Blob([Uint8Array.fromBase64(url.slice(url.indexOf(',') + 1))], {type:'image/jpeg'})
+        : await (await fetch(url)).blob();
+      return await createImageBitmap(blob, {
+        resizeWidth:side, resizeHeight:side * NLAYERS, resizeQuality:'medium',
+      });
+    } catch { /* Some browsers support Image but reject very tall bitmaps. */ }
+  }
+  return loadImage(url);
+}
 function arrayTexture(data, format, colorSpace, side) {
   const t = new THREE.DataArrayTexture(data, side, side, NLAYERS);
   t.format = format; t.type = THREE.UnsignedByteType;
@@ -64,38 +79,41 @@ export async function loadTerrainTextures(progress) {
   // Pin the atlas size at boot. Dynamic resolution changes must never
   // decode both source sheets or replace live texture arrays mid-frame.
   const S = G.renderTier === 'low' ? sourceSide / 2 : sourceSide;
-  const [color, relief] = await Promise.all([
-    loadImage('./tex/terrain_albedo.jpg'), loadImage('./tex/terrain_nrh.jpg'),
-  ]);
   // Read a single layer at a time, avoiding a 64 MiB canvas per sheet.
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const readLayer = (image, layer) => {
-    ctx.drawImage(image, 0, layer * sourceSide, sourceSide, sourceSide, 0, 0, S, S);
+    const width = image.width || sourceSide;
+    ctx.drawImage(image, 0, layer * width, width, width, 0, 0, S, S);
     return ctx.getImageData(0, 0, S, S).data;
   };
   // sRGB conversion only touches RGB. Its linear alpha can store the original
   // height byte, leaving just the two normal components in the other array.
   const rgba = new Uint8Array(S * S * NLAYERS * 4);
   const rg = new Uint8Array(S * S * NLAYERS * 2);
-  function pack(layer) {
-    const start = layer * S * S;
-    rgba.set(readLayer(color, layer), start * 4);
-    const src = readLayer(relief, layer);
-    for (let i = 0, j = start * 2, h = start * 4 + 3; i < src.length; i += 4, h += 4) {
-      rg[j++] = src[i];
-      rg[j++] = src[i + 1];
-      rgba[h] = src[i + 2];
-    }
-  }
-  function* layers() {
+  function* layers(image, relief) {
     for (let layer = 0; layer < NLAYERS; layer++) {
-      pack(layer);
+      const start = layer * S * S;
+      const src = readLayer(image, layer);
+      if (!relief) rgba.set(src, start * 4);
+      else for (let i = 0, j = start * 2, h = start * 4 + 3; i < src.length; i += 4, h += 4) {
+        rg[j++] = src[i];
+        rg[j++] = src[i + 1];
+        rgba[h] = src[i + 2];
+      }
       yield (layer + 1) / NLAYERS;
     }
   }
-  try { await runSteps(layers(), progress); }
+  async function pack(url, relief) {
+    const image = await loadSheet(url, S);
+    try { await runSteps(layers(image, relief), p => progress?.((Number(relief) + p) / 2)); }
+    finally { image.close?.(); }
+  }
+  try {
+    await pack('./tex/terrain_albedo.jpg', false);
+    await pack('./tex/terrain_nrh.jpg', true);
+  }
   finally { canvas.width = 0; }
   return {
     alb: arrayTexture(rgba, THREE.RGBAFormat, THREE.SRGBColorSpace, S),

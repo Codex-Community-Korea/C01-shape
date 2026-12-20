@@ -25,7 +25,18 @@ export class RenderBudget {
     const start=constrained?2:5;
     this.profiles={surface:{index:start},orbit:{index:start}};
     this.active='surface';
+    this.hdr=true;
+    this.maxIndex=levels.length-1;
     this.reset();
+  }
+  // A WebGL2 device can sample half floats without being able to render
+  // into them. Cap both profiles before any of the surface assets load.
+  configureRenderer({extensions}) {
+    this.hdr=extensions.has('EXT_color_buffer_float') || extensions.has('EXT_color_buffer_half_float');
+    this.maxIndex=this.hdr ? levels.length-1 : levels.findLastIndex(([tier])=>tier==='low');
+    for(const profile of Object.values(this.profiles)) {
+      profile.index=Math.min(profile.index,this.maxIndex);
+    }
   }
   reset() {
     this.last=0;
@@ -87,7 +98,7 @@ export class RenderBudget {
     if(sustained<21)index-=2;
     else if(this.slow>=2)index--;
     else if(this.fast>=6 && now>=(profile.retry||0))index++;
-    index=Math.min(levels.length-1,Math.max(0,index));
+    index=Math.min(this.maxIndex,Math.max(0,index));
     if(index===profile.index)return false;
     if(index<profile.index)profile.retry=now+30000;
     profile.index=index;

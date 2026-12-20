@@ -221,7 +221,7 @@ function tex(file,srgb=true){
 }
 // Quality sampling may finish after a frame. Resize just before the next
 // draw so changing the shared canvas never presents a cleared back buffer.
-let resizePending=false
+let resizePending=false,directOutput=false
 function applyQuality(){resizePending=true}
 function resize(){
  if(!active()||!renderer||!scene)return
@@ -233,7 +233,7 @@ function resize(){
  // targets, antialiasing and the separate cockpit HUD keep their own sizes.
  const shared=live&&game?.mission==='survey'
  if(shared)fitSurfaceOutput(G,W,H,devicePixelRatio)
- fitOrbit(renderer,R,ldr,size,shared)
+ directOutput=fitOrbit(renderer,R,ldr,size,shared)
  aa.uniforms.resolution.value.set(1/R.width,1/R.height)
  scene.userData.lowPower=post.uniforms.lowPower.value=size.low
  fitScene(scene)
@@ -453,22 +453,30 @@ function space(route){
  wake(scene,game,xyz)
 }
 function track(z){return line(game.route,z,game.free)}
-function belt(route){
- const map=tex('diff.jpg'),normalMap=tex('nor_gl.jpg',false)
- const m=mat([0xc5deeb,0x978579,0xe58357,0x5d514c][route],.09,route===0?.57:.83,{map,normalMap,normalScale:new T.Vector2(1.7,1.7),envMapIntensity:.095})
- const d=new T.Object3D()
- minerals(m,route)
- game.drifters=[]
- for(let k=0;k<7;k++){
- const g=new T.IcosahedronGeometry(1,k<4?6:1)
+function beltGeometry(k,low){
+ const detail=k<4?(low?2:6):(low?0:1)
+ const g=new T.IcosahedronGeometry(1,detail)
  const a=g.attributes.position
  for(let i=0;i<a.count;i++){
   let x=a.getX(i),y=a.getY(i),z=a.getZ(i),f=1+.15*sin(4*x+k)*cos(3*y-k)+.098*cos(7*z-4*x+k)+.054*sin(x*13+z*8)*cos(y*17)
   a.setXYZ(i,x*f,y*f*(.57+k*.047),z*f*.86)
  }
  g.computeVertexNormals()
+ return g
+}
+function belt(route){
+ const map=tex('diff.jpg'),normalMap=tex('nor_gl.jpg',false)
+ const m=mat([0xc5deeb,0x978579,0xe58357,0x5d514c][route],.09,route===0?.57:.83,{map,normalMap,normalScale:new T.Vector2(1.7,1.7),envMapIntensity:.095})
+ const d=new T.Object3D()
+ minerals(m,route)
+ game.drifters=[]
+ const batches=[]
+ let low=scene.userData.lowPower
+ for(let k=0;k<7;k++){
+ const g=beltGeometry(k,low)
  let count=k<4?(route===1?140:103):695
  const inst=node(scene,new T.InstancedMesh(g,m,count))
+ batches.push(inst)
  for(let i=0;i<count;i++){
  const z=i<4?48+51*i+rnd()*12:rnd()*5750,theta=rnd()*TAU,sz=k<4?3+rnd()**2*(i<4?11:route===1?48:32):.38+rnd()**3*6
  const offset=(k<4?43:38)+sz*1.55+(i<4?rnd()*29:rnd()**1.6*630)
@@ -486,6 +494,17 @@ function belt(route){
  inst.setColorAt(i,new T.Color(tone*(.99+.08*sin(i)),tone,tone*(.98+.09*cos(i))))
  if(sz>1.1)game.rocks.push([d.position.clone(),sz*.81])
  }
+ }
+ // Keep the seeded positions, moving instances and collision records intact
+ // when the automatic budget changes during a run.
+ scene.userData.beltDetail=next=>{
+  if(next===low)return
+  low=next
+  batches.forEach((inst,k)=>{
+   inst.geometry.dispose()
+   inst.geometry=beltGeometry(k,low)
+   inst.boundingSphere=null
+  })
  }
 }
 const spacing=265,gateN=20
@@ -1052,8 +1071,8 @@ function loop(ms){
   }
  }
  renderer.setRenderTarget(R);renderer.render(scene,camera)
- renderer.setRenderTarget(ldr);renderer.render(ps,pc)
- renderer.setRenderTarget(null);renderer.render(edges,pc)
+ renderer.setRenderTarget(directOutput?null:ldr);renderer.render(ps,pc)
+ if(!directOutput){renderer.setRenderTarget(null);renderer.render(edges,pc)}
  if(live&&!el('launching').hidden){
   flight.prepend(renderer.domElement);flight.hidden=false
   deck.classList.add('flying');deck.classList.remove('groundLaunch')

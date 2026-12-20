@@ -1,6 +1,7 @@
 import { Group, DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace,
   Sprite, SpriteMaterial } from 'three';
-import { curveMaterial, curveObject } from '../curve.js';
+import { G } from '../../core/state.js';
+import { bendBounds, curveMaterial, curveObject } from '../curve.js';
 import { contactShadow } from '../contact-shadow.js';
 import { glowSprite } from '../characters.js';
 import { makeAnimal } from './models.mjs';
@@ -12,9 +13,15 @@ let footprint;
 
 // A herd shares its static silhouette. Only the visible close-ups borrow rigs.
 // The first rig also bakes the distant geometry and then returns to the pool.
+function pool(key, low) {
+  const id = low ? key + ':low' : key;
+  if (!species.has(id)) species.set(id, { low, free: [], far: null });
+  return species.get(id);
+}
+
 function takeRig(key, cache) {
   if (cache.free.length) return cache.free.pop();
-  const rig = makeAnimal(key);
+  const rig = makeAnimal(key, cache.low);
   curveObject(rig.root);
   return rig;
 }
@@ -57,8 +64,8 @@ function markerMaterial(kind) {
 
 // Positions are already in the player's local copy of the wrapped world.
 export function wildlifeView(scene, key) {
-  if (!species.has(key)) species.set(key, { free: [], far: null });
-  const cache = species.get(key);
+  const smooth = key === 'red' || key === 'sand' || key === 'tide';
+  let cache;
   const pivot = new Group();
   pivot.name = 'fauna:' + key;
   const normalScale = key === 'horn' ? .79 : .82;
@@ -83,6 +90,15 @@ export function wildlifeView(scene, key) {
     // Keep the boss's windup and attack visible beyond the herd's rig budget.
     const distant = titan ? range > (silhouette?.parent ? 30 : 34)
       : !detail || range > (silhouette?.parent ? 14 : 16);
+    // Only the three high-poly species have a second tessellation. Never
+    // return a low rig to the full-detail pool after an automatic promotion.
+    const low = smooth && G.renderTier === 'low';
+    if (cache?.low !== low) {
+      releaseRig();
+      silhouette?.removeFromParent();
+      silhouette = null;
+      cache = pool(key, low);
+    }
     if (distant) {
       if (!cache.far) {
         animal ??= takeRig(key, cache);
@@ -148,5 +164,17 @@ export function wildlifeView(scene, key) {
     if (pivot.parent) pivot.removeFromParent();
   }
 
-  return { show, hide };
+  // Cull only the body during the unshadowed surface pass. The attack
+  // indicators, contact shadow and sprite halo have independent extents.
+  function cull({ box, eye, frustum, hidden }) {
+    if (!pivot.parent || !pivot.visible) return;
+    const body = animal?.root ?? silhouette;
+    if (!body?.visible || body.parent !== pivot) return;
+    box.setFromObject(body);
+    if (box.isEmpty() || frustum.intersectsBox(bendBounds(box, eye).expandByScalar(.08))) return;
+    hidden.push(body);
+    body.visible = false;
+  }
+
+  return { show, hide, cull };
 }

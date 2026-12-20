@@ -66,3 +66,41 @@ test('low tier packs all 16 source layers into 24 MiB and keeps height and norma
     assert.deepEqual([...nrh.image.data.slice(at*2,at*2+2)],[21,22]);
   }
 });
+
+test('bitmap packing releases each sheet before the next decode, even on readback failure', async t => {
+  const before = G.settings.quality;
+  const saved = {createImageBitmap:globalThis.createImageBitmap, fetch:globalThis.fetch, document:globalThis.document};
+  t.after(() => {
+    G.settings.quality = before;
+    for (const [name, value] of Object.entries(saved))
+      if (value === undefined) delete globalThis[name]; else globalThis[name] = value;
+  });
+  G.settings.quality = 'low';
+  const events = [], progress = [];
+  let reads = 0, fail = false;
+  globalThis.fetch = async url => ({blob:async () => url.includes('nrh') ? 'normal' : 'color'});
+  globalThis.createImageBitmap = async (name, options) => {
+    events.push('load '+name);
+    assert.deepEqual(options, {resizeWidth:512, resizeHeight:8192, resizeQuality:'medium'});
+    return {width:512, close:() => events.push('close '+name)};
+  };
+  const data = new Uint8Array(512*512*4);
+  const ctx = {
+    drawImage(image, x, y, w, h) {
+      assert.deepEqual([x,y,w,h],[0,(reads++ % NLAYERS)*512,512,512]);
+      if (fail) throw new Error('readback');
+    },
+    getImageData:() => ({data}),
+  };
+  globalThis.document = {createElement:() => ({getContext:() => ctx})};
+  await loadTerrainTextures(p => progress.push(p));
+  assert.deepEqual(events,['load color','close color','load normal','close normal']);
+  assert.equal(reads,2*NLAYERS);
+  assert.equal(progress[0],0);
+  assert.equal(progress.at(-1),1);
+  assert.ok(progress.every((p, i) => !i || progress[i-1]<=p));
+  fail = true;
+  events.length = 0;
+  await assert.rejects(loadTerrainTextures(),/readback/);
+  assert.deepEqual(events,['load color','close color']);
+});

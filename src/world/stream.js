@@ -2,26 +2,32 @@
 // the cache. Changing direction or teleporting cancels obsolete work.
 import { CS, NC, wdelta, wrapi } from '../core/constants.js';
 
-const LOAD = 8, KEEP = 10;
+// The closest unloaded tile at six rings is 80 m from a chunk corner.
+// The coarse landscape already covers the ground beyond 50 m.
+const LOAD = 8, LOW_LOAD = 6;
+export const LOW_VIEW = LOW_LOAD*CS - CS/2;
 export class SurfaceStream {
   constructor(renderer) {
     this.renderer = renderer;
     this.live = new Set();
     this.todo = [];
   }
-  plan(x,z) {
+  plan(x,z,low=false) {
+    const load = low ? LOW_LOAD : LOAD;
     const cx = Math.floor(wrapi(x)/CS), cz = Math.floor(wrapi(z)/CS);
-    if (this.cx === cx && this.cz === cz) return;
+    if (this.cx === cx && this.cz === cz && this.load === load) return;
+    this.load = load;
     this.cx = cx; this.cz = cz;
+    const keep2 = ((load + (low ? 1 : 2))*CS)**2;
     const mx = (cx+.5)*CS, mz = (cz+.5)*CS;
     for (const c of this.live) {
       const dx = wdelta((c.cx+.5)*CS,mx), dz = wdelta((c.cz+.5)*CS,mz);
-      if (dx*dx + dz*dz > (KEEP*CS)**2) this.release(c);
+      if (dx*dx + dz*dz > keep2) this.release(c);
     }
     this.todo.length = 0;
-    for (let dz=-LOAD; dz<=LOAD; dz++) for (let dx=-LOAD; dx<=LOAD; dx++) {
+    for (let dz=-load; dz<=load; dz++) for (let dx=-load; dx<=load; dx++) {
       const d2 = dx*dx + dz*dz;
-      if (d2 > LOAD*LOAD) continue;
+      if (d2 > load*load) continue;
       const k = ((cz+dz+NC)%NC)*NC + (cx+dx+NC)%NC;
       const c = this.renderer.chunks[k];
       if (!this.live.has(c)) this.todo.push({c,d2});
@@ -73,7 +79,7 @@ export class SurfaceStream {
   tick(x,z,riding=false,low=false,edited=false) {
     const previous = this.deferred;
     this.cancelIdle();
-    this.plan(x,z);
+    this.plan(x,z,low);
     // On a distant restore prime the first visible terrain ring as well.
     const immediate = this.live.size ? 2 : 12;
     const end = performance.now() + 5;
@@ -82,9 +88,9 @@ export class SurfaceStream {
       // Spread the outer rim across frames while driving. Allow two
       // rebuilds when the rover catches up, then the full budget nearer in.
       const job = this.todo.at(-1), d2 = job.d2;
-      if (low && d2 > 36) {
+      if (low && d2 > 25) {
         if (count) break;
-        if (previous !== job && (edited || (d2 > 49 && globalThis.requestIdleCallback))) {
+        if (previous !== job && (edited || globalThis.requestIdleCallback)) {
           this.defer(job);
           break;
         }

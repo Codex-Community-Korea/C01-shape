@@ -8,7 +8,7 @@ import {makeSand} from './sand.mjs'
 import {makeTitan} from './titan.mjs'
 
 const builders={
-  horn: makeHorn, frost: makeWild, coal: makeWild, whisker: makeWhisker,
+  horn: makeHorn, frost: ()=>makeWild('frost'), coal: ()=>makeWild('coal'), whisker: makeWhisker,
   red: makeRed, tide: makeTide, sand: makeSand, titan: makeTitan
 }
 
@@ -17,9 +17,9 @@ const builders={
 const reflection=new T.Matrix4().makeScale(-1,1,1)
 const temp=new T.Matrix4()
 
-export function makeAnimal(id){
+export function makeAnimal(id,low=false){
   if(!Object.hasOwn(builders,id))throw new RangeError('Unknown species '+id)
-  const rig=builders[id](id)
+  const rig=builders[id](low)
   const root=new T.Group(), parts=new Map(), singles=[], batches=[]
   root.name=id
   rig.root.updateMatrixWorld(true)

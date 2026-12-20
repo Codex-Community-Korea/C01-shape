@@ -94,16 +94,18 @@ function shell(parent,m,...sections) {
   return mesh(parent,pressing(loops),m);
 }
 
-function wheelAssembly(){
+function wheelAssembly(coarse=false){
   const wheel=new T.Group();
-  const lathe=profile=>new T.LatheGeometry(profile.map(([r,x])=>new T.Vector2(r,x)),28).rotateZ(-Math.PI/2);
-  const axle=(m,r,l)=>mesh(wheel,new T.CylinderGeometry(r,r,l,20).rotateZ(Math.PI/2),m);
+  const lathe=profile=>new T.LatheGeometry(profile.map(([r,x])=>new T.Vector2(r,x)),coarse?14:28).rotateZ(-Math.PI/2);
+  const axle=(m,r,l)=>mesh(wheel,new T.CylinderGeometry(r,r,l,coarse?10:20).rotateZ(Math.PI/2),m);
   // Forged rim around a recessed drive motor. A single painted vane
   // shows the true rotation between repeating tread blocks.
   axle(dark,.238,.259);
-  axle(iron,.135,.359);
+  if(!coarse)axle(iron,.135,.359);
   axle(steel,.117,.386);
-  mesh(wheel,lathe([[.202,-.126],[.214,-.193],[.232,-.206],[.251,-.206],[.261,-.182],
+  mesh(wheel,lathe(coarse?
+    [[.202,-.126],[.232,-.206],[.261,-.206],[.261,.206],[.232,.206],[.202,.126],[.202,-.126]]:
+    [[.202,-.126],[.214,-.193],[.232,-.206],[.251,-.206],[.261,-.182],
     [.261,.182],[.251,.206],[.232,.206],[.214,.193],[.202,.126],[.202,-.126]]),steel);
   const pitch=2*Math.PI/5;
   for(const s of [-1,1])for(let i=0;i<5;i++){
@@ -120,12 +122,14 @@ function wheelAssembly(){
     if(Math.abs(x)>.19 && r>.2 && y*dy+z*dz>.98*r)return amber.color;
     return tint.fromBufferAttribute(metal,i);
   });
-  const rubber=lathe([[.25,-.176],[.269,-.217],[.303,-.216],[.334,-.199],[.387,-.215],[.426,-.179],
+  const rubber=lathe(coarse?
+    [[.25,-.176],[.269,-.217],[.387,-.215],[.426,-.179],[.426,.179],[.387,.215],[.269,.217],[.25,.176],[.25,-.176]]:
+    [[.25,-.176],[.269,-.217],[.303,-.216],[.334,-.199],[.387,-.215],[.426,-.179],
     [.426,.179],[.387,.215],[.334,.199],[.303,.216],[.269,.217],[.25,.176],[.25,-.176]]).toNonIndexed();
   rubber.deleteAttribute('uv');
   // Chevron pitch matches the printed tracks. Keep the outer corners on
   // the .46 m rolling arc sampled by poseSuspension, including at full lock.
-  const tread=pressing([-.217,-.175,0,.175,.217].map(x=>{
+  const tread=pressing((coarse?[-.217,0,.217]:[-.217,-.175,0,.175,.217]).map(x=>{
     const a=.09-Math.abs(x)*.84, r=Math.abs(x)>.2?.437:.46;
     const point=(rad,angle)=>[x,rad*Math.cos(angle),rad*Math.sin(angle)];
     return [point(.368,a-.226),point(.368,a+.226),point(r,a+.164),point(r,a),point(r,a-.164)];
@@ -148,10 +152,10 @@ function wheelAssembly(){
 
 // The inboard fork carries a close-fitting mudguard. It travels with the
 // steering knuckle and suspension, independent of the spinning wheel.
-function wheelGuard(){
+function wheelGuard(coarse=false){
   const fork=new T.Group();
   const arch=(m,x0,x1,r0,r1)=>{
-    const loops=[-.88,-.54,-.2,.2,.54,.88].map(a=>{
+    const loops=(coarse?[-.88,-.29,.29,.88]:[-.88,-.54,-.2,.2,.54,.88]).map(a=>{
       const point=(x,r)=>[x,r*Math.cos(a),r*Math.sin(a)];
       return [point(x0,r0),point(x0,r1),point(x1,r1),point(x1,r0)];
     });
@@ -167,15 +171,26 @@ function wheelGuard(){
   // The yoke straddles the tyre shoulder with a small running clearance.
   for(const s of [-1,1])for(const z of [-1,1]){
     box(fork,iron,s*.230,.238,z*.104,.022,.541,.057).rotateX(z*.412);
-    box(fork,steel,s*.206,.464,z*.199,.067,.078,.091).rotateX(z*.412);
+    if(!coarse)box(fork,steel,s*.206,.464,z*.199,.067,.078,.091).rotateX(z*.412);
   }
-  tube(fork,dark,[.177,0,0],[.235,0,0],.104,16);
-  tube(fork,steel,[.232,0,0],[.242,0,0],.081,12);
-  tube(fork,dark,[.239,0,0],[.245,0,0],.038,6);
+  tube(fork,dark,[.177,0,0],[.235,0,0],.104,coarse?8:16);
+  tube(fork,steel,[.232,0,0],[.242,0,0],.081,coarse?8:12);
+  if(!coarse)tube(fork,dark,[.239,0,0],[.245,0,0],.038,6);
   batch(fork,enamel);
   const g=fork.children[0].geometry, paint=g.attributes.color, tint=new T.Color();
   shade(g,(x,y,z,i)=>tint.fromBufferAttribute(paint,i).lerp(regolith,Math.max(0,Math.abs(z)-.24)*1.3));
   return fork;
+}
+
+// Key by shared geometry, so all six wheels still batch by finish and
+// the demo can repaint them. ContactGrid always sees the original meshes.
+const wheelParts=new WeakMap();
+let lowWheel,lowGuard;
+export function roverDetail(part) {
+  const finish=wheelParts.get(part.geometry);
+  if(!finish)return;
+  const joint=finish===enamel ? (lowGuard??=wheelGuard(true)) : (lowWheel??=wheelAssembly(true));
+  return joint.children.find(o=>o.material===finish).geometry;
 }
 
 // Small fasteners and seals sit outside the original pressings. Keep them
@@ -184,6 +199,7 @@ function attachTrim(parent,kit){
   batch(kit,enamel);
   const trim=kit.children[0];
   trim.userData.noContact=true;
+  trim.userData.roverTrim=true;
   parent.add(trim);
 }
 
@@ -337,6 +353,7 @@ export function roverModel() {
     cargo.push(can);
   }
   const wheel=wheelAssembly(), guard=wheelGuard();
+  for(const part of [...wheel.children,...guard.children])wheelParts.set(part.geometry,part.material);
   for(const s of [-1,1]) for(let i=-1;i<=1;i++){
     const mount=new T.Group(), roll=wheel.clone(), fork=guard.clone();
     // Each rim is clocked differently on its axle. Keep the tyre, contact

@@ -6,12 +6,12 @@ export function orbitSize(width,height,pixelRatio,tier,scale=1,limit=8192) {
   if (!(width>0 && height>0)) return null;
   const low=tier==='low', pixels=width*height;
   const hud=Math.min(pixelRatio || 1,1.75,Math.sqrt(3100000/pixels));
-  const factor=Number.isFinite(scale)?Math.max(.6,Math.min(1,scale)):1;
+  const factor=Number.isFinite(scale)?Math.max(.5,Math.min(1,scale)):1;
   const cap=low?1280*720:tier==='medium'?1920*1080:3100000;
   // A very wide or tall aspect can hit a single-axis GPU limit before
   // the area limit. Keep CSS projection and the 2D HUD independent.
   const bound=limit/Math.max(width,height);
-  const dpr=Math.min(hud,low?1:1.75,Math.sqrt(cap/pixels),bound);
+  const dpr=Math.min(hud,low?.8:1.75,Math.sqrt(cap/pixels),bound);
   const limitOutput=tier==='medium'||low||factor<1||bound<1;
   const w=Math.max(1,Math.floor(width*dpr*factor)), h=Math.max(1,Math.floor(height*dpr*factor));
   return {
@@ -37,18 +37,28 @@ export function fitOrbit(renderer,target,ldr,size,sharedOutput=false) {
     target.texture.minFilter=mips?LinearMipmapLinearFilter:LinearFilter;
   }
   target.setSize(w,h);
-  ldr.setSize(w,h);
+  // Low goes straight from the tone pass to the canvas. On a survey the
+  // landing canvas can be much larger, so keep tone mapping at flight size.
+  const direct=low && (!sharedOutput || canvas.width*canvas.height<=w*h);
+  ldr.setSize(direct?1:w,direct?1:h);
+  return direct;
 }
 
+const hullKeys=new WeakMap();
 export function fitScene(scene) {
   const low=scene.userData.lowPower;
   scene.userData.deckReflection?.(!low);
-  const shadow=scene.children.find(o=>o.isDirectionalLight && o.castShadow)?.shadow;
-  const side=low?512:1024;
-  if (shadow && shadow.mapSize.x!==side) {
-    shadow.dispose();
-    shadow.map=null;
-    shadow.mapSize.set(side,side);
+  scene.userData.beltDetail?.(low);
+  // The hull already carries baked occlusion. Omit the entire extra hull
+  // draw on low, and restore only the shadow caster registered by the rig.
+  const sun=hullKeys.get(scene) ?? scene.children.find(o=>o.isDirectionalLight && o.castShadow);
+  if (sun) {
+    hullKeys.set(scene,sun);
+    sun.castShadow=!low;
+    if(low && sun.shadow.map) {
+      sun.shadow.dispose();
+      sun.shadow.map=sun.shadow.mapPass=null;
+    }
   }
 }
 

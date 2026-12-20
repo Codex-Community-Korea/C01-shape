@@ -102,14 +102,15 @@ export class Post {
     this.raysStrength = null;
     this.skyExposure = 1;
     const size = renderer.getSize(new THREE.Vector2());
-    // Keep HDR through tone mapping on every tier. Only the scene needs depth.
+    // RGBA8 is renderable on every WebGL2 device. Only the scene needs depth.
+    const type = G.renderBudget?.hdr === false ? THREE.UnsignedByteType : THREE.HalfFloatType;
     this.beauty = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType, resolveDepthBuffer: false,
+      type, resolveDepthBuffer: false,
     });
     this.scenePass = new RenderPass(scene, camera);
     this.settlement = new SettlementView();
     this.chunkView = new ChunkView();
-    this.shaded = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.shaded = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
     this.mapped = this.shaded.clone();
     this.output = new OutputPass();
     this.toneOnly = this.output.material.fragmentShader;

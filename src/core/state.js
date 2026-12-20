@@ -11,7 +11,11 @@ export const G = {
   settings: { sens: 1, volume: 0.8, music: 0.6, sfx: 0.9, quality: 'auto', invertY: false },
   // A render profile is session state. Never persist its temporary fallback.
   renderBudget: null,
-  get renderTier() { return this.settings.quality==='auto' ? this.renderBudget?.tier??'medium' : this.settings.quality; },
+  get renderTier() {
+    // Keep a saved high setting intact when running on a less capable device.
+    if (this.renderBudget?.hdr === false) return 'low';
+    return this.settings.quality==='auto' ? this.renderBudget?.tier??'medium' : this.settings.quality;
+  },
   get renderScale() { return this.settings.quality==='auto' ? this.renderBudget?.scale??1 : 1; },
   // systems (assigned in main.js)
   world: null, chunks: null, scene: null, camera: null, renderer: null, post: null, sky: null, water: null,

@@ -4,14 +4,14 @@ const {sin,cos,PI}=Math
 const point=(...xyz)=>new T.Vector3(...xyz)
 
 // The raised whorl thickens towards the mouth and follows the shell dome.
-function whorl(){
+function whorl(low){
   const path=[]
   for(let i=0;i<=112;i++){
     const u=i/112, a=4.02+(u-1)*4*PI, r=.036+.608*u**1.34
     path.push(point(r*cos(a),r*sin(a),.525*Math.sqrt(1-(r/.79)**2)))
   }
   const curve=new T.CatmullRomCurve3(path)
-  const g=new T.TubeGeometry(curve,112,1,12,false)
+  const g=new T.TubeGeometry(curve,low?64:112,1,low?8:12,false)
   const {position,normal,uv}=g.attributes, colors=[]
   const aqua=new T.Color(0x25bfc2), iris=new T.Color(0x857ad9), milk=new T.Color(0xffe8cd)
   for(let i=0;i<position.count;i++){
@@ -29,8 +29,8 @@ function whorl(){
 }
 
 // A scalloped web joins the soft digits. The pearly fringe is part of the skin.
-function web(){
-  const g=new T.SphereGeometry(1,32,16), p=g.attributes.position, colors=[]
+function web(low){
+  const g=new T.SphereGeometry(1,low?20:32,low?10:16), p=g.attributes.position, colors=[]
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
     const lobe=.5-.5*cos(3.6*PI*z)
@@ -45,8 +45,10 @@ function web(){
   return g
 }
 
-export function makeTide(){
-  const root=new T.Group(), sphere=new T.SphereGeometry(1,20,12), bead=new T.SphereGeometry(1,10,8)
+export function makeTide(low=false){
+  const root=new T.Group()
+  const sphere=new T.SphereGeometry(1,low?12:20,low?8:12)
+  const bead=new T.SphereGeometry(1,low?6:10,low?4:8)
   function add(parent,obj,x=0,y=0,z=0){
     parent.add(obj)
     obj.position.set(x,y,z)
@@ -65,7 +67,7 @@ export function makeTide(){
   }
   function arc(parent,m,r,...nodes){
     const path=new T.CatmullRomCurve3(nodes.map(n=>point(...n)))
-    part(parent,new T.TubeGeometry(path,10,r,8,false),m)
+    part(parent,new T.TubeGeometry(path,low?6:10,r,low?6:8,false),m)
     oval(parent,m,...nodes.at(-1),r,r,r)
   }
   const glaze=(color,roughness=.4,metalness=.08,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra})
@@ -82,7 +84,7 @@ export function makeTide(){
   oval(face,lip,0,-.102,.168,.361,.184,.269)
   shell.rotation.y=.34
   oval(shell,abyss,0,0,0,.792,.766,.526)
-  const ridge=whorl(), fin=web(), limbs=[], feelers=[], curls=[]
+  const ridge=whorl(low), fin=web(low), limbs=[], feelers=[], curls=[]
   for(const s of [-1,1]){
     const side=group(shell)
     side.rotation.y=s===1?0:PI

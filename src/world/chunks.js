@@ -11,7 +11,7 @@ import { curveMaterial } from '../render/curve.js';
 import { buildOutcrops } from '../render/outcrops.js';
 import { studyOn } from '../study.js';
 
-import { SurfaceStream } from './stream.js';
+import { LOW_VIEW, SurfaceStream } from './stream.js';
 import { finishSteps } from './terrain-work.js';
 import { Horizon } from '../render/horizon.js';
 
@@ -68,9 +68,22 @@ export class ChunkRenderer {
   buildSmooth(d) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 3));
     g.setAttribute('aMat', new THREE.BufferAttribute(d.mat, 3));
-    g.setAttribute('aLit', new THREE.BufferAttribute(d.lit, 3));
+    if (G.renderTier === 'low') {
+      // Keep exact Float32 contact positions and triangle IDs. Only the
+      // solid batch has unit-range sky/block/AO (foliage also stores tags).
+      const normals = new Int16Array(d.nor.length);
+      const light = new Uint8ClampedArray(d.lit.length);
+      for (let i=0; i<normals.length; i++) {
+        normals[i] = Math.round(d.nor[i]*32767);
+        light[i] = d.lit[i]*255;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(normals, 3, true));
+      g.setAttribute('aLit', new THREE.BufferAttribute(new Uint8Array(light.buffer), 3, true));
+    } else {
+      g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 3));
+      g.setAttribute('aLit', new THREE.BufferAttribute(d.lit, 3));
+    }
     return g;
   }
   buildDeco(d) {
@@ -223,7 +236,9 @@ export class ChunkRenderer {
   place(fx, fz, viewDist = VIEW, shadowDist = 44) {
     if (this.stream) {
       const playing = G.mode === 'play';
-      this.stream.tick(fx,fz,playing && G.expedition?.riding,playing && G.renderTier === 'low',this.edited);
+      const low = playing && G.renderTier === 'low' && !G.photoCam && !G.filmMode && !G.testSettlement?.shot;
+      if (low) viewDist = Math.min(viewDist, LOW_VIEW);
+      this.stream.tick(fx,fz,playing && G.expedition?.riding,low,this.edited);
       this.edited = false;
       this.horizon.update(fx,fz);
     }

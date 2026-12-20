@@ -1,10 +1,11 @@
 // The terrain reflection scene contains air, ground and solar haze, without
 // the tiny sun core or stars. A smaller probe is enough on the low profile.
 import * as T from 'three';
+import { G } from '../core/state.js';
 
 const SIZE = 128, LAST = 5;
 const options = {
-  type:T.HalfFloatType, colorSpace:T.LinearSRGBColorSpace,
+  colorSpace:T.LinearSRGBColorSpace,
   minFilter:T.LinearMipmapLinearFilter, depthBuffer:false,
 };
 
@@ -61,8 +62,9 @@ export class SurfaceProbe {
     // for the wider solid angle covered by each low-tier sample.
     const TAPS = low ? 12 : 48;
     this.taps = Array.from({length:LAST},(_,i)=>weights(i+1,TAPS));
-    this.source = new T.WebGLCubeRenderTarget(SIZE,{...options,generateMipmaps:true});
-    this.out = new T.WebGLCubeRenderTarget(SIZE,{...options,generateMipmaps:false});
+    const type = G.renderBudget?.hdr === false ? T.UnsignedByteType : T.HalfFloatType;
+    this.source = new T.WebGLCubeRenderTarget(SIZE,{...options,type,generateMipmaps:true});
+    this.out = new T.WebGLCubeRenderTarget(SIZE,{...options,type,generateMipmaps:false});
     const texture = this.out.texture;
     texture.isPMREMTexture = true;
     for (let level=0; level<=LAST; level++) {

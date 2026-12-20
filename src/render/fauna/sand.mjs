@@ -3,10 +3,10 @@ import * as T from 'three'
 const {sin,cos,PI}=Math
 const tau=PI*2
 
-export function makeSand(){
+export function makeSand(low=false){
   const root=new T.Group()
-  const sphere=new T.SphereGeometry(1,16,12)
-  const small=new T.SphereGeometry(1,8,6)
+  const sphere=new T.SphereGeometry(1,low?10:16,low?8:12)
+  const small=new T.SphereGeometry(1,low?6:8,low?4:6)
   const paint=(color,roughness=.55,emissive=0)=>new T.MeshStandardMaterial({color,roughness,emissive,metalness:.055})
   const skin=paint(0xffffff,.45)
   skin.vertexColors=true
@@ -86,7 +86,7 @@ export function makeSand(){
   // Dark filter bed with two staggered rings of flexible lamellae.
   pod(head,plum,0,0,.378,.538,.538,.164)
   const throat=group(head,0,0,.536)
-  pod(throat,resin,0,0,0,1,1,1,new T.TorusGeometry(.194,.028,8,24))
+  pod(throat,resin,0,0,0,1,1,1,new T.TorusGeometry(.194,.028,low?6:8,low?16:24))
   pod(throat,ink,0,0,.004,.169,.169,.032)
   pod(throat,ember,0,0,.035,.079,.093,.028)
   for(let i=0;i<36;i++){
@@ -142,6 +142,7 @@ export function makeSand(){
       dust.setMatrixAt(i,particle.matrix)
     }
     dust.instanceMatrix.needsUpdate=true
+    if(dust.boundingBox)dust.computeBoundingBox()
   }
   animate(0)
   return {root,animate}

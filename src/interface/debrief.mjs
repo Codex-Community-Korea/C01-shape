@@ -10,7 +10,7 @@ function homecoming(ground){
   const e=ground?.economy
   const buildings=e?.buildings?.length??0
   const samples=ground?.expedition?.returned?.length??0
-  const observed=ground?.nature?.observed
+  const observed=Number(!!ground?.nature?.observed)+(ground?.nature?.records?.filter(r=>r.observed).length??0)
   const green=Math.round((e?.green??0)*100)
   const message=[
     '기체를 고친 그날의 발자국이 아직 보일까요?',
@@ -18,11 +18,11 @@ function homecoming(ground){
     '화성 거주동에서 두 사람이 손을 흔들고 있어요.',
     green?'화성에 남겨 둔 온실이 초록빛으로 물들고 있어요.':'곧 화성 온실에서 첫 싹이 돋을 거예요.'
   ][buildings]
-  const cargo=observed?'붉은판등의 두 겹 허물이 찍힌 사진을 지구로 전송했다.':
+  const cargo=observed?'화성 생물 '+observed+'종의 관찰 일지를 지구로 전송했다.':
     samples?'화성에서 모은 시료의 분석 기록을 지구로 전송했다.':'루미가 창 너머 푸른 바다를 처음으로 촬영했다.'
   return `<div class="db-story"><b>루미</b> “${message}” <span>${cargo}</span></div>
     <div class="db-log"><b>화성 원정 기록</b><span>시설 ${buildings}곳</span><span>녹화 ${green}%</span>
-    <span>시료 반납 ${samples}개</span><span>붉은판등 ${observed?'관찰 완료':'미관찰'}</span></div>`
+    <span>시료 반납 ${samples}개</span><span>생물 ${observed}/7</span><span>궤도 신호 ${ground?.signals??0}/3</span></div>`
 }
 
 function briefing(r){

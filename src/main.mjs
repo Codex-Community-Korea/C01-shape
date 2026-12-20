@@ -10,6 +10,7 @@ import {createReturn} from './campaign/return.mjs'
 import {createTraining} from './race/training.mjs'
 import {createFlightAudio} from './race/audio.mjs'
 import {createOrbit} from './art/earth.mjs'
+import {createApproach} from './art/approach.mjs'
 import {createFlightHud} from './interface/flight-hud.mjs'
 import {hangar} from './interface/hangar.mjs'
 import {debrief} from './interface/debrief.mjs'
@@ -28,11 +29,12 @@ const journey=createJourney(storage)
 const hud=createFlightHud(), training=createTraining()
 const cockpit=createFlightAudio()
 let aligned=false
+let approach,signals=0
 let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromResult=false
 const loadout=()=>practice?{engine:0,gyro:0,shield:0,missile:1}:world.work.economy.upgrades
 let lastSave=-Infinity,lastStamp='',saveWarning=''
 function saveProgress(data,manual=false){
-  const ok=journey.save(data)
+  const ok=journey.save(data&&{...data,signals})
   const msg=journey.status()
   if(manual||(!ok&&saveWarning!==msg))toast(msg)
   saveWarning=ok?'':msg
@@ -52,6 +54,7 @@ function checkpoint(manual=false){
 function enter(mode){
   close()
   const saved=journey.start(mode)
+  signals=Number.isInteger(saved?.signals)&&saved.signals>=0&&saved.signals<=3?saved.signals:0
   voyage=createReturn(saved)
   practice=fromResult=false
   selected=voyage.link.summary().last?.index??0
@@ -80,9 +83,9 @@ function enter(mode){
   if(!journey.active){home();return}
   world.reset()
   if(mode==='quick'){act('skip');return}
-  change('descent',title)
-  el('cineText').textContent='루미　/　대기권 진입. 착륙 지점을 탐색합니다.'
-  radio.play('launch')
+  approach??=createApproach({radio})
+  approach.reset(selected)
+  change('approach',approach)
 }
 const renderer=new WebGLRenderer({canvas,antialias:true,alpha:false})
 let stage='intro', screen=title, modal='', low=matchMedia('(pointer:coarse)').matches
@@ -105,6 +108,7 @@ function change(next,target){
   controls.clear()
   touch.clear()
   hud.show(stage==='flight')
+  approach?.show(stage==='approach')
   if(stage!=='flight')cockpit.update(null)
   show('intro',stage==='intro')
   show('hud',stage==='surface')
@@ -130,6 +134,7 @@ function close(){
   controls.pause(false)
   touch.clear()
   hud.clear()
+  approach?.clear()
   canvas.focus({preventScroll:true})
 }
 function rows(items){
@@ -141,11 +146,12 @@ function open(name){
   controls.pause(true)
   touch.clear()
   hud.clear()
+  approach?.clear()
   const back=button('close','돌아가기','Esc')
   if(name==='hangar')hangar(selected,loadout(),practice,training.startGate)
   if(name==='result'){
     const summary=voyage.link.summary()
-    debrief(summary.last,summary,practice?null:world.checkpoint(),practice?'':saveWarning)
+    debrief(summary.last,summary,practice?null:{...world.checkpoint(),signals},practice?'':saveWarning)
   }
   if(name==='slots')slots(journey)
   if(name==='new'||name==='quick')slots(journey,name)
@@ -273,7 +279,16 @@ function tick(dt){
   const f=input()
   elapsed+=dt
   time+=dt
-  if(stage==='descent'){
+  if(stage==='approach'){
+    const result=approach.step(f,dt)
+    signals=result.signals
+    if(f.pressed.has('Space'))act('skip')
+    else if(result.done){
+      change('descent',title)
+      el('cineText').textContent='루미　/　궤도 신호 '+signals+'개 수신. 비상 착륙 지점을 탐색합니다.'
+      radio.play('launch')
+    }
+  }else if(stage==='descent'){
     if(f.pressed.has('Space'))act('skip')
     else if(elapsed>=5.6){change('surface',world);world.land(false);checkpoint();radio.play('land')}
     else if(elapsed>=2){
@@ -298,6 +313,7 @@ function tick(dt){
 }
 function render(){
   if(screen===title)title.update(time,stage==='descent'?(elapsed/2)**2:0)
+  else if(screen===approach)approach.render(time,low)
   else if(screen===orbit){
     orbit.render(voyage.link,time,low,arrival/3)
     hud.update(voyage.link,practice,arrival)
@@ -305,8 +321,8 @@ function render(){
   }
   else world.render(time)
   renderer.render(screen.scene,screen.camera)
-  radio.update({stage:stage==='flight'?'orbit':stage,time,paused:!!modal,
-    thrust:stage==='descent'?1:0,
+  radio.update({stage:stage==='flight'||stage==='approach'?'orbit':stage,time,paused:!!modal,
+    thrust:stage==='descent'?1:stage==='approach'?Math.min(approach.snapshot().speed/190,1):0,
     ...(stage==='surface'?world.audio():{})})
 }
 function frame(now){
@@ -327,7 +343,7 @@ function snapshot(){
   const r=voyage.link.race
   return {ready,stage,modal,low,mode:journey.mode,saveStatus:journey.status(),paused:!!modal,response:tune.response,...world?.snapshot(),
     practice,selected,arrival,flight:r&&{gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},
-    wins:voyage.link.summary().wins}
+    signals,approach:stage==='approach'?approach.snapshot():null,wins:voyage.link.summary().wins}
 }
 window.addEventListener('pagehide',()=>checkpoint())
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint()})

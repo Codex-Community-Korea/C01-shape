@@ -43,15 +43,20 @@ test('매입 조명은 두 칸 사이에만 생성되고 독립 조명은 원래
   }
 });
 
-test('청크 경계와 행성 경계에서 두 패널이 이어지고 채굴 후 절단면을 복원한다',{
+const cpuOptions={
   skip:!module.registerHooks && 'Vite 리소스 확인에는 Node 22.15 이상이 필요합니다'
-},async t=>{
+};
+function setupWorld(t) {
   process.env.STARFALL_WIDTH='288';
   const hooks=module.registerHooks({load(url,context,next) {
     if(url.endsWith('/orbit/binary.js')) return {format:'module',shortCircuit:true,source:'export const data={},bin=()=>{};'};
     return next(url,context);
   }});
   t.after(()=>hooks.deregister());
+}
+
+test('청크 경계와 행성 경계에서 두 패널이 이어지고 채굴 후 절단면을 복원한다',cpuOptions,async t=>{
+  setupWorld(t);
   const {World}=await import('../src/world/world.js');
   const {CS,W}=await import('../src/core/constants.js');
   const {buildProps}=await import('../src/render/props.js');
@@ -68,4 +73,43 @@ test('청크 경계와 행성 경계에서 두 패널이 이어지고 채굴 후
     w.set(x+1,31,8,B.AIR);
     assert.equal(count(left),free);
   }
+});
+
+test('저사양 건축 청크는 조명 16단계를 보존하고 식물이 섞이면 원래 속성을 쓴다',cpuOptions,async t=>{
+  setupWorld(t);
+  const {World}=await import('../src/world/world.js');
+  const {ChunkRenderer}=await import('../src/world/chunks.js');
+  const {buildProps}=await import('../src/render/props.js');
+  const {G}=await import('../src/core/state.js');
+  const quality=G.settings.quality;
+  t.after(()=>G.settings.quality=quality);
+  const w=new World(), skin=part(0);
+  for(let i=0;i<16;i++) {
+    const x=1+4*(i%4), z=1+4*(i>>2);
+    w.setRaw(x,31,z,B.PANEL);
+    w.lighting.set(w.idx(x,32,z),(i<<4)|(15-i));
+  }
+  const attrs=quality=>{
+    G.settings.quality=quality;
+    return ChunkRenderer.prototype.buildDeco(buildProps(w,0,0,null,true).deco).attributes;
+  };
+  const low=attrs('low'), full=attrs('high');
+  assert.equal(low.position.count,16*skin.n);
+  const offset=[1.5,31.5,1.5];
+  for(let i=0;i<skin.pos.length;i++) {
+    assert.equal(low.position.array[i],Math.fround(skin.pos[i]+offset[i%3]));
+    assert.ok(low.normal.array[i]===skin.nor[i]);
+  }
+  assert.ok(low.aLit.normalized && low.aLit.array instanceof Uint8Array);
+  assert.ok(full.aLit.array instanceof Float32Array);
+  for(let i=0;i<low.aLit.count;i++) {
+    const level=Math.floor(i/skin.n);
+    assert.equal(low.aLit.getX(i),level/15);
+    assert.equal(low.aLit.getY(i),(15-level)/15);
+    assert.equal(low.aLit.getZ(i),1);
+  }
+  w.setRaw(1,32,1,B.ROSE);
+  const mixed=attrs('low');
+  assert.ok(mixed.position.count>low.position.count);
+  assert.ok(!mixed.aLit.normalized && mixed.aLit.array instanceof Float32Array);
 });

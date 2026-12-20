@@ -76,6 +76,10 @@ export function openFieldActions(ui){
 
   add('KeyM',G.routeAtlas?.survey?'주변 지도':'지도');
   if(!riding&&!G.buildings.ghost)add('KeyB','건설');
+  if(!riding&&!G.buildings.ghost&&G.noSave&&G.quests?.chapter?.key==='blue_mars'){
+    add('Enter','기후 코어 가동');
+    add('Period',G.quests.climate?.paving?'도로 포장 끄기':'도로 포장 켜기','평지·부두를 걸어서 포장');
+  }
   if(!G.buildings.ghost&&(!G.rally||!riding))add('KeyJ',G.rally?'기체 정비':'여정 사진');
   if(rover&&!G.buildings.ghost)add('KeyT','로버 탐사');
   if(!riding){

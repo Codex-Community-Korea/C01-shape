@@ -142,16 +142,10 @@ function onSurface({id, patched, terra}, view) {
     upgrade: { brick: 8, glass: 3, log: 2, panel: 4, iron_ore: 4, silica: 2, ice: 3, iron: 4, circuit: 1 },
     escape: { brick: 5, glass: 2, log: 3, fuel: 4, cell: 2, crystal: 3, ti_ore: 4 }
   }[id];
-  const rehearsal = terraIndex(id, terra);
-  // Give the unlimited city sandbox real hotbar stacks as well as free costs.
-  if (rehearsal === 5 && G.inv.unlimited) {
-    for (const key of ['regolith','brick','glass','panel','lamp']) {
-      G.inv.add(key, 64, {silent:true});
-    }
-  }
   for (const [key, count] of Object.entries({medkit:2, o2can:2, ...stock}))
     G.inv.add(key, count, { silent: true });
   G.dayTime = ready ? .402 : crashed ? .265 : .134;
+  const rehearsal = terraIndex(id, terra);
   const camp = G.testSettlement = installSettlement(id, rehearsal);
   const { cx, cz } = G.buildings.get('wreck');
   p.spawnAt(cx + 2, G.world.groundY(cx + 2, cz + 8) + 1.05, cz + 8);

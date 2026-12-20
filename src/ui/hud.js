@@ -28,6 +28,7 @@ import './build-menu.css';
 import { rallyCityDesign, rallySignalReady, inviteSettlers } from '../game/rally-colony.js';
 import { callsign, diagnosis, damageNames } from '../game/recovery.js';
 import { data as fleetArt } from '../orbit/binary.js';
+import { blueMars } from '../game/blue-mars.js';
 import { chapterPicker } from './chapter-select.js';
 import { CHAPTERS } from '../game/quests.js';
 import { MIN_POWER, REPAIR_COST, productionRate } from '../game/buildings.js';
@@ -1466,6 +1467,8 @@ export class UI {
       ['WASD / Shift','이동 / 달리기'],['Space','점프 · 길게 눌러 비행'],['물속 Space / Z','수면으로 / 잠수'],['왼쪽 버튼','선택한 도구 사용'],
       ['좌클릭 또는 우클릭','블록 설치 · 소모품 사용'],['1–9 / 휠','장비 선택'],
       ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),
+      ...(G.noSave && G.quests?.chapter?.key==='blue_mars'
+        ? [['Enter','기후 코어 가동'],['.','자동 도로 포장 켜기 / 끄기']] : []),
       ['F','수리 · 장착 · 시설 이용'],['E','루미 · 제작과 가방'],['B','건설 / 배치 취소'],['R / 우클릭','건물 회전 / 배치 취소'],
       ['J',G.mode==='title'?'기체 개조 또는 캠페인 사진':G.rally?'광물 추적 / 개조':'캠페인 사진'],['Q / M','광물 스캔 / 지도'],['C','드릴 Mk.III · 한 칸 / 3×3'],['V','시점 전환'],
       ['H / F1','조작법'],['Esc','일시정지 / 이전 화면']
@@ -1794,7 +1797,7 @@ export class UI {
       ...(hasSave?['마지막으로 저장한 화성 기지에서 재개합니다.　'+W+' × '+W+' m']:[]),
       '기체를 골라 화성으로 향합니다. 불시착하면 광물로 기체를 개조하세요.',
       '10개 항로에서 레이스, 자유 비행, 도킹을 연습합니다.',
-      '챕터별로 화성을 탐험하거나 자원 무제한으로 지형을 바꾸고 기지를 지어 보세요.'
+      '불시착부터 푸른 화성까지, 여섯 챕터에서 기지를 짓고 완성된 도시를 탐험하세요.'
     ];
     const hint=t.querySelector('.modeHint');
     const highlight=i=>{
@@ -1818,7 +1821,7 @@ export class UI {
       }
       this.closeAll(false);cb('classic');
     };
-    const body = chapterPicker(CHAPTERS, this.journeyStages(), i => {
+    const body = chapterPicker([...CHAPTERS,blueMars], i => {
       this.closeAll(false);
       cb('chapter', i);
     }, classic);

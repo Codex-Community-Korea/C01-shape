@@ -159,9 +159,27 @@ export class Player {
 
   resumeChapter() {
     this.respawn();
-    if (!G.buildings.get('hab')) { this.yaw=.15; this.pitch=-.1; }
+    // A wide view down the stepped avenue. Keep the normal safe spawn if
+    // a generated prop occupies the overlook on a different world size.
+    const hab=G.buildings.get('hab');
+    let wide=false;
+    if (has('blue_mars') && G.noSave) {
+      this.spawnAt(124.5,31,89.5);
+      this.yaw=0; this.pitch=-.36;
+      wide=true;
+    } else if (!hab) { this.yaw=.15; this.pitch=-.16; }
+    else {
+      const x=near(107.5,this.p.x), z=near(100.5,this.p.z);
+      const y=G.world.floorY(x,z)+1;
+      if (Math.abs(y-hab.y)<=3 && y>=G.water.level && !collides(G.world,x,y,z,HW,HH)
+          && Number.isFinite(support(G.world,x,y,z,HW))) {
+        this.spawnAt(x,y,z);
+        this.yaw=.095; this.pitch=-.21;
+        wide=true;
+      }
+    }
     this.bodyYaw=this.yaw+Math.PI;
-    this.camMode=0; this.camDist=5.2; this.camClose=false; this.hidden=false;
+    this.camMode=wide ? 1 : 0; this.camDist=wide ? 9.5 : 5.2; this.camClose=false; this.hidden=false;
     this.helmetPopped=has('breathable') && !has('first_breath_pending');
     this.maxO2=this.o2=has('o2tank') ? 200 : 100;
     const sin=Math.sin(this.yaw), cos=Math.cos(this.yaw);

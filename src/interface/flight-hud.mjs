@@ -1,9 +1,20 @@
-import {lockTarget} from '../race/race.mjs'
+import {lockTarget} from '../race/intercept.mjs'
+import {flightTick} from '../pilot/flight.mjs'
 import './flight.css'
 
 const pad=n=>String(n).padStart(2,'0')
 const failure={timeout:'제한 시간 초과',missed:'게이트 이탈'}
 const key=(name,label,title=label)=>'<button type="button" tabindex="-1" data-thrust="'+name+'" aria-label="'+title+'">'+label+'</button>'
+
+// The alert time is closest approach at current relative velocity. For a
+// lateral dodge with steering assist, compare the projected rock to the
+// guided path at that depth, rather than to the ship before a bend.
+function dodge(race,{rock,seconds}){
+  const i=race.gates.findIndex(g=>g.z<=rock.z)
+  const a=race.gates[i-1]||{x:0,z:0},b=race.gates[i]
+  const x=b?a.x+(b.x-a.x)*(rock.z-a.z)/(b.z-a.z):race.ship.x
+  return rock.x+(rock.vx||0)*seconds<x?1:-1
+}
 
 export function createFlightHud(){
   const hud=document.createElement('section')
@@ -23,10 +34,12 @@ export function createFlightHud(){
       <div class="fh-energy"><span>BOOST</span><i><b data-f="fuel"></b></i></div>
     </div>
     <div class="fh-defense">
+      <div class="fh-lock" data-f="lock"></div>
       <span>보호막 <b data-f="shield"></b></span>
       <span data-f="weapon">미사일 <b data-f="ammo"></b></span>
     </div>
     <div class="fh-guide">
+      <div class="fh-threat" data-f="alert"></div>
       <strong data-f="hint"></strong>
       <div class="fh-keys"><kbd>A D</kbd> 선회　<kbd>Q E</kbd> 롤　<kbd>Shift</kbd> 부스트　<kbd>C</kbd> 중단</div>
     </div>
@@ -37,6 +50,8 @@ export function createFlightHud(){
   const ui=Object.fromEntries(Array.from(hud.querySelectorAll('[data-f]'),el=>[el.dataset.f,el]))
   const marks=Array.from(hud.querySelectorAll('.fh-rail i'))
   const fire=hud.querySelector('[data-thrust=fire]')
+  const port=hud.querySelector('[data-thrust=left]')
+  const starboard=hud.querySelector('[data-thrust=right]')
   const pointers=new Map(), taps=new Set()
   function text(id,value){
     if(ui[id].textContent!==String(value))ui[id].textContent=value
@@ -111,7 +126,6 @@ export function createFlightHud(){
       score=race.score
     }
     text('score',String(score).padStart(4,'0'))
-    if(race.elapsed>=badgeUntil||result)text('points','')
     if(race.hits>hits){
       hitStatus=penalty<race.penalty?'충돌　−2초':'보호막으로 충돌 흡수'
       hits=race.hits
@@ -131,9 +145,24 @@ export function createFlightHud(){
       ui.fuel.style.transform='scaleX('+fuel/100+')'
     }
     if(fire.hidden!==!ship.ammo)fire.hidden=!ship.ammo
-    const locked=ship.ammo>0&&!result&&!!lockTarget(race)
+    const threat=race.threat
+    const target=ship.ammo>0&&!result?lockTarget(race):null
+    const locked=!!target&&ship.cooldown<=flightTick+1e-9
+    const canIntercept=locked&&(!threat||target===threat.rock)
+    const airborne=race.missiles.length>0
+    const claimed=threat&&race.missiles.some(m=>m.target===threat.rock)
+    const impact=race.lastImpact&&race.elapsed-race.lastImpact.at<.65
+    const hit=race.elapsed<hitUntil
+    const side=threat&&!claimed?dodge(race,threat):0
+    port.classList.toggle('advised',side<0)
+    starboard.classList.toggle('advised',side>0)
     ui.weapon.classList.toggle('locked',locked)
-    fire.classList.toggle('locked',locked)
+    fire.classList.toggle('locked',canIntercept)
+    const lock=canIntercept?(touch?'표적 잠금 · 발사':'표적 잠금 · K'):''
+    text('lock',result?'':airborne?'요격 중'+(lock?'　'+lock:''):impact?'요격 성공 +50':
+      lock||(!ship.ammo?'':ship.cooldown>flightTick?'재장전 중':'표적 탐색'))
+    if(race.elapsed>=badgeUntil||result||threat||hit||airborne||impact)text('points','')
+    let alert=''
     let hint=touch?'가속 + 정렬을 길게 누르세요':'W + G를 길게 눌러 가속 · 정렬'
     let warning=false
     if(result){
@@ -144,15 +173,22 @@ export function createFlightHud(){
     }else{
       const gate=race.gates[passed]
       const dx=gate.x-ship.x, dz=ship.z-gate.z
-      if(dz<0){hint='게이트 이탈';warning=true}
-      else if(race.elapsed<hitUntil){hint=hitStatus;warning=true}
+      if(threat){
+        const eta=threat.seconds<.1?'<0.1':threat.seconds.toFixed(1)
+        alert='위험 접근 '+eta+'초'+(hit?'　·　'+hitStatus:'')
+        const direction=touch?(side<0?'◁':'▷'):(side<0?'A':'D')
+        const fireHint=canIntercept?(touch?'　·　발사':'　·　K 발사'):''
+        hint=(touch?'정렬 유지':'W + G')+'　·　'+(claimed?'요격 중':direction+' 회피'+fireHint)
+        warning=true
+      }else if(hit){hint=hitStatus;warning=true}
+      else if(dz<0){hint='게이트 이탈';warning=true}
       else if(Math.abs(dx)>race.radius&&dz<80&&dx*Math.sin(ship.course)<=0){
         hint=(dx>0?'오른쪽 ▷':'◁ 왼쪽')+(touch?'　정렬 유지':'　G 정렬')
         warning=true
       }else if(left<5)hint=touch?'가속 + 정렬 유지':'W + G 유지　·　Shift 부스트'
-      else if(locked&&passed>race.startGate&&ship.speed>50)hint=touch?'정렬 유지　·　발사 가능':'W + G 유지　·　K 발사 가능'
       else if(passed>race.startGate&&ship.speed>50)hint=touch?'가속 + 정렬 유지':'W + G 유지　·　자동 정렬'
     }
+    text('alert',alert)
     text('hint',hint)
     hud.classList.toggle('fh-alert',warning)
     hud.classList.toggle('fh-urgent',!result&&left<5)

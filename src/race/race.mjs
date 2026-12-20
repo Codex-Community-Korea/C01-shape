@@ -1,5 +1,9 @@
 import { launch, stepFlight, flightTick, hitFlight, chargeBoost, finishFlight } from '../pilot/flight.mjs'
 import { createCourse } from './course.mjs'
+import { moveCrossings, nextThreat } from './threat.mjs'
+import { lockTarget, launchMissile, stepMissiles } from './intercept.mjs'
+
+export { lockTarget }
 
 const EPS=1e-9
 const lerp=(a,b,t) => a+(b-a)*t
@@ -10,17 +14,22 @@ export function createRace({index=1,modules={},radius=18,distance=2000,startGate
     throw new RangeError('Only practice can start at a later gate')
   if (!Number.isFinite(radius) || radius<=0) throw new RangeError('Invalid gate radius')
   const origin=gates[startGate-1] || {x:0,y:0,z:0}
+  const crossingOffset=startGate ? -origin.z/320 : 0
+  moveCrossings(rocks,crossingOffset)
   const target=gates[startGate]
   const bearing=Math.atan2(target.x-origin.x,origin.z-target.z)
   const ship=launch({index,modules,phase:'escape',x:origin.x,y:origin.y,z:origin.z,bearing})
   return {
     ship,gates,rocks,next:startGate,startGate,practice,radius,distance,elapsed:0,limit:36,penalty:0,
+    crossingOffset,missiles:[],lastImpact:null,threat:null,
     roll:0,score:0,hits:0,kills:0,perfect:0,lastGate:null,lastShot:null,remainder:0,result:null
   }
 }
 
 function finish(r,outcome,reason) {
   if (!r.result) {
+    r.missiles.length=0
+    r.threat=null
     r.ship.elapsed=r.elapsed
     const {index,modules,shots}=finishFlight(r.ship,outcome)
     const {elapsed,penalty,score,hits,kills,perfect,practice,startGate}=r
@@ -57,33 +66,6 @@ function steer(r,input,goal) {
   return { ...input, align:false, x:clamp((clamp(desired,.65)-s.bearing)*gain/(s.turn*dt),1) }
 }
 
-// Missile lock is directional and consumes one round even on a miss.
-export function lockTarget(r,from=r.ship) {
-  const s=r.ship
-  let target=null, nearest=235
-  for (const rock of r.rocks) {
-    if (rock.destroyed || rock.hit) continue
-    const dx=rock.x-from.x, dz=rock.z-from.z, dy=rock.y-from.y
-    const forward=dx*Math.sin(s.bearing)-dz*Math.cos(s.bearing)
-    if (forward<=0 || forward>nearest) continue
-    const across=dx*Math.cos(s.bearing)+dz*Math.sin(s.bearing)
-    if (Math.hypot(across,dy)>rock.radius+forward*.16) continue
-    target=rock
-    nearest=forward
-  }
-  return target
-}
-
-function fire(r,from) {
-  const target=lockTarget(r,from)
-  if (target) {
-    target.destroyed=true
-    r.kills++
-    r.score+=50
-  }
-  r.lastShot={...from,at:r.elapsed,target}
-}
-
 // Return the first contact fraction along the whole swept segment in either direction.
 function contact(p,s,rock) {
   const radius=rock.radius+1.4
@@ -91,7 +73,7 @@ function contact(p,s,rock) {
   const x=p.x-rock.x, y=p.y-rock.y, z=p.z-rock.z
   const c=x*x+y*y+z*z-radius*radius
   if (c<=0) return 0
-  const dx=s.x-p.x, dy=s.y-p.y, dz=s.z-p.z
+  const dx=s.x-p.x-(rock.vx??0)*flightTick, dy=s.y-p.y, dz=s.z-p.z
   const a=dx*dx+dy*dy+dz*dz, b=x*dx+y*dy+z*dz
   const disc=b*b-a*c
   return b<0 && disc>=0 ? (-b-Math.sqrt(disc))/a : Infinity
@@ -99,9 +81,18 @@ function contact(p,s,rock) {
 
 function tick(r,input) {
   const s=r.ship, g=r.gates[r.next]
-  const p={x:s.x,y:s.y,z:s.z}, shots=s.shots
+  const p={x:s.x,y:s.y,z:s.z,bearing:s.bearing}, shots=s.shots
+  // Advance missiles up to each contact or finish, never beyond the receipt time.
+  let cursor=0
+  function advance(fraction) {
+    if (fraction<=cursor) return
+    moveCrossings(r.rocks,r.crossingOffset+r.elapsed+fraction*flightTick)
+    if (r.missiles.length) stepMissiles(r,(fraction-cursor)*flightTick,r.elapsed+cursor*flightTick)
+    cursor=fraction
+  }
   const deadline=()=>(r.limit-r.penalty-r.elapsed)/flightTick
   function stop(fraction,outcome,reason) {
+    advance(fraction)
     r.elapsed+=fraction*flightTick
     if (Math.abs(r.elapsed+r.penalty-r.limit)<1e-10) r.elapsed=r.limit-r.penalty
     for (const k of ['x','y','z']) s[k]=lerp(p[k],s[k],fraction)
@@ -110,8 +101,11 @@ function tick(r,input) {
   if (deadline()<=EPS) return stop(0,'failure','timeout')
   const goal=aim(r)
   r.roll+=clamp(input.roll||0,1)*flightTick*2.4
-  stepFlight(s,steer(r,input,goal),flightTick,goal)
-  if (s.shots>shots) fire(r,p)
+  const target=input.fire && s.ammo>0 && s.cooldown<=flightTick+EPS ? lockTarget(r,p) : null
+  const controls=steer(r,input,goal)
+  controls.fire=!!target
+  stepFlight(s,controls,flightTick,goal)
+  if (s.shots>shots) launchMissile(r,p,target)
   const events=[]
   for (const rock of r.rocks) {
     if (rock.hit || rock.destroyed) continue
@@ -127,8 +121,10 @@ function tick(r,input) {
   events.sort((a,b)=>a.t-b.t)
   for (const {t,rock,offset,miss} of events) {
     if (t>deadline()+EPS) return stop(Math.max(0,deadline()),'failure','timeout')
+    advance(t)
     if (miss) return stop(t,'failure','missed')
     if (rock) {
+      if (rock.destroyed) continue
       rock.hit=true
       r.hits++
       if (hitFlight(s)==='impact') r.penalty+=2
@@ -147,7 +143,9 @@ function tick(r,input) {
     }
   }
   if (deadline()<=1+EPS) return stop(Math.min(1,Math.max(0,deadline())),'failure','timeout')
+  advance(1)
   r.elapsed+=flightTick
+  r.threat=nextThreat(r)
 }
 
 export function stepRace(r,input={},dt=1/60) {

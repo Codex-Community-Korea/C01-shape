@@ -8,6 +8,7 @@ import {maintenance} from './interface/maintenance.mjs'
 import {createJourney} from './campaign/journey.mjs'
 import {createReturn} from './campaign/return.mjs'
 import {createTraining} from './race/training.mjs'
+import {createFlightAudio} from './race/audio.mjs'
 import {createOrbit} from './art/earth.mjs'
 import {createFlightHud} from './interface/flight-hud.mjs'
 import {hangar} from './interface/hangar.mjs'
@@ -25,6 +26,8 @@ let world, storage
 try{storage=window.localStorage}catch{}
 const journey=createJourney(storage)
 const hud=createFlightHud(), training=createTraining()
+const cockpit=createFlightAudio()
+let aligned=false
 let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromResult=false
 const loadout=()=>practice?{engine:0,gyro:0,shield:0,missile:1}:world.work.economy.upgrades
 let lastSave=-Infinity,lastStamp='',saveWarning=''
@@ -102,6 +105,7 @@ function change(next,target){
   controls.clear()
   touch.clear()
   hud.show(stage==='flight')
+  if(stage!=='flight')cockpit.update(null)
   show('intro',stage==='intro')
   show('hud',stage==='surface')
   show('cine',stage==='descent')
@@ -156,6 +160,8 @@ function open(name){
 }
 function fly(){
   close()
+  cockpit.unlock()
+  aligned=false
   fromResult=false
   arrival=0
   orbit??=createOrbit()
@@ -167,8 +173,10 @@ function finishFlight(receipt){
   if(!receipt?.fresh)return
   if(practice)training.record(receipt)
   else checkpoint()
-  radio.play(receipt.outcome==='success'?'success':'error')
-  if(receipt.outcome!=='success')open('result')
+  if(receipt.outcome!=='success'){
+    radio.play('error')
+    open('result')
+  }
 }
 function returnToMars(){
   close()
@@ -225,6 +233,7 @@ function act(action){
     case 'quality':low=!low;fit();open('settings');break
     case 'sound':
       icon('volume',radio.toggle()?'mute':'volume')
+      if(cockpit.muted!==radio.muted)cockpit.toggle()
       el('volume').setAttribute('aria-pressed',String(!radio.muted))
       if(modal==='settings')open('settings')
       break
@@ -281,12 +290,9 @@ function tick(dt){
       arrival=Math.min(3,arrival+dt)
       if(arrival>=3){radio.play('land');open('result')}
     }else{
-      const {next,hits,kills}=race
+      aligned=!!f.align&&!f.x
       const result=f.pressed.has('KeyC')?link.abort():link.step(f,dt)
       if(result)finishFlight(result)
-      else if(hits!==race.hits)radio.play('error')
-      else if(kills!==race.kills)radio.play('mine')
-      else if(next!==race.next)radio.play(race.lastGate.perfect?'select':'click')
     }
   }
 }
@@ -295,11 +301,12 @@ function render(){
   else if(screen===orbit){
     orbit.render(voyage.link,time,low,arrival/3)
     hud.update(voyage.link,practice,arrival)
+    cockpit.update(voyage.link.race,!!modal,aligned)
   }
   else world.render(time)
   renderer.render(screen.scene,screen.camera)
   radio.update({stage:stage==='flight'?'orbit':stage,time,paused:!!modal,
-    thrust:stage==='descent'?1:stage==='flight'?Math.min(1,voyage.link.race.ship.speed/300)*(1-arrival/3):0,
+    thrust:stage==='descent'?1:0,
     ...(stage==='surface'?world.audio():{})})
 }
 function frame(now){
@@ -312,6 +319,7 @@ function frame(now){
   }else{
     acc=0
     radio.update({stage,time,paused:true})
+    if(stage==='flight')cockpit.update(voyage.link.race,true)
   }
   requestAnimationFrame(frame)
 }

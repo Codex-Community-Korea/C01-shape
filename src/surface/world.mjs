@@ -220,7 +220,10 @@ export function createWorld({radio,tune,open}){
       goals=e.buildings.length?'<span>'+residents.count+'명 · '+e.power+' kW</span><span>녹화 '+Math.floor(e.green*100)+'%</span>':'<span>B 기지 건설</span><span>M 정비</span>'
     }
     const wild=walking&&!tracking&&nature.state.range<=6.6&&!nature.state.observed
-    if(wild){title=nature.state.name;goals=nature.state.hint}
+    if(wild){
+      title=nature.state.name
+      goals=document.body.classList.contains('touch')?nature.state.hint.replace('L로','관찰 버튼으로'):nature.state.hint
+    }
     if(e.repaired&&walking&&!tracking&&!wild)goals+='<span>발판에서 Enter 귀환</span>'
     if(!walking){title=seated?'KITE 01':boarding.phase==='boarding'?'탑승 중':'하선 중';goals=e.repaired?'엔진 정상 · 지구 귀환 가능':'좌측 엔진 손상'}
     text('headline',title)
@@ -237,7 +240,7 @@ export function createWorld({radio,tune,open}){
     html('prompt',(seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):prompt+seat)+(canLaunch?'　<kbd>Enter</kbd> 귀환':''))
     el('progress').style.width=((work.job?.progress??0)*100)+'%'
     keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],wild?['KeyL','관찰']:canLaunch?['Enter','귀환']:['Space','점프'],boarding.canBoard?['KeyF','탑승']:['KeyM','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyM','정비'],...(e.repaired?[['Enter','귀환']]:[])]:[])
-    pinpoint(camera,ground,p,walking?goal:null,goal?.label??labels[goal?.kind],rig.heading)
+    pinpoint(camera,ground,p,walking&&!wild?goal:null,goal?.label??labels[goal?.kind],rig.heading)
   }
   function render(time){
     const dt=Math.max(0,Math.min(.15,time-previousTime))
@@ -262,7 +265,8 @@ export function createWorld({radio,tune,open}){
     nature.render(p,time,dt)
     residents.update({economy:work.economy,player:{x:p.x,z:p.z,riding:trip.riding},time,dt,hour})
     base.render(work.economy,time,hour)
-    scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>!work.economy.depleted.includes(r.id)),visible:boarding.phase==='walking'&&!trip.riding})
+    const observing=!work.tracking&&nature.state.range<=6.6&&!nature.state.observed
+    scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>!work.economy.depleted.includes(r.id)),visible:boarding.phase==='walking'&&!trip.riding&&!observing})
     outpost.update(work.economy,time,trip.riding?null:target?.id)
     instruments()
   }

@@ -53,6 +53,9 @@ export function bindMenu(act,radio){
         if(!e.repeat)act('ship-'+(Number(e.code.slice(-1))-1))
       }else if(e.code==='KeyY'&&el('chart')){
         if(!e.repeat)act('record')
+      }else if(el('chart')&&['KeyB','KeyM'].includes(e.code)){
+        const command=e.code==='KeyB'?'base':'maintenance'
+        if(!e.repeat&&el('sheet').querySelector('[data-act="'+command+'"]'))act(command)
       }else if(e.code==='Escape'||(e.code==='KeyN'&&el('chart'))){
         if(!e.repeat)act('close')
       }else if(['ArrowDown','ArrowUp','Tab'].includes(e.code)){

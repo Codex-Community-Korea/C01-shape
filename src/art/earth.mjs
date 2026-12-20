@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {createCraft} from '../pilot/craft.mjs'
 import {lockTarget} from '../race/race.mjs'
+import {createAscent} from '../race/ascent.mjs'
 
 const tau=Math.PI*2
 const clamp=x=>Math.max(0,Math.min(1,x))
@@ -42,7 +43,7 @@ function weather(rand){
 }
 
 function panorama(map){
-  const uniforms={noiseMap:{value:map},view:{value:new T.Vector4()},frame:{value:new T.Vector4()},
+  const uniforms={noiseMap:{value:map},view:{value:new T.Vector4()},frame:{value:new T.Vector4()},sun:{value:new T.Vector2()},
     water:{value:new T.Vector4()}}
   const shader=new T.ShaderMaterial({
     uniforms,depthWrite:false,depthTest:false,
@@ -53,6 +54,7 @@ function panorama(map){
       varying vec2 screen;
       uniform sampler2D noiseMap;
       uniform vec4 view,frame,water;
+      uniform vec2 sun;
       vec4 cell(vec2 uv){return texture2D(noiseMap,uv);}
       void main(){
         float t=frame.x, travel=frame.y, arrival=frame.z;
@@ -96,8 +98,8 @@ function panorama(map){
           color=earth*light+vec3(.025,.043,.087);
           color+=vec3(.22,.56,1.)*pow(1.-n.z,2.)*(.27+light);
         }
-        float glare=length(p-vec2(.49,.135));
-        color+=vec3(1.,.68,.38)*(.026/(glare+.012)+1.-smoothstep(.018,.024,glare));
+        float glare=length(p-sun);
+        color+=(1.-water.w)*vec3(1.,.68,.38)*(.026/(glare+.012)+1.-smoothstep(.018,.024,glare));
         if(arrival>.26){
           // Intersect each viewing ray with the sea. The wake stays below the
           // actual hull, even on tall phone screens with a longer camera arm.
@@ -223,6 +225,97 @@ function burst(rand){
   return {pieces,update}
 }
 
+// Present only objects that the flight model is currently simulating. A lock
+// is a firing opportunity, an inbound missile is already committed, and a
+// predicted collision can occur even when no ammunition is left.
+function interception(scene){
+  const axis=new T.Vector3(0,0,1),forward=new T.Vector3(),dummy=new T.Object3D()
+  const lights={transparent:true,depthWrite:false,blending:T.AdditiveBlending}
+  function batch(name,geometry,color,capacity,options={}){
+    const item=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({color,...options}),capacity)
+    item.name=name
+    item.frustumCulled=false
+    item.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(item)
+    return item
+  }
+  const missile=batch('missiles',new T.OctahedronGeometry(1),0xfffdee,8)
+  const trail=batch('missile-plumes',new T.ConeGeometry(1,1,8,1,true).rotateX(-Math.PI/2),
+    0xff813c,8,lights)
+  const ring=new T.RingGeometry(1,1.095,64)
+  ring.setIndex(Array.from(ring.index.array).filter((_,i)=>i%96>=24&&i%96<72))
+  // Draw targeting marks after the fading canyon floor and translucent gates.
+  const overlay={transparent:true,depthTest:false,depthWrite:false}
+  const brackets=batch('lock-on',ring,0xffffff,9,overlay)
+  const warnings=batch('collision-risk',new T.ConeGeometry(1,1.8,3),0xff3048,4,overlay)
+  brackets.renderOrder=9
+  warnings.renderOrder=10
+  const ready=new T.Color(0xffda58),launched=new T.Color(0x94faff)
+  const flash=new T.Mesh(new T.RingGeometry(.72,1,36),new T.MeshBasicMaterial({color:0xffb649,...lights}))
+  flash.name='intercept-flash'
+  scene.add(flash)
+  const batches=[missile,trail,brackets,warnings]
+  function add(item){
+    dummy.updateMatrix()
+    item.setMatrixAt(item.count++,dummy.matrix)
+  }
+  function mark(rock,camera,rotation,color){
+    const distance=dummy.position.copy(rock).distanceTo(camera.position)
+    dummy.quaternion.copy(camera.quaternion)
+    dummy.rotateZ(rotation)
+    dummy.scale.setScalar(Math.max(rock.radius*1.28,distance*.014))
+    brackets.setColorAt(brackets.count,color)
+    add(brackets)
+  }
+  function update(r,camera){
+    for(const item of batches)item.count=0
+    if(!r.result){
+      const lock=r.ship.ammo>0&&lockTarget(r)
+      if(lock)mark(lock,camera,r.elapsed*1.8,ready)
+      for(const m of r.missiles){
+        mark(m.target,camera,Math.PI/4,launched)
+        forward.set(m.vx,m.vy,m.vz).normalize()
+        dummy.quaternion.setFromUnitVectors(axis,forward)
+        const width=Math.max(.3,dummy.position.copy(m).distanceTo(camera.position)*.0023)
+        dummy.scale.set(width,width,1.56)
+        add(missile)
+        const length=Math.min(m.age*790,14+1.5*Math.cos(m.age*47))
+        dummy.position.addScaledVector(forward,-.92-length/2)
+        dummy.scale.set(width,width,length)
+        add(trail)
+      }
+      const risk=r.threat?.rock
+      if(risk){
+        const span=Math.max(risk.radius*1.72,dummy.position.copy(risk).distanceTo(camera.position)*.024)
+        const pulse=span*(1+.08*Math.sin(21*r.elapsed))
+        for(let i=0;i<4;i++){
+          const a=(i+.5)*Math.PI/2
+          dummy.position.set(Math.cos(a)*pulse,Math.sin(a)*pulse,0).applyQuaternion(camera.quaternion).add(risk)
+          dummy.quaternion.copy(camera.quaternion)
+          dummy.rotateZ(a+Math.PI/2)
+          dummy.scale.setScalar(span*.16)
+          add(warnings)
+        }
+      }
+    }
+    for(const item of batches){
+      item.visible=item.count>0
+      if(item.visible)item.instanceMatrix.needsUpdate=true
+    }
+    if(brackets.visible)brackets.instanceColor.needsUpdate=true
+    const hit=r.lastImpact
+    const age=hit?r.elapsed-hit.at:Infinity
+    flash.visible=!r.result&&age>=0&&age<.24
+    if(flash.visible){
+      flash.position.copy(hit)
+      flash.quaternion.copy(camera.quaternion)
+      flash.scale.setScalar(hit.target.radius*.6+age*63)
+      flash.material.opacity=.96*(1-age/.24)**2
+    }
+  }
+  return update
+}
+
 export function createOrbit(){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.1,1700),rand=randomSource()
   const map=weather(rand), sky=panorama(map)
@@ -237,16 +330,11 @@ export function createOrbit(){
     rings.push(gate)
     scene.add(gate)
   }
-  const boulders=new T.InstancedMesh(asteroid(rand),new T.MeshLambertMaterial({vertexColors:true,flatShading:true}),48)
+  const boulders=new T.InstancedMesh(asteroid(rand),new T.MeshLambertMaterial({vertexColors:true,flatShading:true}),64)
   boulders.frustumCulled=false
   const dummy=new T.Object3D()
   const effect=burst(rand)
-  const lockGeo=new T.RingGeometry(1,1.082,48)
-  // Four breaks keep the lock visually distinct from a navigable gate.
-  lockGeo.setIndex(Array.from(lockGeo.index.array).filter((_,i)=>i%72>=18&&i%72<54))
-  const lock=new T.Mesh(lockGeo,new T.MeshBasicMaterial({color:0xff642e}))
-  const bolt=new T.Mesh(new T.CylinderGeometry(.26,.1,1,5).rotateX(Math.PI/2),
-    new T.MeshBasicMaterial({color:0xffd373}))
+  const aiming=interception(scene)
   const traces=new T.BufferGeometry(),points=new T.BufferAttribute(new Float32Array(108*6),3)
   traces.setAttribute('position',points)
   const streaks=new T.LineSegments(traces,new T.LineBasicMaterial({color:0xb6eaff,transparent:true,depthWrite:false}))
@@ -255,12 +343,14 @@ export function createOrbit(){
     const angle=rand()*tau,r=11+rand()*31
     return [r*Math.cos(angle),r*Math.sin(angle),rand()*122]
   })
-  scene.add(sky,ambient,sun,fill,boulders,lock,bolt,streaks,effect.pieces)
-  let model,index,previous,hits,lastImpact
-  const aim=new T.Vector3(),target=new T.Vector3(),waterline=new T.Vector3()
+  scene.add(sky,ambient,sun,fill,boulders,streaks,effect.pieces)
+  let model,index,previous,hits,lastImpact,ascent
+  const waterline=new T.Vector3(),lightRay=new T.Vector3(),inverse=new T.Quaternion()
   function render(flight,time,low,arrival=0){
-    const race=flight.race,{ship:s,gates,rocks,next,distance,lastGate,lastShot}=race
+    const race=flight.race,{ship:s,gates,rocks,next,distance,lastGate}=race
     if(previous!==race){
+      ascent?.dispose()
+      ascent=createAscent(scene,race)
       previous=race
       lastImpact=-Infinity
       hits=race.hits
@@ -297,7 +387,16 @@ export function createOrbit(){
     sky.material.uniforms.view.value.set(lens*camera.aspect,lens,yaw,pitch)
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
-    sky.material.uniforms.water.value.set(high+altitude,back,impact,0)
+    ascent.update(race)
+    const haze=distance===5160?1-T.MathUtils.smoothstep(-s.z,140,1090):0
+    // Match the sun vector in ascent.mjs until its haze clears. Project it
+    // through the rolled camera, then drift toward the orbital sun.
+    lightRay.set(.19,.102,-1).applyQuaternion(inverse.copy(camera.quaternion).invert())
+    const mix=distance===5160?T.MathUtils.smoothstep(travel,.22,.5):1
+    sky.material.uniforms.sun.value.set(
+      T.MathUtils.lerp(-lightRay.x/lightRay.z+yaw*.72,.49,mix),
+      T.MathUtils.lerp(-lightRay.y/lightRay.z-pitch,.135,mix))
+    sky.material.uniforms.water.value.set(high+altitude,back,impact,haze)
     ambient.intensity=1.41+pulse*1.48+arrival
     for(let i=0;i<rings.length;i++){
       const gate=gates[next+i],ring=rings[i]
@@ -311,7 +410,8 @@ export function createOrbit(){
     let count=0
     for(let i=0;i<rocks.length;i++){
       const rock=rocks[i]
-      if(rock.destroyed||rock.hit||rock.z>s.z+back||s.z-rock.z>(low?720:1200))continue
+      if(rock.destroyed||rock.hit||rock.z>s.z+back)continue
+      if(s.z-rock.z>(low?720:1200)&&rock!==race.threat?.rock)continue
       dummy.position.copy(rock)
       dummy.scale.setScalar(rock.radius)
       dummy.rotation.set(i*3.2+time*.13,i*6.7,time*.08)
@@ -320,27 +420,13 @@ export function createOrbit(){
     }
     boulders.count=count
     boulders.instanceMatrix.needsUpdate=true
-    const rock=!race.result&&s.ammo&&lockTarget(race)
-    lock.visible=!!rock
-    if(rock){
-      lock.position.copy(rock)
-      lock.scale.setScalar(rock.radius*1.35)
-    }
-    bolt.visible=!race.result&&!!lastShot&&race.elapsed-lastShot.at<.12
-    if(bolt.visible){
-      aim.copy(s)
-      target.set(s.x+Math.sin(s.bearing)*222,s.y,s.z-Math.cos(s.bearing)*222)
-      if(lastShot.target)target.copy(lastShot.target)
-      bolt.position.lerpVectors(aim,target,.5)
-      bolt.scale.z=aim.distanceTo(target)
-      bolt.lookAt(target)
-    }
+    aiming(race,camera)
     if(arrival>0){
       waterline.set(s.x,s.y-altitude,s.z)
       effect.update(waterline,splash*.79,true,low)
     }else{
-      const age=lastShot?.target?(race.elapsed-lastShot.at)*2.75:0
-      effect.update(lastShot?.target,age,false,low)
+      const hit=race.lastImpact
+      effect.update(hit,hit?(race.elapsed-hit.at)*2.75:0,false,low)
     }
     streaks.visible=speed>.09
     if(streaks.visible){
@@ -356,11 +442,11 @@ export function createOrbit(){
   }
   function dispose(){
     model?.dispose()
-    boulders.dispose()
-    effect.pieces.dispose()
+    ascent?.dispose()
     map.dispose()
     const geometries=new Set()
     scene.traverse(o=>{
+      if(o.isInstancedMesh)o.dispose()
       if(o.geometry)geometries.add(o.geometry)
       o.material?.dispose()
     })

@@ -1,3 +1,5 @@
+import { createCrossings } from './threat.mjs'
+
 // Course coordinates in metres. Every gate spans the XY plane, crossed toward -Z.
 // The first bend is shallow, the double apex after the eighth gate is tighter.
 const stations = [
@@ -27,12 +29,8 @@ export function createCourse(distance=2000) {
         radius,destroyed:false,hit:false
       })
     }
-    if (distance===5160 && i%4===2) {
-      // A second, inward-facing shoulder at five gaps of the full-length run.
-      rocks.push({x:prev.x+(g.x-prev.x)*.22-side*13, y:prev.y,
-        z:prev.z+(g.z-prev.z)*.22,radius:5,destroyed:false,hit:false})
-    }
     prev=g
   }
+  rocks.push(...createCrossings(gates))
   return {gates,rocks}
 }

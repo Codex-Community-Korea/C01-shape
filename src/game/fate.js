@@ -24,8 +24,22 @@ export const ENDINGS = {
 };
 export const ENDING_ORDER = ['escape', 'stay', 'peace', 'collapse_escape', 'bunker', 'collapse', 'invasion', 'plague', 'radiation', 'meteor'];
 const SEEN_KEY = PREFIX + 'endings';
-export function endingsSeen() { if (G.testMode) return []; try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { return []; } }
-function markSeen(k) { if (G.testMode) return; try { const s = new Set(endingsSeen()); s.add(k); localStorage.setItem(SEEN_KEY, JSON.stringify([...s])); } catch { /* private mode */ } }
+// Chapter previews can reach the same endings as a saved campaign.
+export function endingsSeen() {
+  if (G.testMode || G.noSave) return [];
+  try {
+    const list = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+function markSeen(k) {
+  if (G.testMode || G.noSave) return;
+  try {
+    const seen = new Set(endingsSeen());
+    seen.add(k);
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+  } catch { /* private mode */ }
+}
 
 export const TANK_MIN_POWER = .5;
 const TANK_LIMIT = 90;

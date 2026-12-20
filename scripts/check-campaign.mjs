@@ -82,3 +82,27 @@ test('campaign rejects invalid gameplay and terrain, then autosaves over the bad
   Save.clear();
   assert.deepEqual(data,before);
 });
+
+test('chapter and test endings stay separate from campaign discoveries', async t => {
+  const data = memory(t);
+  const {G} = await import('../src/core/state.js');
+  const {Fate, endingsSeen} = await import('../src/game/fate.js');
+  const prior = {testMode:G.testMode, noSave:G.noSave};
+  t.after(() => Object.assign(G, prior));
+  const fate = new Fate();
+  G.testMode = G.noSave = false;
+  fate.markSeen('stay');
+  const before = new Map(data);
+  for (const [testMode, noSave] of [[false,true],[true,true],[true,false]]) {
+    Object.assign(G, {testMode, noSave});
+    fate.markSeen('escape');
+    fate.markSeen('collapse');
+    assert.deepEqual(data, before);
+    assert.deepEqual(endingsSeen(), []);
+  }
+  G.testMode = G.noSave = false;
+  assert.deepEqual(endingsSeen(), ['stay']);
+  fate.markSeen('escape');
+  fate.markSeen('escape');
+  assert.deepEqual(endingsSeen(), ['stay','escape']);
+});

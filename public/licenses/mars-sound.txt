@@ -1,0 +1,22 @@
+STARFALL  /  화성 지상 음향
+지상 음향 제작 · SHAPE 팀
+
+걷는 땅과 채광하는 광물에 따라 접촉음을 바꿉니다. 로버의 모터음과 바퀴 소리는 따로 재생합니다. 기지로 돌아오거나 정원이 자라면 배경음악에 악기가 하나씩 더해집니다.
+
+효과음
+CC0 Public Domain Sounds · lavenderdotpet
+https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds
+rubberduck, Kenney 및 BB_Retail Therapy, bb - Smol Mechanisms, bb - Toolbox Rummaging 폴더의 녹음 60개를 잘라 섞었습니다. 효과음 25개에 사용했습니다.
+https://github.com/Robj1925/free-sfx-library/blob/813cc8a0956de622a273504a2d173e1462894e3b/licenses/lavender-cc0-sounds/LICENSE
+
+악기
+Versilian Studios · VS Chamber Orchestra 2 Community Edition
+https://github.com/sgossner/VSCO-2-CE
+Sam Gossner와 Simon Dalzell의 녹음, Elan Hickler의 샘플 편집. 피아노 6음, 첼로 4음, 콘트라베이스 2음, 팀파니 2음을 사용해 게임의 탐사곡과 조우곡을 연주합니다.
+https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE
+
+위 원본 녹음 자료의 이용 조건
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+CC0는 위 원본 녹음 자료에 적용됩니다.

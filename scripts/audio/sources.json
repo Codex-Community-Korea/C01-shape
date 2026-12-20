@@ -1,0 +1,463 @@
+{
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "content": "Audio recordings in src/audio/field-recordings.js. The license applies to the source recordings and does not describe the game code or composition.",
+  "packed_mp3_sha256": "dde02bd788a350cb4c8214eaafd66e93d5c2ba6b10853253e4056ae346e730b4",
+  "pack": "32 kHz mono, 96 kbps CBR MP3 from mastered PCM16 WAV excerpts and mixes. WAV hashes refer to the masters before MP3 encoding.",
+  "collections": {
+    "field": {
+      "name": "CC0 Public Domain Sounds",
+      "credit": "lavenderdotpet collection. Local artist tags identify 44 files by rubberduck and 8 by Kenney. The remaining 8 untagged files are in the BB_Retail Therapy, bb - Smol Mechanisms and bb - Toolbox Rummaging folders.",
+      "url": "https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds",
+      "source_tree": "https://github.com/Robj1925/free-sfx-library/tree/813cc8a0956de622a273504a2d173e1462894e3b",
+      "license_url": "https://github.com/Robj1925/free-sfx-library/blob/813cc8a0956de622a273504a2d173e1462894e3b/licenses/lavender-cc0-sounds/LICENSE",
+      "license_blob_sha1": "0e259d42c996742e9e3cba14c677129b2c1b6311",
+      "source_blob_sha1": {
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/hammer_01.ogg": "b0d846c6473e992385d80f4cc0d76d6d7e8ae301",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/hammer_02.ogg": "fe5925061cb4d9f0dbbd53bd45a6d69b69dad29a",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_close_01.ogg": "a8b6479ef2d5f826051e7a2374afbaaff5c3e230",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_hit_01.ogg": "e5e3f93d9ab39eff7b7a12fbf4e5bedbdee7903b",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_01.ogg": "ded76714b155beacc4727d7e4e4e172b5f880c43",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_02.ogg": "bf4455ade501a362af8d1debc1e708169ca83fb0",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_slam_01.ogg": "cc4911674f580ab35f65a221fd0aadde7b521fb0",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_air_01.ogg": "30fc86cb21c35033b27386107eff73719ec541cc",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_01.ogg": "e022b69bdf1a22b85d3b3bcf8fda588f550fab6f",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_02.ogg": "c78290f6abf2b980904888482a0ce17e7bae40a7",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wet_01.ogg": "eec6b9dc5d0f62160c13106ad80930a77a97e6ec",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wet_02.ogg": "0b6b746ae3e2cd9d84d355359971e582be170502",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wet_03.ogg": "1d9245546ade7eb2f21a67e6ac98fa1954b1889c",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_lock_open_01.ogg": "9fb0db53b90a2ea07eae94f72fc3a5dd3481d1e1",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_loop_machine_01.ogg": "5c03e396d0d217a52daf0423bf4e98130963b087",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/ambient_02.ogg": "f675f59342d82970cc15f4788dae6152af4a045d",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_06.ogg": "0d7d480224ff769e9c0477a0650739a853ecadbe",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_08.ogg": "fde150201d45d90959c324868a6371c6ef4338b8",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_09.ogg": "a99c5585960b1db01a845f9b88d0f6233404be92",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_11.ogg": "18562ae6226fe16255d51ef9b8e638261f5a4ab7",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/noise_02.ogg": "eeb46fd256a34a5f223359cae0658cfcfc1f9d8e",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/pump_01.ogg": "b23625f171483e152755f5a1e4ce81f23bfbbdb6",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/rolling.ogg": "1708e76aaf42e40fe64df166f26ce341a829e702",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/bubble_01.ogg": "af5354fc12e38b4e262e9dab0dddb84521dc2ec0",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/bubble_02.ogg": "0f9b51ab8865e3f3ffa2fdd78bca6fd6257ddb44",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_bubbles_02.ogg": "5d4b211eb3bd8b70adcdfbee4588f7e30ded3479",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_water_01.ogg": "65ffd6311f57b2baf6d9c664a3e81a40fc4cab84",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_01.ogg": "220622702afbfb148f7dd080c9b59ad6c0928398",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_02.ogg": "de1a9fd1bb112524cb11a1d8efc50397685503ec",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_05.ogg": "6cd09c88a80faf5c523ddb80c73df9ce1b9e5f35",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_glass_breaking_01.ogg": "a58081e04a2482527be3876536fc692f8166f1c6",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_glass_breaking_02.ogg": "f3a07bcb4e1fcdb7cdaadbbd6c52a210fc126450",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_falling_01.ogg": "3b991fa73abf19eedb824f60c900260a9b050e7f",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_hit_02.ogg": "78195cdf1a15d282f373b18b34fe9c36cf4d3122",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_01.ogg": "37196c0894442f0ce2e156e3eab1740a380419d1",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_02.ogg": "59acd42bd73409ce66a3463e8826faa975245535",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_01.ogg": "0b64d56f7fe10f32089a6a10aed5224f889ed8e4",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg": "b8d1ec919ab4e97f404fa43c6cbcc38713a74708",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_03.ogg": "892170a18ee7c3507a32a2da1283f3eb6d3c70c4",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_04.ogg": "1994162d67c142062ebeca0b0836707a7fc3d5a0",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_hit_01.ogg": "3b3a47f6674bd164366c7fd53a28e366e2dae8fd",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_01.ogg": "eb4dae2c902329be48f19c3c7c91adcdd4317c7f",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_02.ogg": "19765b791efb605b7b8b90e1c6f52f1891e4f009",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_03.ogg": "1ae703a3852f6ee22ba698b483149d9b3c611f93",
+        "sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Muted Rolling 1.wav": "3c14b86b1e4157815925ad58fef85ff0b3889b3d",
+        "sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Muted Rolling 2.wav": "df3920ab6d414360fa5d0585b6f98ff9620d3951",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Click Button 2.wav": "e79f78c5ee5c06e437842855a205c69c49199e82",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Pipe Wrench 1.wav": "0e10b7ef1610ddd3bc535db46752484984a6f562",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Ratchet Muted 1.wav": "d807e7a7471d540e1684e015a4a718286b850cfe",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Spring Loaded Plastic 1.wav": "bf03dda66516ef44c589de41630f8937107fb61c",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Big Metal Brush 1.wav": "948bee0694bbfdc7de915f10c134cffd6456681e",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav": "c163260cb1711802d4878c04a43ef43d7437618a",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_001.ogg": "4c62bac1fbdd2a18594139a34939eab2e1c82ba7",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_002.ogg": "99aec9818d9da261ba1350a9b50144f7189a20e5",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_001.ogg": "7c162103b38c6936d352b058be9e4fb89f408951",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_002.ogg": "e42fb286027588ba5fb672f6dc123da30e898d67",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_001.ogg": "b5475fad4aedab16084e08e11c6d5a6f6f336b78",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_002.ogg": "5bd4f3582815fe023c5ab347f03f66cedab3c46b",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_003.ogg": "2fc4bb8c789bcefb1c915d52cca1be404c3f7f1f",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_004.ogg": "ff732a8983b7d1966d3b9ccb2e1a8b7d98aeac79"
+      }
+    },
+    "vsco": {
+      "name": "Versilian Studios VS Chamber Orchestra 2 Community Edition",
+      "credit": "Recorded by Sam Gossner (Versilian Studios) and Simon Dalzell (Ivy Audio). Sample cutting by Elan Hickler / Soundemote.",
+      "url": "http://vis.versilstudios.net/vsco-community.html",
+      "source_tree": "https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e",
+      "license_url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE",
+      "license_blob_sha1": "670154e3538863b2d9891fd5483160fbdfc89164",
+      "processing": "Single takes, no loops. Channel selection, high-pass rumble removal, speed tuning, 32 kHz resampling, fades and fixed gain.",
+      "source_blob_sha1": {
+        "Keys/Upright Nr1/UR1_G2_pp_RR1.wav": "06820c56e752e1e6a5f7dbe0da3bc87c9ff461a5",
+        "Keys/Upright Nr1/UR1_C3_pp_RR2.wav": "3605a4a7b601c273c6874dcaf4c937f21d66d1a5",
+        "Keys/Upright Nr1/UR1_G3_pp_RR2.wav": "e6e46d7f2408f049be45046a9491533a516440ba",
+        "Keys/Upright Nr1/UR1_C4_pp_RR1.wav": "a5a8d82859df78cfd1c4ffdedd1b9b8ac209d6d4",
+        "Keys/Upright Nr1/UR1_G4_pp_RR1.wav": "d4f2fb2465ddb686035519575bdd29e684ae40f6",
+        "Keys/Upright Nr1/UR1_G5_pp_RR2.wav": "dcad2002a7eda654a7e161cd1c6f99bae56c97b4",
+        "Strings/Cello Section/susvib/susvib_B1_v1_1.wav": "d6a4a2d1a688c6ccb4e1e1a56b878c9c93df468b",
+        "Strings/Cello Section/susvib/susvib_D2_v1_1.wav": "8076f809d4f6a8057f3835e12d22751a25e39252",
+        "Strings/Cello Section/susvib/susvib_F2_v1_1.wav": "78f52c49ddc8a357657d92b05cd89f15beb6c717",
+        "Strings/Cello Section/susvib/susvib_A2_v1_1.wav": "76df6b474aff133b2ac9d96bf2466cb6fd865c72",
+        "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav": "6b42c2b752ac8aa098fa512b1c068229036f9d55",
+        "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav": "6b66446765a55ddcad2fbfdf3b47fdc6737bc540",
+        "Percussion/Timpani/Timpani1_Hit_v1_rr2_Sum.wav": "525877a1eead2c5f3034b446631341f63b9ece92",
+        "Percussion/Timpani/Timpani2_Hit_v1_rr1_Sum.wav": "0cf89f0c95be1cc91c8dea45d747bf924219b3e2"
+      }
+    }
+  },
+  "samples": {
+    "bubbles": {
+      "collection": "field",
+      "wav_sha256": "07ce1e6a02e9253c00f972df07a24e8efaf36dc0b03a4eaa3959d0cbdce02f91",
+      "sources": [
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_bubbles_02.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_water_01.ogg"
+      ]
+    },
+    "crunch1": {
+      "collection": "field",
+      "wav_sha256": "97e7a35f3ae187c7bd6a3213315c3161ea1024646a37b5739aa26acf58d7b2f0",
+      "sources": [
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_03.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_001.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_002.ogg"
+      ]
+    },
+    "crunch2": {
+      "collection": "field",
+      "wav_sha256": "26309a16a5baea5c052319e5b8d54d018f7ae0463825df86b42ed520c1bb64cf",
+      "sources": [
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_01.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_02.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_002.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_004.ogg"
+      ]
+    },
+    "drill": {
+      "collection": "field",
+      "wav_sha256": "2b0d51a5ff8a56d986e85ecb003e5629e1942c5c57d4022f204594c01cbd0fbf",
+      "sources": [
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_06.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_08.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_09.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/pump_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_03.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_02.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_03.ogg"
+      ]
+    },
+    "dust1": {
+      "collection": "field",
+      "wav_sha256": "879733cb26449746074c2f3e3e8c2d5205412296ec9e018121ecd18504020fee",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_01.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_03.ogg",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_001.ogg"
+      ]
+    },
+    "dust2": {
+      "collection": "field",
+      "wav_sha256": "c400347932429656a39924d112b49364c06cd9cf67e2a0e874c5f92719b1cb77",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_03.ogg",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_002.ogg"
+      ]
+    },
+    "dust3": {
+      "collection": "field",
+      "wav_sha256": "8e8bc4fe2727d5930ea2f25ec4f738a6aa23d36b637d4896a68a08ff1f2c9e9f",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_02.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_03.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_001.ogg"
+      ]
+    },
+    "gravel": {
+      "collection": "field",
+      "wav_sha256": "7483d921ab291569f2efb87bd4a5d73ca0fbd4ff846770baf0f5d14ccf34c58a",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_01.ogg",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_02.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/rolling.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_03.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_02.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_03.ogg",
+        "sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Muted Rolling 1.wav",
+        "sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Muted Rolling 2.wav",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Big Metal Brush 1.wav"
+      ]
+    },
+    "ice": {
+      "collection": "field",
+      "wav_sha256": "88fc3e9ea6ab8783a42459fdd2a372e30011128a94ce957f8f6c3ca8378a87a4",
+      "sources": [
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_glass_breaking_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_glass_breaking_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_003.ogg"
+      ]
+    },
+    "latch": {
+      "collection": "field",
+      "wav_sha256": "94b6c0fd277cf65fd49f108a685a71c243e66acbfe8707b110348f1dda353866",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_lock_open_01.ogg",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav"
+      ]
+    },
+    "motor": {
+      "collection": "field",
+      "wav_sha256": "e84423157d852d0cb5963bf568c991f72385b2156c28a5ebe1e5d5cae1ccdbab",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_loop_machine_01.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_06.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_11.ogg"
+      ]
+    },
+    "pick1": {
+      "collection": "field",
+      "wav_sha256": "fbcc4cfd0037db0c8e13b7591be84cf3d80b220bdcf259bf008f38f76d67403b",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/hammer_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_hit_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_04.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_hit_01.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_001.ogg"
+      ]
+    },
+    "pick2": {
+      "collection": "field",
+      "wav_sha256": "f8f68e307b2f9140e4625910a65ac41c5ad90837873bd67ed0464472d09abffe",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/hammer_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_hit_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_01.ogg",
+        "sounds/lavender-cc0-sounds/80-CC0-RPG-SFX/stones_01.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactMining_003.ogg"
+      ]
+    },
+    "plate1": {
+      "collection": "field",
+      "wav_sha256": "7eb9923fb0162fce1835a24ecf6b4b90bd22a4b67a071a39fd5f611d7433b53f",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_01.ogg",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_01.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_001.ogg"
+      ]
+    },
+    "plate2": {
+      "collection": "field",
+      "wav_sha256": "afa45739edf726bb71a620c11dc1d523c9b0a3cef0433e1a0a68a2d8366a1fd2",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_02.ogg",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_02.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_002.ogg"
+      ]
+    },
+    "splash": {
+      "collection": "field",
+      "wav_sha256": "4eff61d45b9dc147983aeb9d72c1230331a937c15eaf52a797f7b88a464c5291",
+      "sources": [
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/bubble_02.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_water_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_02.ogg"
+      ]
+    },
+    "surface": {
+      "collection": "field",
+      "wav_sha256": "c6294139bc0514317717a8efc37fa2d8c21ea546837d196c5018ab9f9076a3b7",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wet_03.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/bubble_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_water_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_05.ogg"
+      ]
+    },
+    "switch": {
+      "collection": "field",
+      "wav_sha256": "4b05704b8293e5b53f7adaea30636e36db67a078c7d53307bed20d1c98098891",
+      "sources": [
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Click Button 2.wav",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Spring Loaded Plastic 1.wav",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav"
+      ]
+    },
+    "wet1": {
+      "collection": "field",
+      "wav_sha256": "e82c52ace19ded88de68cdb21545b7f8539ef82a8c719513e54be0ff4dccc8c0",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wet_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_water_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_02.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_002.ogg"
+      ]
+    },
+    "wet2": {
+      "collection": "field",
+      "wav_sha256": "e223bc56eee70b0ee29be5fd2ba0e7b739df9b45f0d6eab30189dec9d1b87ec7",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wet_02.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/loop_water_01.ogg",
+        "sounds/lavender-cc0-sounds/40-cc0-water-splash-slime-sfx/splash_05.ogg",
+        "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_snow_001.ogg"
+      ]
+    },
+    "wrench": {
+      "collection": "field",
+      "wav_sha256": "9b36c004b2db5540dc207e22e9bca3f73c8acf9c06a2f41e6e1321b1eeb26b55",
+      "sources": [
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_hit_02.ogg",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Pipe Wrench 1.wav",
+        "sounds/lavender-cc0-sounds/bb - Smol Mechanisms (May 2021)/Ratchet Muted 1.wav",
+        "sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav"
+      ]
+    },
+    "air": {
+      "collection": "field",
+      "wav_sha256": "c51f4562f77eac389b7359b8f63056f4391354555e6f96fa85b8dcd0b86f733e",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_air_01.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/ambient_02.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/noise_02.ogg"
+      ]
+    },
+    "engine": {
+      "collection": "field",
+      "wav_sha256": "0f7b0b699cd4d8a58fdea5a519b1236a7ca5c3e4fed6682acbf8fcecaf484983",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_loop_machine_01.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_06.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/machine_11.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/noise_02.ogg",
+        "sounds/lavender-cc0-sounds/30-cc0-sfx-loops/pump_01.ogg"
+      ]
+    },
+    "explosion": {
+      "collection": "field",
+      "wav_sha256": "367e7b317e5797ba7b9e018b55a6bc57cb0fc3c6a8cc706450ce847c0b4fa1b5",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+        "sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_air_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_falling_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_01.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg"
+      ]
+    },
+    "metal": {
+      "collection": "field",
+      "wav_sha256": "bf4c11e42aac0ebf586c7a46f8043e0e7d34ff4c6792502067f3d13c6887ef34",
+      "sources": [
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_hit_01.ogg",
+        "sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_02.ogg",
+        "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_hit_02.ogg"
+      ]
+    },
+    "bass-33": {
+      "collection": "vsco",
+      "wav_sha256": "ff96601f279a7ef7b7c34cbfcac60a7dd30c81864b64c59c37608d5b74a42953",
+      "sources": [
+        "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav"
+      ]
+    },
+    "bass-38": {
+      "collection": "vsco",
+      "wav_sha256": "df958ce6392878dd4c3c82559a87da9c3348d70a5e2dbf8d3bfc6ea8c1d5efd5",
+      "sources": [
+        "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav"
+      ]
+    },
+    "cello-45": {
+      "collection": "vsco",
+      "wav_sha256": "c6fac3fad8e22d8af4aaa23719cda6abc9f6a1a23b17fd040ba1d59df8bdfb3f",
+      "sources": [
+        "Strings/Cello Section/susvib/susvib_B1_v1_1.wav"
+      ]
+    },
+    "cello-50": {
+      "collection": "vsco",
+      "wav_sha256": "75399346eafb776912dc47e916793bec426be71e4201161dc04bedeae9e8a351",
+      "sources": [
+        "Strings/Cello Section/susvib/susvib_D2_v1_1.wav"
+      ]
+    },
+    "cello-53": {
+      "collection": "vsco",
+      "wav_sha256": "0666e0ccfc14878b13324010824c82436acdbd1b87bcb1df618c4119f6fa9af2",
+      "sources": [
+        "Strings/Cello Section/susvib/susvib_F2_v1_1.wav"
+      ]
+    },
+    "cello-57": {
+      "collection": "vsco",
+      "wav_sha256": "eab14e4b16142ae7a3ab53a5b04215e81ca6e5e1ba665bc8865168ca67ad8360",
+      "sources": [
+        "Strings/Cello Section/susvib/susvib_A2_v1_1.wav"
+      ]
+    },
+    "piano-43": {
+      "collection": "vsco",
+      "wav_sha256": "d51c4336a06100cf752b2a6972225172ab08fb75763381b37416b2674616a454",
+      "sources": [
+        "Keys/Upright Nr1/UR1_G2_pp_RR1.wav"
+      ]
+    },
+    "piano-48": {
+      "collection": "vsco",
+      "wav_sha256": "489a5f4eda5055d7de3217376e7bef151fb91fb0bf614ce1b9df3b6e1cb0dad8",
+      "sources": [
+        "Keys/Upright Nr1/UR1_C3_pp_RR2.wav"
+      ]
+    },
+    "piano-55": {
+      "collection": "vsco",
+      "wav_sha256": "2596b5f27094a70dcdb7b81eaa18b4fa41d153231459a958b124d3e76e3f6c32",
+      "sources": [
+        "Keys/Upright Nr1/UR1_G3_pp_RR2.wav"
+      ]
+    },
+    "piano-60": {
+      "collection": "vsco",
+      "wav_sha256": "6900887cf17327659c0323794aee836a42767a3fcd6b12c5527b55748ee80e65",
+      "sources": [
+        "Keys/Upright Nr1/UR1_C4_pp_RR1.wav"
+      ]
+    },
+    "piano-67": {
+      "collection": "vsco",
+      "wav_sha256": "229a0e25fd9eb639ba3ef674aeba3aae8fb704b4b172041be8482a54d923911c",
+      "sources": [
+        "Keys/Upright Nr1/UR1_G4_pp_RR1.wav"
+      ]
+    },
+    "piano-76": {
+      "collection": "vsco",
+      "wav_sha256": "e01b41db29210fffe9a8127c7fc1bd41b726e81cabf3023cdfe2c68b1ede1ddf",
+      "sources": [
+        "Keys/Upright Nr1/UR1_G5_pp_RR2.wav"
+      ]
+    },
+    "timpani-41": {
+      "collection": "vsco",
+      "wav_sha256": "251e34703b152f39ac488ffcb7d16cfe624d462a12c54dfabb967397f9b1c625",
+      "sources": [
+        "Percussion/Timpani/Timpani1_Hit_v1_rr2_Sum.wav"
+      ]
+    },
+    "timpani-47": {
+      "collection": "vsco",
+      "wav_sha256": "617cd11c22b0ad58dd7e83cc06b8b6678fdf192036f8b5869605ef13068489e9",
+      "sources": [
+        "Percussion/Timpani/Timpani2_Hit_v1_rr1_Sum.wav"
+      ]
+    }
+  }
+}

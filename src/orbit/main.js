@@ -1,4 +1,4 @@
-import { PREFIX } from '../campaign/slots.mjs'
+import {hangarProfiles} from './hangar-profile.js'
 import { orbitSize, fitOrbit, fitHud, fitScene, OrbitFrames } from './render-budget.mjs'
 import { fitSurfaceOutput } from '../render/shared-output.js'
 import {pursuit} from './pursuit.js'
@@ -63,20 +63,12 @@ root.innerHTML=shell
 const $=s=>root.querySelector(s), el=id=>root.getElementById(id), deck=el('deck')
 const font=new FontFace('grid','url('+binary.data['barlow.ttf']+')')
 document.fonts.add(font);font.load()
-let story=false,trial=null,trained=false
-if(!G.testMode)try{trained=localStorage.getItem(PREFIX+'pilot')==='1'}catch{}
+let story=false,trial=null
 const active=()=>G.mode==='orbit'
-
-const keys='ABCDEF', fmt=n=>n.toLocaleString('en-US'),storeId=PREFIX+'hangar.v1'
-let save={cash:125000,owned:[0],pick:0,best:{}}
-if(!G.testMode)try{
- const d=JSON.parse(localStorage.getItem(storeId)||'{}')
- if(Number.isSafeInteger(d.cash)&&d.cash>=0)save.cash=d.cash
- if(Array.isArray(d.owned))save.owned=[...new Set([0,...d.owned.filter(i=>Number.isInteger(i)&&ships[i])])]
- if(save.owned.includes(d.pick))save.pick=d.pick
- for(const [k,v] of Object.entries(d.best||{}))if(Number.isFinite(v)&&v>0)save.best[k]=v
-}catch{}
-function persist(){if(G.testMode)return;try{localStorage.setItem(storeId,JSON.stringify(save))}catch{}}
+const keys='ABCDEF', fmt=n=>n.toLocaleString('en-US')
+const profiles=hangarProfiles(G,ships)
+let save=profiles.select()
+const persist=()=>profiles.save(save)
 let ix=save.pick??1,tab=0,sound=false,audio,hum,gain,live=false,world,game
 let engine,inspectionTime=0
 const rack=el('rack'),stage=el('stage'),flight=el('flight'),dialog=el('dialog'),nav=[...root.querySelectorAll('nav button')],canvas=el('hud'),ctx=canvas.getContext('2d')
@@ -106,7 +98,7 @@ function focusShip(){
  card.focus({preventScroll:true})
  card.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-el('reset').onclick=()=>modal('구매 내역 초기화','비행 기록은 유지하고 기체와 크레딧을 처음 상태로 되돌릴까요?',()=>{
+el('reset').onclick=()=>modal(G.noSave||G.testMode?'시연용 구매 내역 초기화':'구매 내역 초기화','비행 기록은 유지하고 기체와 크레딧을 처음 상태로 되돌릴까요?',()=>{
  Object.assign(save,{cash:125000,owned:[0],pick:0})
  persist();show(save.pick);focusShip()
 })
@@ -815,7 +807,7 @@ function status(s){
  p.scrollTop=0
  if(g.story||g.trial){
   p.innerHTML=g.trial?raceBrief(g,nameOf(ix)):g.mission==='survey'&&s==='ready'
-   ?missionBrief(g,nameOf(ix),trained):flightPlan(g,nameOf(ix),trained)
+   ?missionBrief(g,nameOf(ix),save.trained):flightPlan(g,nameOf(ix),save.trained)
   if(el('practice')){
    el('practice').onclick=practice
    el('launchNow').onclick=depart
@@ -845,10 +837,7 @@ function practice(){
 function depart(){
  if(!game||!game.story||game.trial)return
  if(game.lesson){
-  if(game.lesson.complete){
-   trained=true
-   if(!G.testMode)try{localStorage.setItem(PREFIX+'pilot','1')}catch{}
-  }
+  if(game.lesson.complete)profiles.completeLesson(save)
   game.lesson=null
   if(game.expedition){
    game.mission='survey'
@@ -863,7 +852,7 @@ function go(){
  if(!game)return
  if(game.transfer?.active)game.transfer.active=false
  if(game.state==='done')reset()
- if(game.state==='ready'&&game.story&&!game.trial&&!trained&&!game.mission)return practice()
+ if(game.state==='ready'&&game.story&&!game.trial&&!save.trained&&!game.mission)return practice()
  status('run')
 }
 function leave(){
@@ -1410,6 +1399,7 @@ function finish(report){
 }
 el('back').onclick=()=>finish(null)
 function launch(index,setup){
+ save=profiles.select()
  trial=setup;story=setup.stock;ix=index;tab=0
  host.hidden=false;deck.classList.add('story')
  if(!audio&&G.settings.volume>0&&(G.settings.sfx>0||G.settings.music>0))el('sound').click()
@@ -1421,6 +1411,7 @@ function launch(index,setup){
 function open(campaign, selected){
  trial=null
  story=campaign
+ save=profiles.select()
  host.hidden=false
  deck.classList.toggle('story',story)
  el('drive').textContent=story?'비행 준비　→':'시험 비행'

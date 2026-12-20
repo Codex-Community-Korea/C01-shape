@@ -272,6 +272,7 @@ function resize(){
  directOutput=fitOrbit(renderer,R,ldr,size,shared)
  aa.uniforms.resolution.value.set(1/R.width,1/R.height)
  scene.userData.lowPower=post.uniforms.lowPower.value=size.low
+ if(scene.userData.inspectionRails)scene.userData.inspectionRails.visible=!size.low
  fitScene(scene)
  camera.aspect=W/H;camera.updateProjectionMatrix()
  if(live)fitHud(canvas,ctx,W,H,size)
@@ -381,6 +382,59 @@ function setup(){
  }`})
  mesh(ps,new T.PlaneGeometry(2,2),post)
 }
+// The service bay shares the studio reflection with all six hulls. Keep
+// changes on the scene so no inspection colour follows the ship into flight.
+function dressInspectionBay(bay,paint) {
+ const [key,fill,strip]=bay.children.filter(o=>o.isDirectionalLight)
+ key.position.set(-6,8,-3.4)
+ key.color.set(0xfff2df);key.intensity=3.05
+ fill.position.set(6,2,-3)
+ fill.color.set(0xacdcff);fill.intensity=1.48
+ strip.position.set(2,2.9,7)
+ strip.color.set(0xbceaff).lerp(C(paint),.12);strip.intensity=3.45
+ const bounce=bay.children.find(o=>o.isHemisphereLight)
+ bounce.groundColor.set(0x754738);bounce.color.set(0xc6dafa)
+ bay.environmentIntensity=1.05
+ bay.environmentRotation.y=.44
+
+ // A single static batch for both alignment tracks and the turntable scale.
+ // Keep the reflector clear of raised structures in the inspection cameras.
+ const parts=[],part=new T.Object3D()
+ const recess=C(0x070e16),lip=C(0x445767),tick=C(0x94aabc)
+ const ice=C(0xbceeff).multiplyScalar(2.3),signal=C(paint).multiplyScalar(1.88)
+ function bar(x,y,z,w,h,d,tint,yaw=0){
+  part.position.set(x,y,z);part.scale.set(w,h,d);part.rotation.y=yaw;part.updateMatrix()
+  parts.push([part.matrix.clone(),tint])
+ }
+ for(const side of [-1,1]){
+  const x=side*2.12
+  for(const end of [-1,1]){
+   const y=mods.fleet?-1.834:-1.791
+   bar(x,y,end*7.36,.34,.022,4.44,recess)
+   for(const edge of [-1,1])bar(x+edge*.142,y+.014,end*7.36,.029,.022,4.44,lip)
+   for(let j=0;j<7;j++){
+    const z=end*(5.52+j*.614)
+    bar(x,y+.022,z,.124,.013,.454,j===0?signal:j%3===0?ice:lip)
+    bar(x+side*.244,y+.015,z-.22,.11,.01,.031,tick)
+   }
+  }
+ }
+ // Keep the index aligned with the nose; short opposing arcs leave the
+ // machine's diagonal support shoes unobstructed.
+ for(let q=0;q<4;q++)for(let j=-7;j<=7;j++){
+  const a=q*TAU/4+j*.047,r=4.77
+  bar(sin(a)*r,-1.786,cos(a)*r,.223,.02,.123,recess,a)
+  bar(sin(a)*r,-1.77,cos(a)*r,.19,.016,.038,abs(j)<3?signal:lip,a)
+  if(j%2===0)bar(sin(a)*4.58,-1.784,cos(a)*4.58,.04,.016,j?.105:.213,j?tick:ice,a)
+ }
+ const rails=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),parts.length)
+ parts.forEach(([matrix,tint],i)=>{rails.setMatrixAt(i,matrix);rails.setColorAt(i,tint)})
+ rails.name='Inspection rails and turntable index'
+ rails.rotation.y=mods.fleet?.81:0
+ rails.visible=!bay.userData.lowPower
+ bay.userData.inspectionRails=rails
+ bay.add(rails)
+}
 function studioLight(){
  if(studio)return studio
  // Only changing in-flight reflections need an on-device filter.
@@ -456,6 +510,7 @@ async function enter(fly){
   setView(tab)
   nozzleActuators(rig,ix)
   hangar(scene,ships[ix][3],renderer,raster,keys[ix]+'  /  '+ships[ix][1],mods.fleet?tex:null)
+  dressInspectionBay(scene,ships[ix][3])
  }
  hullShadows(scene,ship,renderer)
  fitScene(scene)
@@ -629,6 +684,7 @@ function releaseWeapon(source,cancelled=false){
  else controls.release(code)
 }
 function releaseAll(){
+ if(game?.mission==='escape')game.pointer=null
  escapeMouse=null
  weaponInputs.clear()
  controls.clear()
@@ -670,6 +726,7 @@ function makeGame(){
  seed=2305+route*903
  game={route,story,trial,shipIndex:ix,free:!trial&&!story&&el('modePick').value==='free',radius:story?24:routes[route][5],blocks:[],drifters:[],animate:[],tempQ:new T.Quaternion(),rollAxis:V(0,0,1),gates:[],rocks:[],state:'ready',cockpit:tab===1}
  game.mission=trial?(story?null:'escape'):story?'survey':null
+ if(game.mission==='escape'){game.pointer=null;game.aimCamera=camera}
  game.attempt=trial?.attempt||0
  game.signalCount=trial?.surveySignals||0
  if(game.mission){game.cockpit=true;game.motion=makeMissionMotion(game,G)}
@@ -936,6 +993,26 @@ for(let b of root.querySelectorAll('#touch button')){
  }
  if(!weaponKeys.has(b.dataset.code))b.onlostpointercapture=()=>releaseKey(b.dataset.code)
 }
+// The gun uses the absolute cursor in the current viewport. A stick drag
+// remains relative to its press, independently of button order and DPI.
+function trackAim(e){
+ if(game?.mission!=='escape'||game.state!=='run'||game.result||game.wreck||
+    globalThis.__sfLab?.record?.playing)return
+ if(e.pointerType!=='mouse'){
+  if(e.type==='pointerdown')game.pointer=null
+  return
+ }
+ const canvas=renderer.domElement
+ if(e.target!==canvas||e.type==='pointerleave'||e.type==='pointercancel'){
+  game.pointer=null
+  return
+ }
+ const {left,top,width,height}=canvas.getBoundingClientRect()
+ const u=(e.clientX-left)/width,v=(e.clientY-top)/height
+ game.pointer=u>=0&&u<=1&&v>=0&&v<=1?{x:2*u-1,y:1-2*v}:null
+}
+for(const type of ['pointerdown','pointermove','pointerup','pointerleave','pointercancel'])
+ flight.addEventListener(type,trackAim)
 function startStick(e){
  const mouse=e.pointerType==='mouse'
  game.joystick={id:e.pointerId,x:0,y:0,ox:e.clientX,oy:e.clientY,
@@ -950,6 +1027,7 @@ flight.addEventListener('contextmenu',e=>{
  if(game?.mission==='escape'&&game.state==='run'&&e.target.tagName==='CANVAS')e.preventDefault()
 })
 flight.addEventListener('pointerdown',e=>{
+ if(globalThis.__sfLab?.record?.playing)return
  if(!game||game.state!=='run'||e.target.tagName!=='CANVAS')return
  const combatMouse=e.pointerType==='mouse'&&game.mission==='escape'
  if(e.button!==0&&!(combatMouse&&e.button===2))return
@@ -959,6 +1037,7 @@ flight.addEventListener('pointerdown',e=>{
  startStick(e)
 })
 flight.addEventListener('pointermove',e=>{
+ if(globalThis.__sfLab?.record?.playing)return
  // Pointer Events reports intermediate button presses and releases as moves.
  if(e.pointerId===escapeMouse){
   if(e.clientX<0||e.clientY<0||e.clientX>=innerWidth||e.clientY>=innerHeight||!e.buttons)
@@ -981,6 +1060,7 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])flight.addE
  endFlightPointer(e.pointerId,type!=='pointerup')
 })
 document.addEventListener('mouseleave',()=>{
+ if(game?.mission==='escape'&&!globalThis.__sfLab?.record?.playing)game.pointer=null
  if(escapeMouse!==null)endFlightPointer(escapeMouse,true)
 })
 function recoverPilot(g){
@@ -1117,6 +1197,8 @@ function view(dt,t){
   const phase=launch?.active?launch.idle:g.time
   camera.translateY(kick*(.009*sin(phase*43)+.005*sin(phase*72)))
  }
+ // A replay tick can advance the camera without a renderer draw.
+ if(g.aimCamera)camera.updateMatrixWorld()
  g.sky.position.copy(camera.position)
  scene.userData.followKey?.(g.p)
  g.entryAir?.()

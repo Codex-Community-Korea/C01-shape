@@ -36,10 +36,11 @@ function input(G,kind){
    taps:[...taps].map(([key,t])=>[key,Math.min(60,t.seconds)]),free,cx:edge(cx),cy:edge(cy)}
  }
  const c=G.orbit.lab.controls,j=G.orbit.game.joystick,codes=controlsFor(G.orbit.game)
- return {keys:codes.filter(k=>c.held.has(k)),hits:codes.filter(k=>!c.held.has(k)&&c.has(k)),stick:j?[j.x,j.y]:null}
+ const point=G.orbit.game.pointer
+ return {pointer:point?[point.x,point.y]:null,keys:codes.filter(k=>c.held.has(k)),hits:codes.filter(k=>!c.held.has(k)&&c.has(k)),stick:j?[j.x,j.y]:null}
 }
 function inject(G,kind,frame){
- const {keys,hits,locked,stick,taps,free,cx,cy,...mouse}=frame
+ const {keys,hits,locked,stick,pointer,taps,free,cx,cy,...mouse}=frame
  if(kind==='ground'){
   const i=G.input
   i.keys.clear();i.pressed.clear()
@@ -57,6 +58,7 @@ function inject(G,kind,frame){
    if(instant.has(k))G.orbit.lab.action(k)
    else if(!c.has(k)){c.press(k);c.release(k)}
   }
+  if(G.orbit.game.mission==='escape')G.orbit.game.pointer=pointer?{x:pointer[0],y:pointer[1]}:null
   G.orbit.game.joystick=stick?{x:stick[0],y:stick[1]}:null
  }
 }
@@ -71,10 +73,10 @@ export function recorder(lab){
  const tape=new Tape()
  let active=null,clip=null,slot=null,time=0,anchors=[],lastAction=0,results={},problem='',lock=false
  const pending=[]
- let beforeAction=null
+ let beforeAction=null,lastPointer=null
  function reset(){
   tape.clear();time=0;anchors=[];lastAction=0;problem=''
-  pending.length=0;beforeAction=null
+  pending.length=0;beforeAction=null;lastPointer=null
  }
  function select(unit){
   if(slot!==unit){slot=unit;clip=null;results={};reset()}
@@ -195,7 +197,9 @@ export function recorder(lab){
    try{
     const f=input(G,kind)
     if(kind==='flight')f.hits.push(...pending)
-    const action=f.keys.length||f.hits.length||(kind==='flight'&&unit.flip)||f.dx||f.dy||f.left||f.right||f.leftDown||f.rightDown||f.wheel||f.stick||
+    const aimed=f.pointer?.[0]!==lastPointer?.[0]||f.pointer?.[1]!==lastPointer?.[1]
+    lastPointer=f.pointer
+    const action=aimed||f.keys.length||f.hits.length||(kind==='flight'&&unit.flip)||f.dx||f.dy||f.left||f.right||f.leftDown||f.rightDown||f.wheel||f.stick||
       f.taps?.some(([,t])=>t>0)||f.free&&(f.cx<.06||f.cx>.94||f.cy<.06||f.cy>.94)
     if(!action&&!time)return false
     if(time%60===0){

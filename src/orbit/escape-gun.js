@@ -10,10 +10,10 @@ const weapons={
  counter:{color:0xffd557,damage:1.55,heat:0,reload:.16}
 }
 const vectors=['lead','impact','muzzle','rayFrom','rayTo']
-const timers={flash:.084,confirm:.145,interrupt:.8,reward:1.4,ray:.145,counter:1,counterFlash:.68}
+const timers={flash:.084,confirm:.145,interrupt:.8,reward:1.4,ray:.145,counter:1,counterFlash:.68,pickup:1.65}
 const speed=1070
 export function gunStats(level=0){
- return {scatter:6+level*4,laser:3+level*2,power:1+level*.15}
+ return {scatter:8+level*4,laser:4+level*2,power:1+level*.15}
 }
 
 export function createGun(scene,g,hit){
@@ -37,12 +37,23 @@ export function createGun(scene,g,hit){
   const level=g.trial?.levels?.salvo??0
   stats=gunStats(level)
   Object.assign(gun,{level,ammo:{scatter:stats.scatter,laser:stats.laser},
-   heat:0,locked:false,cd:0,held:0,side:1,critical:false,hitColor:0xffffff,rayColor:weapons.laser.color})
+   heat:0,locked:false,cd:0,held:0,side:1,critical:false,hitEvent:null,hitColor:0xffffff,rayColor:weapons.laser.color})
   select('pulse')
  }
- function supply(){
-  gun.ammo.scatter=Math.min(stats.scatter,gun.ammo.scatter+2)
-  gun.ammo.laser=Math.min(stats.laser,gun.ammo.laser+1)
+ function supply(capsule=false){
+  if(capsule){
+   gun.ammo.scatter+=3
+   gun.ammo.laser+=2
+   if(gun.level>0)g.ammo+=2
+   gun.pickup=1
+   g.combatAudio?.('graze')
+   return
+  }
+  // Pickups may exceed the launch loadout. Formation rewards never
+  // discard extra ammunition already collected on the course.
+  const ammo=gun.ammo
+  ammo.scatter+=Math.max(0,Math.min(2,stats.scatter-ammo.scatter))
+  ammo.laser+=Math.max(0,Math.min(1,stats.laser-ammo.laser))
   gun.reward=1
  }
  function counter(){
@@ -51,25 +62,29 @@ export function createGun(scene,g,hit){
   gun.locked=false
   g.combatAudio?.('graze')
  }
+ const origin=new Vector3(),ray=new Vector3()
  function aim(nose){
-  let best=Infinity,target=null
+  const camera=g.aimCamera,pointer=g.pointer
+  if(pointer&&camera){
+   origin.setFromMatrixPosition(camera.matrixWorld)
+   ray.set(pointer.x,pointer.y,.5).unproject(camera).sub(origin).normalize()
+  }else{
+   origin.copy(g.p)
+   ray.copy(nose)
+  }
+  // Borrow depth only. Aiming at the edge of a wing leaves the shot
+  // there, with no snap to the centre and no automatic target leading.
+  let depth=620,target=null
   for(const m of g.escapeEnemies){
    if(!m.active||m.destroyed)continue
-   const z=diff.subVectors(m.core,g.p).dot(nose)
-   if(z<2||z>620)continue
-   const offset=diff.addScaledVector(nose,-z).length()
-   if(offset>z*.335+m.rad)continue
-   const score=offset*3+z*.38-(m===gun.target?48:0)-(m.weak?140:0)-m.warning*46
-   if(score<best){best=score;target=m}
+   const z=diff.subVectors(m.core,origin).dot(ray)
+   if(z<2||z>depth)continue
+   if(diff.addScaledVector(ray,-z).lengthSq()>(m.rad+1)**2)continue
+   target=m
+   depth=z
   }
   gun.target=target
-  if(!target)return
-  gun.lead.copy(target.core)
-  if(!gun.counter&&gun.mode!=='laser'){
-   // Bolts inherit the ship's velocity. Lead only the flyer's relative drift.
-   diff.subVectors(target.velocity,g.v).clampLength(0,90)
-   gun.lead.addScaledVector(diff,g.p.distanceTo(target.core)/speed)
-  }
+  gun.lead.copy(origin).addScaledVector(ray,target?depth:250)
  }
  // Swept segment vs. the core. A quick projectile can cross the entire
  // target between frames. A rail beam pierces each body along its path.
@@ -92,13 +107,12 @@ export function createGun(scene,g,hit){
   gun.confirm=1
   return true
  }
- function fire(nose){
+ function fire(){
   const mode=gun.counter>0?'counter':gun.mode
   const {muzzle}=gun,weapon=weapons[mode]
   gun.side*=-1
   muzzle.copy(g.p).add(axis(g,gun.side*1.38,-.32,-2.2))
-  if(gun.target)dir.subVectors(gun.lead,muzzle).normalize()
-  else dir.copy(nose)
+  dir.subVectors(gun.lead,muzzle).normalize()
   if(mode==='counter'){
    gun.counter=0
    gun.counterFlash=1
@@ -153,7 +167,7 @@ export function createGun(scene,g,hit){
   }
   const nose=axis(g,0,0,-1)
   aim(nose)
-  if(gun.firing&&!gun.cd)fire(nose)
+  if(gun.firing&&!gun.cd)fire()
   tracers.render(gun)
  }
  function snapshot(){

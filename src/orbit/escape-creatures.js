@@ -2,9 +2,10 @@ import {dart} from './lancet.js';
 import {mantis} from './reaper.js';
 import {sky} from './tempest.js';
 import {space} from './nebula.js';
+import {bell,ray} from './stellar-drifters.js';
 import * as T from 'three';
 
-// All four creatures face +Z. Their skeletons stay in local space. The flight
+// All creatures face +Z. Their skeletons stay in local space. The flight
 // controller owns the pose and scale of the root, including during a retry.
 const sides = [-1, 1];
 const {sin, cos, PI} = Math;
@@ -89,7 +90,7 @@ function skeleton(root) {
   return {body,part,oval,fin,ring,mount,update};
 }
 
-const builders={dart,mantis,sky,space};
+const builders={dart,mantis,sky,space,bell,ray};
 export function makeFlyer(kind) {
   if (!Object.hasOwn(builders,kind)) throw new RangeError('Unknown flyer '+kind);
   const root=new T.Group();

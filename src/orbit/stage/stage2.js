@@ -1,6 +1,8 @@
 import { MathUtils, Vector3 } from 'three';
 import * as shapes from './belt-models.js';
 import { spawnFlyers } from './flight-pack.js';
+import { supply, spawnSupply } from './supply.js';
+import { ENERGY_CAP } from './capacity.js';
 
 const { abs, cos, hypot, PI, sin } = Math;
 const V = (...p) => new Vector3(...p);
@@ -25,20 +27,22 @@ const events = [
   rock(.3, -8, 1, 3.4), rock(.3, 8, -1, 3.4),
   { at: 3, role: 'swarm', count: 4, x: 0, y: 0, z: -78 },
   rock(8, 1, 2, 2.7), rock(9, -6, -3, 2), ring(12, -3, 0, .58),
-  comet(17, 1, 2), rock(20, 7, 0, 2.8), ring(23, 4, 1, -.75),
+  { at: 12.5, type: 'flyer', kind: 'bell', duration: 5.5 },
+  comet(17, 1, 2), rock(20, 7, 0, 2.8), supply(21, -1, 1, true), ring(23, 4, 1, -.75),
   { at: 27, type: 'flyer', kind: 'mantis', duration: 5.5 },
   ring(33, -4, 2, .9), ring(37, 4, -1, -.73),
 
   well(42, -9, 2), ring(47, 3, 1, -.8), crash(51, -2, 2),
   comet(56, -1, 1), well(61, 9, -1), rock(63, -5, 3, 2.3),
-  crash(66, 3, -1), ring(71, -4, 0, .8), well(75, -9, -2), crash(79, 0, 0),
+  crash(66, 3, -1), { at: 68.7, type: 'flyer', kind: 'ray', duration: 5.6 },
+  ring(71, -4, 0, .8), well(75, -9, -2), crash(79, 0, 0),
 
-  rain(84, -1), comet(88, 1, -2), rain(93, 1), ring(98, 2, -2, .89),
+  rain(84, -1), comet(88, 1, -2), rain(93, 1), supply(95.5, 1, -1), ring(98, 2, -2, .89),
   crash(102, -3, 3), rain(107, -1), comet(111, -1, 0), rain(116, 1),
   ring(120, 0, 0, .7),
 
   vent(125, -9, 15), vent(128, 5, 17), vent(131, 0, 12),
-  vent(134, -7, 16), vent(134, 7, 16), ring(137, 1, 3, .68),
+  vent(134, -7, 16), vent(134, 7, 16), supply(136.6, -1, 2.5), ring(137, 1, 3, .68),
   vent(140, 0, 18),
   { at: 144, type: 'flyer', kind: 'space', duration: 16 },
   ring(160, -2, 1, -.85),
@@ -125,7 +129,7 @@ function iceComet(g, e) {
   const obj = g.add({
     model, r: 1.9, hp: 3, points: 80,
     onKill() {
-      g.energy = Math.min(100, g.energy + 40);
+      g.energy = Math.min(ENERGY_CAP, g.energy + 40);
       g.warn('혜성 핵 파괴 · 에너지 회복', 1.25);
     },
     step(dt) {
@@ -322,6 +326,7 @@ function collapse(g, e) {
 }
 
 const spawners = {
+  supply: spawnSupply,
   rock: spawnRock, ring: rotatingRing, comet: iceComet, well: gravityWell,
   crash: collision, rain: meteorShower, vent: geyser, flyer: spawnFlyers, collapse,
 };

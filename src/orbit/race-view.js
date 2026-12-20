@@ -34,7 +34,7 @@ function escapeBrief(g,name,paused){
   const ammo=g.gun?.ammo??gunStats(level);
   const gear=g.ammo?(kit?.weapon.name??'유도탄')+' '+g.ammo+'발':level?'탄약 소진':'미장착';
   const tip=paused?'잠시 쉬어 가요. P를 다시 누르면 이어서 날 수 있어요.':
-    '선장님, 시간 제한은 없어요. W로 출발해 폐위성 너머까지 항로를 따라가요.';
+    '선장님, 스타 코어 신호를 우리 배에 실었어요. 도시로 몰려드는 군락을 폐위성 너머로 유인해요.';
   // Keep the launch button as the only button in the prompt. The flight
   // shell binds it after each pause, without installing guide listeners.
   return `<style>${guideStyle}</style><section class="escapeBrief">
@@ -54,10 +54,13 @@ function escapeBrief(g,name,paused){
         <dt>조종</dt><dd>마우스 왼쪽 버튼을 누른 채 가고 싶은 쪽으로 살짝 끌어 보세요. <kbd>W</kbd>로 가속해요. 급커브 전에는 <kbd>S</kbd>로 속도를 줄여요.</dd>
         <dt>회피</dt><dd>경고 원 밖으로 빠져나가요. <kbd>A/D</kbd>로 선회하고 <kbd>Space</kbd>로 상승, <kbd>Z</kbd>로 하강해요.</dd>
         <dt>보조</dt><dd>조향을 놓고 <kbd>G</kbd>를 누르면 항로에 기수를 맞춰요. <kbd>Shift</kbd>로 부스트를 쓰고 키를 놓아 충전해요. <kbd>C</kbd>로 시점을 바꿔요.</dd>
-        <dt>사격</dt><dd>조준원이 뜨면 마우스 오른쪽 버튼이나 <kbd>J</kbd>를 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
+        <dt>사격</dt><dd>마우스로 직접 겨누고 오른쪽 버튼이나 <kbd>J</kbd>를 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
+        <dt>보급</dt><dd>민트색 십자 캡슐 근처로 날아가세요. 산탄 3발과 레이저 2발, 보조 무장이 있으면 K 탄약도 2발 받아요.</dd>
         <dt>반격</dt><dd>공격이 닿을 때 경고 원 바로 바깥에 있으면 무기가 식어요. 2.5초 안에 우클릭하면 탄약 소모 없이 금빛 광선이 나가요.</dd>
-        <dt>탄약</dt><dd><kbd>1</kbd> 펄스 ∞　<kbd>2</kbd> 산탄 ${ammo.scatter}발　<kbd>3</kbd> 레이저 ${ammo.laser}발<br>
-          <kbd>R</kbd>은 탄이 남은 무기만 순환해요. 열이 오르면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>
+        <dt><kbd>1</kbd> 펄스</dt><dd>탄약은 무제한이에요. 작은 적을 빠르게 연사하고 열이 오르면 잠시 쉬어요.</dd>
+        <dt><kbd>2</kbd> 산탄</dt><dd>${ammo.scatter}발 남았어요. 한 발이 좌우 일곱 갈래로 퍼지니 넓게 펼친 편대에 써요.</dd>
+        <dt><kbd>3</kbd> 레이저</dt><dd>${ammo.laser}발 남았어요. 직선으로 관통하니 적이 겹칠 때나 보스 약점이 열릴 때 쏴요.</dd>
+        <dt>보급</dt><dd><kbd>R</kbd>로 탄이 남은 무기만 순환해요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>
         <dt>장비</dt><dd><kbd>K</kbd> 보조 무장 · ${gear}<br>${kit?.barrier.name??'방어막'} ${g.shields??0}회 · ${g.spares?'선체나 엔진이 손상되면 <kbd>B</kbd>를 1.5초 눌러 수리해요.':'수리 키트 소진'}</dd>
         <dt>강화</dt><dd>무기 시스템 ${level}/2 · 정비창에서 광물로 강화하면 단계마다 주무장 위력이 15%씩 오르고 산탄 4발과 레이저 2발이 늘어요.</dd>
       </dl>

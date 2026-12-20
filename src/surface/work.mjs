@@ -12,6 +12,7 @@ export function chooseTarget(e,p,ramp,tracking){
   const canFix=affordable(e,'repair')
   if(!e.repaired&&canFix)return {...ramp,id:'repair',label:'기체 수리',near:nearRamp}
   const next=tracking&&costs[tracking]?tracking:!e.repaired?'repair':null
+  if(tracking&&!modules.includes(tracking)&&affordable(e,tracking))return {...ramp,id:'construct',label:labels[tracking]+' 건설',near:true}
   if(tracking&&affordable(e,tracking))return {...ramp,id:'install',label:labels[tracking]+' 장착',near:nearRamp}
   const needed=next&&Object.keys(costs[next]).filter(key=>e.bag[key]<costs[next][key])
   const nodes=resources.filter(r=>available(e,r)).map(r=>({...r,d:distance(p,r)})).sort((a,b)=>a.d-b.d)
@@ -54,6 +55,7 @@ export function createWork({radio,toast}){
     const p=board.pilot
     focus(board)
     if(job&&(!p.grounded||p.speed>.05||!target.near||target.id!==job.id))job=null
+    if(target.id==='construct'){job=null;return false}
     if(target.id==='install'){
       job=null
       if(input.pressed.has('KeyE')){

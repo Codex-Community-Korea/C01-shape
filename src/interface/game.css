@@ -88,3 +88,13 @@ h1 svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 5px 24px #
  .dialog:has(#chart) .actions{grid-template-columns:repeat(3,1fr);margin-top:10px}
  .dialog:has(#chart) .actions button{padding:8px 12px;font-size:14px}
 }
+@media(max-height:460px) and (orientation:landscape){
+ .dialog:has(#chart){display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:4px 16px;width:min(780px,100%);padding:10px 16px}
+ .dialog:has(#chart) .eyebrow{display:none}
+ .dialog:has(#chart) h2{grid-column:1/-1;margin:0;font-size:18px}
+ .dialog:has(#chart) .actions{display:flex;flex-direction:column;justify-content:center;gap:4px;margin:0}
+ .dialog:has(#chart) .actions button{min-height:36px;padding:4px 9px;font-size:12px}
+ .chart-layout{display:flex;align-items:center;font-size:11px;gap:10px}
+ #chart{width:min(47vh,47%);flex:none}
+ .chart-layout p{font-size:11px}
+}

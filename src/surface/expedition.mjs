@@ -84,7 +84,7 @@ export function createExpedition(ground,notify){
       return
     }
     const i=sites.findIndex((s,i)=>distance(p,s)<=6&&!carried.includes(i)&&!returned.includes(i))
-    if(i<0)return notify('표본 지점 6 m 안에 정차해 주세요.')
+    if(i<0)return notify(sites.some(s=>distance(p,s)<=6)?'이곳의 시료는 이미 수집했습니다.':'표본 지점 6 m 안에 정차해 주세요.')
     carried.push(i)
     notify(sites[i].name+' 시추 완료 · 착륙지에 반납하세요.')
   }
@@ -120,7 +120,7 @@ export function createExpedition(ground,notify){
     const charging=survey.active(p)||distance(p,depot)<9
     const rateIn=charging?14:Math.abs(speed)<.15?(returned.length===3?3:1):0
     charge=clamp(charge+dt*(rateIn-Math.abs(speed)*.115),0,100)
-    if(!charge&&speed===0)charge=.01
+
     survey.sample(p,true)
   }
   function roll(){const d=travel;travel=0;return d}

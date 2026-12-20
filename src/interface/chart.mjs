@@ -7,7 +7,7 @@ export function createChart(ground){
   return function chart(p,trip,nature){
     const {trail,posts,recording}=trip.survey.state
     const route='경로 '+trail.length+'점　 /　보급소 '+posts.length+'개　 /　표본 '+trip.collected+'개'
-    const options=button('record',recording?'경로 기록 정지':'경로 기록 시작','Y')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
+    const options=button('record',recording?'경로 기록 정지':'경로 기록 시작','Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
     dialog('SURVEY   /   288 × 288 M','탐사 지도',
       '<div class="chart-layout"><svg id="chart" viewBox="0 0 288 288" aria-label="화성 지형도"></svg><div><b>현재 위치　'+Math.floor(p.x)+' E / '+Math.floor(p.z)+' S</b>'+
       '<p>흰색 ● 나　 주황 △ 착륙선<br>하늘색 ■ 로버　 민트 + 보급소</p><p>'+route+'</p>'+

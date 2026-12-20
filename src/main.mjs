@@ -65,15 +65,17 @@ function open(name){
   controls.pause(true)
   touch.clear()
   const back=button('close','돌아가기','Esc')
+  if(name==='base')world.base.menu(world.work)
   if(name==='chart')world.chart()
   if(name==='maintenance')maintenance(world.work,world.nearShip())
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['목표 보기 · 채취와 수리','Q · E'],['기체 정비','M'],['로버 승하차 · 시추','R · E'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['목표 보기 · 채취와 수리','Q · E'],['기체 정비','M'],['로버 승하차 · 시추','R · E'],['제동 · 보급소 설치 및 회수','Space · U'],['탐사 지도 · 경로 기록','N · Y'],['기지 건설 · 생물 관찰','B · L'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
   if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
 }
 function act(action){
   radio.unlock()
   radio.play('select')
+  if(action.startsWith('base-')){close();world.buildAction(action);return}
   if(action.startsWith('install-')||action.startsWith('find-')){
     const [kind,id]=action.split('-')
     close()
@@ -82,6 +84,7 @@ function act(action){
     return
   }
   switch(action){
+    case 'base':case 'maintenance':open(action);break
     case 'recover':close();world.recover();break
     case 'record':world.trip.survey.toggle();world.chart();break
     case 'settings':case 'guide':case 'pause':open(action);break

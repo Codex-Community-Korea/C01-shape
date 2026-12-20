@@ -72,7 +72,7 @@ export function fieldControls(ui) {
     if (!showing) return;
     showing = false;
     pad.hidden = true;
-    hud.classList.remove('touchField');
+    // Maintain the compact gauges through a panel or cinematic fade.
     release();
     lastSlot = -1;
   }
@@ -103,7 +103,12 @@ export function fieldControls(ui) {
     else b.dataset.key = key;
   }
   function update() {
-    if (!input.touchMode || !ready()) { hide(); return; }
+    if (!input.touchMode) {
+      hide();
+      hud.classList.remove('touchField');
+      return;
+    }
+    if (!ready()) { hide(); return; }
     if (!showing) {
       pad.hidden = false;
       hud.classList.add('touchField');

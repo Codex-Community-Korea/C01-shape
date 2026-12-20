@@ -123,6 +123,25 @@
 #testBar [data-resources] b { margin:0 }
 #testBar [aria-pressed=true] b { font:600 19px/1 var(--font) }
 #testBar [data-exit] { color:#c6cccf }
+#testBar [data-flight-tools] { display:none }
+#testFlightTools[open] {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  width:min(280px,94vw);
+  max-height:94dvh;
+  margin:auto;
+  padding:12px;
+  border-radius:16px;
+  border:1px solid #ffffff3b;
+  background:#101a24;
+  color:var(--k-bone);
+}
+#testFlightTools::backdrop { background:#02070b99 }
+#testBar #testFlightTools button { height:42px; justify-content:center; background-color:#ffffff10 }
+#testBar #testFlightTools :is([data-change],[data-replay]) span { display:inline }
+#testBar #testFlightTools [data-replay] { font-size:14px }
+#testBar #testFlightTools [data-fold] { color:var(--k-amber) }
 #testBar button:hover, #testDeck button:hover { background-color:#ffffff1d; border-color:#ffffff54; color:white }
 #testDeck :is(button, select):focus-visible, #testBar button:focus-visible,
 .testShips label:has(:focus-visible) { outline:2px solid var(--k-amber); outline-offset:1px }
@@ -159,12 +178,23 @@ body:has(#orbit:not([hidden])) #testBar { left:calc(50% - 48px); transform:trans
 @media (max-width:720px) {
   body:has(#testBar) #hud .compass { max-width:calc(100vw - 472px) }
   body:has(#orbit:not([hidden])) #testBar { left:6px; top:70px; transform:none }
+  body:has(#orbit:not([hidden])) #testBar:has([data-flight-tools]) {
+    top:max(6px,env(safe-area-inset-top));
+    left:min(calc(50% - 34px),calc(100% - 282px));
+  }
+  body:has(#orbit:not([hidden])) #testBar:has([data-flight-tools]) > button { display:none }
+  body:has(#orbit:not([hidden])) #testBar > button[data-flight-tools] {
+    display:flex; width:60px; height:32px; justify-content:center;
+  }
   #testDeck { padding:16px }
   #testDeck .testShips { grid-template-columns:repeat(3,minmax(0,1fr)) }
   .testShips img { max-height:63px }
   #testDeck [data-stage] { font-size:15px; padding:10px; gap:8px }
   #testDeck i { font-size:18px }
   #testDeck small { font-size:13px }
+}
+@media (max-width:429px) {
+  body:has(#orbit:not([hidden])) #testBar:has([data-flight-tools]) { left:max(5px,env(safe-area-inset-left)) }
 }
 @media (max-width:560px) {
   #title .utilities { gap:4vw; flex-wrap:wrap }

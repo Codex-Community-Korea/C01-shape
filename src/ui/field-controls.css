@@ -51,6 +51,7 @@
   width:max-content; padding:2px; gap:3px; overflow:auto hidden;
   border-radius:11px; background:#06131a70;
 }
+#hud.touchField:has(#fieldControls[hidden]) #hotbar { pointer-events:none }
 #hud.touchField #hotbar .slot { flex:none; width:43px; height:43px; margin:0; border-radius:9px }
 #hud.touchField #hotbar .slot.unused { display:none }
 #hud.touchField #hotbar .slot.sel { box-shadow:inset 0 0 0 2px var(--k-amber) }

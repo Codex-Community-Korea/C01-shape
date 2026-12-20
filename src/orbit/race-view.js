@@ -26,6 +26,7 @@ function equipmentState(g){
 }
 
 function escapeBrief(g,name,paused){
+  const touch=globalThis.matchMedia?.('(pointer:coarse)').matches;
   const kit=kiteReadout(g);
   const record=paused?' · '+(g.time+g.penalty).toFixed(2)+'초':'';
   const fitted=hullReinforcement(g.trial.levels);
@@ -33,32 +34,43 @@ function escapeBrief(g,name,paused){
   const level=g.gun?.level??g.trial?.levels?.salvo??0;
   const ammo=g.gun?.ammo??gunStats(level);
   const gear=g.ammo?(kit?.weapon.name??'유도탄')+' '+g.ammo+'발':level?'탄약 소진':'미장착';
-  const tip=paused?'잠시 쉬어 가요. P를 다시 누르면 이어서 날 수 있어요.':
+  const tip=touch?(paused?'‘계속 비행’을 누르면 다시 날 수 있어요.':'‘이륙 준비’를 누른 뒤 ‘가속’으로 출발해요. 폐위성 너머까지 항로를 따라가요.'):
+    paused?'잠시 쉬어 가요. P를 다시 누르면 이어서 날 수 있어요.':
     '선장님, 시간 제한은 없어요. W로 출발해 폐위성 너머까지 항로를 따라가요.';
+  const strip=touch?['드래그로 조종','가속 / 제동','J 연사 길게']:['왼쪽 드래그 조향','W / S 가속·제동','우클릭 연사'];
   // Keep the launch button as the only button in the prompt. The flight
   // shell binds it after each pause, without installing guide listeners.
   return `<style>${guideStyle}</style><section class="escapeBrief">
     <h2>${paused?'비행 일시정지':'화성 궤도 탈출'}</h2>
     <small>${name} · ${g.sectorLabel||'붉은 협곡'}${record}</small>
     <p><b>루미</b> ${tip}</p>
-    <div class="pilotStrip"><span>왼쪽 드래그 조향</span><span>W / S 가속·제동</span><span>우클릭 연사</span></div>
+    <div class="pilotStrip">${strip.map(item=>'<span>'+item+'</span>').join('')}</div>
     ${hull?'<small>'+hull+'</small>':''}
     <details>
       <summary data-lumi-guide>
         <svg viewBox="0 0 30 24" aria-hidden="true"><path d="M15 2V6M3 12H1v5h2m24-5h2v5h-2" stroke="currentColor" stroke-width="2"/>
           <rect x="3" y="5" width="24" height="17" rx="8" fill="#f5e9d5"/><rect x="6" y="9" width="18" height="10" rx="5" fill="#172831"/>
           <path d="M12 12v4m6-4v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="15" cy="2" r="2" fill="#ffb45e"/></svg>
-        루미 조종 안내 <span>${paused?'':'비행 중 P로 다시 보기'}</span>
+        루미 조종 안내 <span>${paused?'':touch?'일시정지로 다시 보기':'비행 중 P로 다시 보기'}</span>
       </summary>
       <dl>
+        ${touch?`
+        <dt>조종</dt><dd>화면을 드래그하거나 <kbd>◀ ▶</kbd>로 선회해요. <kbd>가속</kbd>으로 출발하고 커브 전에는 <kbd>제동</kbd>을 눌러요.</dd>
+        <dt>회피</dt><dd><kbd>▲</kbd>로 올라가거나 <kbd>▼</kbd>로 내려가 경고 원을 벗어나요.</dd>
+        <dt>보조</dt><dd>조향을 멈추고 <kbd>조준</kbd>을 길게 눌러 항로에 맞춰요. <kbd>부스트</kbd>는 손을 떼면 충전돼요. <kbd>시점</kbd>으로 화면을 바꿔요.</dd>
+        <dt>사격</dt><dd>조준원이 뜨면 <kbd>J 연사</kbd>를 길게 눌러요. 보스의 금색 ◇를 맞혀 공격을 끊어요.</dd>
+        <dt>반격</dt><dd>경고 원을 아슬아슬하게 피한 뒤 2.5초 안에 <kbd>J 연사</kbd>를 누르면 탄약을 쓰지 않고 반격해요.</dd>
+        <dt>탄약</dt><dd><kbd>R 전환</kbd>으로 탄이 남은 무기를 골라요.<br>펄스 ∞ · 산탄 ${ammo.scatter}발 · 레이저 ${ammo.laser}발<br>
+          과열되면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>`:`
         <dt>조종</dt><dd>마우스 왼쪽 버튼을 누른 채 가고 싶은 쪽으로 살짝 끌어 보세요. <kbd>W</kbd>로 가속해요. 급커브 전에는 <kbd>S</kbd>로 속도를 줄여요.</dd>
         <dt>회피</dt><dd>경고 원 밖으로 빠져나가요. <kbd>A/D</kbd>로 선회하고 <kbd>Space</kbd>로 상승, <kbd>Z</kbd>로 하강해요.</dd>
         <dt>보조</dt><dd>조향을 놓고 <kbd>G</kbd>를 누르면 항로에 기수를 맞춰요. <kbd>Shift</kbd>로 부스트를 쓰고 키를 놓아 충전해요. <kbd>C</kbd>로 시점을 바꿔요.</dd>
         <dt>사격</dt><dd>조준원이 뜨면 마우스 오른쪽 버튼이나 <kbd>J</kbd>를 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
         <dt>반격</dt><dd>공격이 닿을 때 경고 원 바로 바깥에 있으면 무기가 식어요. 2.5초 안에 우클릭하면 탄약 소모 없이 금빛 광선이 나가요.</dd>
         <dt>탄약</dt><dd><kbd>1</kbd> 펄스 ∞　<kbd>2</kbd> 산탄 ${ammo.scatter}발　<kbd>3</kbd> 레이저 ${ammo.laser}발<br>
-          <kbd>R</kbd>은 탄이 남은 무기만 순환해요. 열이 오르면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>
-        <dt>장비</dt><dd><kbd>K</kbd> 보조 무장 · ${gear}<br>${kit?.barrier.name??'방어막'} ${g.shields??0}회 · ${g.spares?'선체나 엔진이 손상되면 <kbd>B</kbd>를 1.5초 눌러 수리해요.':'수리 키트 소진'}</dd>
+          <kbd>R</kbd>은 탄이 남은 무기만 순환해요. 열이 오르면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>`}
+        <dt>장비</dt><dd>${touch?'<kbd>K 무장</kbd> 보조 무장 발사':'<kbd>K</kbd> 보조 무장'} · ${gear}<br>
+          ${kit?.barrier.name??'방어막'} ${g.shields??0}회 · ${!g.spares?'수리 키트 소진':touch?'선체나 엔진이 손상되면 <kbd>수리</kbd>를 1.5초 눌러요.':'선체나 엔진이 손상되면 <kbd>B</kbd>를 1.5초 눌러 수리해요.'}</dd>
         <dt>강화</dt><dd>무기 시스템 ${level}/2 · 정비창에서 광물로 강화하면 단계마다 주무장 위력이 15%씩 오르고 산탄 4발과 레이저 2발이 늘어요.</dd>
       </dl>
     </details>

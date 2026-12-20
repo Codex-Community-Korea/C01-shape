@@ -832,7 +832,7 @@ addEventListener('keydown',e=>{
    const actions='#tools button:enabled,#prompt button:enabled,#prompt summary[data-lumi-guide]'
    const prompt=el('prompt')
    if(!prompt.hidden&&['PageDown','PageUp','Home','End','ArrowDown','ArrowUp'].includes(c)){
-    const body=prompt.querySelector(':scope > div:not(.launchButtons)')
+    const body=prompt.querySelector(':scope > div:not(.launchButtons), :scope > .escapeBrief')
     const scroll=body?.scrollHeight>body?.clientHeight?body:prompt
     const step=c.startsWith('Arrow')?44:scroll.clientHeight*.85
     e.preventDefault()

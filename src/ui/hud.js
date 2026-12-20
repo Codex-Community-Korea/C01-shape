@@ -152,7 +152,13 @@ export class UI {
     this.floatLayer = h('div', ''); r.appendChild(this.floatLayer);
     this.alertEl = h('div', 'alert hidden'); r.appendChild(this.alertEl);
     this.cineEl = h('div', 'cinetext hidden'); r.appendChild(this.cineEl);
-    this.skipEl = h('div', 'skip hidden', 'SPACE · 건너뛰기'); r.appendChild(this.skipEl);
+    this.skipEl = h('button', 'skip hidden', '<kbd>Space</kbd>건너뛰기');
+    this.skipEl.type = 'button';
+    this.skipEl.setAttribute('aria-label','건너뛰기');
+    this.skipEl.onclick = () => {
+      if (this.canSkip()) G.cine.skip();
+    };
+    r.appendChild(this.skipEl);
     this.ctp = h('div', 'clicktoplay hidden', '클릭해서 조종 시작'); r.appendChild(this.ctp);
     this.overlay = null;
     // hotbar slots
@@ -202,7 +208,16 @@ export class UI {
     this.dialog.style.visibility = on ? 'visible' : 'hidden';
   }
 
+  canSkip() {
+    const scene = G.cine?.cur;
+    return !G.menu && !G.testDeck?.paused && (
+      (G.mode === 'cinematic' && scene?.endTime > scene?.t) ||
+      (G.mode === 'ending' && scene?.kind === 'ending' && scene.t > 4 && scene.t < 22)
+    );
+  }
+
   update(dt) {
+    this.skipEl.classList.toggle('hidden', !this.canSkip());
     const P = G.player; if (!P) return;
     const q = this.q;
     // vitals
@@ -647,7 +662,6 @@ export class UI {
       e.classList.remove('hidden'); e.style.opacity = 0; e.innerHTML = `<div class="t">${t}</div><div class="s">${s || ''}</div>`;
       this.captionFrame=requestAnimationFrame(() => (e.style.opacity = 1));
     }, delay * 1000);
-    this.skipEl.classList.toggle('hidden', !(G.mode === 'cinematic' || G.mode === 'ending'));
   }
   bigCount(n) { const e = h('div', 'bigcount', n); this.root.appendChild(e); setTimeout(() => e.remove(), 1000); }
   chapterCard(n, name, sub) {

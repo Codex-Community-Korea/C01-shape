@@ -165,7 +165,23 @@ button { font-family: var(--font); }
 @media(max-width:700px){
   .cinetext.departure .s { display:none }
 }
-.skip { position: absolute; right: 28px; bottom: 22px; font-size: 12px; opacity: .6; letter-spacing: 2px; }
+.skip {
+  position:absolute; right:max(14px,env(safe-area-inset-right)); bottom:max(12px,env(safe-area-inset-bottom));
+  display:flex; align-items:center; gap:7px; min-height:44px; padding:0 14px; cursor:pointer;
+  background:#0a151ddd; color:#eff8ff; border:1px solid #c2dfec66; border-radius:var(--action-corner);
+  font:600 14px/1.2 var(--font); touch-action:manipulation;
+}
+.skip kbd { color:var(--k-mute); font:500 12px/1.2 var(--font) }
+.skip:is(:hover,:active,:focus-visible) { color:#fff; border-color:var(--k-amber) }
+@media(pointer:coarse), (max-width:600px) {
+  .skip kbd { display:none }
+  .skip { right:max(8px,env(safe-area-inset-right)); bottom:max(6px,env(safe-area-inset-bottom)) }
+}
+@media(max-height:480px),(max-width:540px) {
+  .cinetext:not(.departure) { bottom:max(58px,16%); width:92%; word-break:keep-all }
+  .cinetext:not(.departure) .t { font-size:clamp(19px,5vw,25px) }
+  .cinetext:not(.departure) .s { margin-top:4px; font-size:14px }
+}
 .bigcount { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-family: var(--disp); font-size: 120px; font-weight: 900; color: #fff; text-shadow: 0 1px 3px #000b; animation: pop 1s ease-out forwards; }
 @keyframes pop { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 20% { opacity: 1; } to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 

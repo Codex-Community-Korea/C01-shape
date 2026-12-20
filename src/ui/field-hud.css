@@ -1,5 +1,7 @@
 /* Leave the centre free for aiming and the lower corners for touch controls. */
 #hud.touchField {
+  /* All field controls stay behind a later menu, even at full HUD opacity. */
+  isolation:isolate;
   --field-pane:min(270px,50vw - 34px);
   --suit-top:8px;
   --goal-top:8px;
@@ -8,6 +10,21 @@
   --pickup-bottom:124px;
 }
 #hud.touchField:where(body:has(#testBar) *) { --suit-top:54px }
+#hud.touchField:has(#fieldControls[hidden]) #hotbar { display:none }
+#hud.touchField ~ #tierbar {
+  inset:46px auto auto 8px; transform:none; align-items:flex-start; gap:2px;
+  width:min(270px,50vw - 34px); padding:4px 8px; border-radius:9px; background:#08131bd6;
+}
+#hud.touchField ~ #tierbar .tpips { width:100%; gap:3px }
+#hud.touchField ~ #tierbar .tpips i { flex:1; height:3px }
+#hud.touchField ~ #tierbar .tname { font-size:12px; line-height:15px; white-space:normal; word-break:keep-all }
+#hud.touchField ~ #tierbar .tname b { font-size:12px }
+#hud.touchField ~ #tierbar .tname span { display:none }
+#hud.touchField:not(.racing):has(~ #tierbar) { --note-top:80px }
+@media(width < 500px) {
+  #hud.touchField ~ #tierbar { top:10px; width:min(254px,100vw - 75px) }
+  #hud.touchField:not(.racing):has(~ #tierbar) { --note-top:194px }
+}
 #hud.touchField :is(.compass,.shortcuts,#keyhint,#selname,#clock:not(.raidHit),#ls,.vrow svg,.vrow small,#roverHUD .driveKeys) { display:none }
 #hud.touchField .vitals {
   inset:var(--suit-top) auto auto 8px; width:var(--field-pane)!important; padding:5px 8px;

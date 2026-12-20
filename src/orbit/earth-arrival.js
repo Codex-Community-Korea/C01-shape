@@ -180,5 +180,5 @@ export function createEarthArrival(rig,index){
   for(const item of resources)item.dispose()
   scene.clear()
  }
- return {render,dispose}
+ return {render,dispose,prepareAtlas:sky.prepareAtlas}
 }

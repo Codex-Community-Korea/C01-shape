@@ -61,6 +61,7 @@ test('campaign arrival releases the prologue and refreshes only the frozen shot 
     reduced=motion;
     draws=0;
     result.style.animation='';
+    const before=decodes;
     const still=start();
     if(!reduced){
       still.skip();
@@ -70,6 +71,7 @@ test('campaign arrival releases the prologue and refreshes only the frozen shot 
     assert.ok(scene.getObjectByName('Earth • coastal port 01'));
     still.draw(renderer,1/60);
     assert.equal(draws,1);
+    assert.equal(decodes,before);
     still.dispose();
   }
 });

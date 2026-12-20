@@ -245,9 +245,21 @@ export function makeEarthEntry(scene){
  texture.wrapS=texture.wrapT=T.RepeatWrapping
  texture.minFilter=texture.magFilter=T.LinearFilter
  texture.needsUpdate=true
- const atlas=createEarthAtlas()
- const uniforms={continent:{value:atlas.world},coast:{value:atlas.coast},entry:{value:0},tilt:{value:0},clock:{value:0},heat:{value:0},descent:{value:0},weather:{value:texture},
+ let atlas
+ const uniforms={continent:{value:null},coast:{value:null},entry:{value:0},tilt:{value:0},clock:{value:0},heat:{value:0},descent:{value:0},weather:{value:texture},
    cover:{value:0},mist:{value:0}}
+ function prepareAtlas(){
+   if(atlas)return
+   atlas=createEarthAtlas()
+   uniforms.continent.value=atlas.world
+   uniforms.coast.value=atlas.coast
+ }
+ function releaseAtlas(){
+   if(!atlas)return
+   uniforms.continent.value=uniforms.coast.value=null
+   atlas.dispose()
+   atlas=null
+ }
  const sphere=new T.SphereGeometry(4300,40,24)
  function skyLayer(fragmentShader,transparent,order){
    const layer=new T.Mesh(sphere,new T.ShaderMaterial({
@@ -275,12 +287,16 @@ export function makeEarthEntry(scene){
  const clouds=cumulus(root,random,uniforms)
  const wake=plasma(root,uniforms,random)
  return {
+   prepareAtlas,
    update(t,ship,camera,seconds){
      uniforms.entry.value=seconds
      uniforms.tilt.value=-camera.rotation.x
      uniforms.clock.value=t
      uniforms.heat.value=smoothstep(seconds,.8,3.8)*(1-smoothstep(seconds,5.2,8.25))
      uniforms.descent.value=smoothstep(seconds,11.82,12.39)
+     // Only orbit() reads the maps. A skipped entry starts in sunset().
+     if(uniforms.descent.value<1)prepareAtlas()
+     else releaseAtlas()
      uniforms.cover.value=smoothstep(seconds,11.8,12.25)
      uniforms.mist.value=smoothstep(seconds,10.95,11.96)*(1-smoothstep(seconds,12.09,13.65))
      sky.position.copy(camera.position)
@@ -303,7 +319,7 @@ export function makeEarthEntry(scene){
      })
      sphere.dispose()
      texture.dispose()
-     atlas.dispose()
+     releaseAtlas()
    }
  }
 }

@@ -236,7 +236,10 @@ export function homecoming({rig,ix},environment,root,report){
       link?.update(elapsed);
       const aspect=innerWidth/innerHeight;
       // Give the two offline terrain images a head start before re-entry.
-      if(!movie&&elapsed>=PROLOGUE-2)movie=createEarthArrival(rig,ix);
+      if(!movie&&elapsed>=PROLOGUE-2){
+        movie=createEarthArrival(rig,ix);
+        if(elapsed<PROLOGUE)movie.prepareAtlas();
+      }
       if(elapsed<PROLOGUE)return intro.draw(renderer,dt,elapsed,aspect);
       if(intro){
         intro.dispose();

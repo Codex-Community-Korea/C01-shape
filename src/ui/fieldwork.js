@@ -77,6 +77,8 @@ export class FieldDisplay {
     // Keep the button in place during the wind timing retry.
     this.panel.surveyKey=!!action || info.window!=null;
     let detail=G.input?.touchMode && action || info.detail;
+    if(G.input?.touchMode && G.player?.swimming && info.detail==='L 길게 측정')
+      detail='잠수 + 조사 길게';
     if(G.input?.touchMode && !action) switch(detail) {
       case 'R 하차': detail='하차'; break;
       case 'R 로버 탑승':

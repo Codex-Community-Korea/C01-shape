@@ -58,7 +58,6 @@ function wildlifeActions(add){
     else if(!warning&&hint.includes('얼음'))add('KeyG','얼음 건네기',G.inv.unlimited?'소모 없음':'얼음 1개');
   }
   if(hint?.includes('<b>P</b>'))add('KeyP',pet?'동행 교체':'동행 시작');
-  if(pet)add('KeyP','동행 해제','',true);
 }
 
 export function openFieldActions(ui){
@@ -84,8 +83,8 @@ export function openFieldActions(ui){
   }
 
   add('KeyM',G.routeAtlas?.survey?'주변 지도':'지도');
-  // The board assigns the normal Use button to dismount. F still works on deck.
-  if(!riding&&p.boarding&&!G.buildings.ghost)add('KeyF','이용','캡슐 · 시설 · 루미');
+  // Keep Use available when the pad assigns its button to dismount or survey.
+  if(!riding&&(p.boarding||ui.field?.diveJob)&&!G.buildings.ghost)add('KeyF','이용','캡슐 · 시설 · 루미');
   if(!riding&&!G.buildings.ghost)add('KeyB','건설');
   const farm=walkingFarm();
   if(farm){
@@ -110,6 +109,8 @@ export function openFieldActions(ui){
       if(!farm?.enabled&&p.drillTier===3&&G.inv.selected()==='drill')add('KeyC',p.wideDig?'한 칸 채굴':'3×3 채굴');
       wildlifeActions(add);
     }
+    // Shift + P still dismisses a companion hidden while riding.
+    if(G.wildlife?.pet)add('KeyP','동행 해제','',true);
   }
   const guide=document.createElement('p');
   guide.textContent=farm?.enabled

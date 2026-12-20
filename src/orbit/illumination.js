@@ -8,7 +8,7 @@ export function bakeHull(mesh,id){
  if(!bytes)return
  const coverage=atob(bytes)
  if(coverage.length!==mesh.geometry.attributes.position.count){
-  console.warn('Re-run bake_occlusion.py for',mat.name)
+  console.warn('기체의 음영 데이터와 정점 수가 달라 음영 보정을 건너뜁니다.',id,mat.name)
   return
  }
  const colors=new Uint8Array(coverage.length*3)

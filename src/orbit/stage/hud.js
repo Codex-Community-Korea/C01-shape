@@ -201,8 +201,8 @@ export function createHUD(root,g,view) {
         p.z=pos.z
         if(o.contains?o.contains(p,0):p.distanceToSquared(pos)<=o.r*o.r) aligned=true
       }
-      const label=o.label||o.model.name
-      if (!label?.includes('DUMMY')) continue
+      if (!o.dummy || !o.label) continue
+      const label=o.label
       p.copy(pos)
       p.y+=o.r
       p.project(view.camera)

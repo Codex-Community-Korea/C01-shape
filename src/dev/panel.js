@@ -136,6 +136,7 @@ export function mount(lab){
     <div class="row compact">${button('instruments','비행 계기')}${button('hazards','운석 충돌')}${button('reentry','추락 연출')}</div>
     <div id="sliders"></div><div id="explain"></div>
     <div class="row">${button('racing','레이싱 설정')}${button('reset','기본값 복원','B 전체 초기화')}${button('copy','B 값 복사')}</div>
+    <textarea id="copyField" aria-label="직접 복사할 B 조절값" rows="3" readonly hidden spellcheck="false"></textarea>
    </div>
    <div id="replay" data-view-body hidden>
     <div class="row tape"><b>조작 기록</b><output id="duration"></output>${button('new','새 기록','선택한 입력과 비교 결과 지우기')}</div>
@@ -310,7 +311,14 @@ export function mount(lab){
   copy:async()=>{
    const text=JSON.stringify(lab.b,null,2)
    try{await navigator.clipboard.writeText(text);lab.notice('B 조절값을 복사했습니다.')}
-   catch{console.log(text);lab.notice('복사할 수 없어 콘솔에 B 조절값을 표시했습니다.')}
+   catch{
+    const field=$('copyField')
+    field.value=text
+    field.hidden=false
+    field.focus()
+    field.select()
+    lab.notice('자동 복사가 차단됐습니다. 선택된 B 조절값을 직접 복사하세요.')
+   }
   },
   home:()=>warp(true),warp:()=>warp(false)
  }
@@ -340,6 +348,10 @@ export function mount(lab){
   }catch(err){lab.notice(err.message)}
   lab.refresh()
  }
+ $('copyField').onblur=event=>{
+  event.target.hidden=true
+  event.target.value=''
+ }
  $('file').onchange=async()=>{
   try{
    const f=$('file').files[0];if(!f)return
@@ -361,7 +373,7 @@ export function mount(lab){
  for(const name of ['wheel','mousedown','pointerdown','pointermove','mousemove','contextmenu'])root.addEventListener(name,e=>e.stopPropagation())
  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement)lab.released=false})
  const key=e=>{
-  const field=e.composedPath().includes(host)&&root.activeElement?.matches('input,select')
+  const field=e.composedPath().includes(host)&&root.activeElement?.matches('input,select,textarea')
   if(lab.crewDialogOpen||window.G?.testDeck?.paused&&e.code!=='F2')return
   const id={BracketRight:field?null:'next',BracketLeft:field?null:'prev',PageDown:field?null:'next',PageUp:field?null:'prev',F2:'fold',F3:lab.side==='A'?'b':'a',F4:'pause',F6:'step',F7:'save'}[e.code]
   if(id&&!e.ctrlKey&&!e.metaKey&&!e.altKey){

@@ -55,13 +55,13 @@ export function flyingQueen(g, event) {
   const limbHP = 26;
   const maxHp = queen.hp + 4 * limbHP;
   const boss = g.boss = {
-    name: (queen.dummy ? 'DUMMY · ' : '') + '여왕 비행 개체',
+    name: '여왕 비행 개체',
     maxHp, hp: maxHp, hint: '① 부속 4개 파괴', phase: 1,
   };
   let nextShot = g.t + 1.8, pattern = 0, chargeUntil = 0, hintAfter = 0;
   const limbs = [];
   const core = g.add({
-    model: body, r: 2.15, label: queen.dummy ? queen.label : '',
+    model: body, r: 2.15, dummy: queen.dummy, label: queen.label,
     hitCore(damage, point = origin) {
       if (boss.phase === 1 || core.dead) return;
       if (boss.phase === 2) {

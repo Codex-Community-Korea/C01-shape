@@ -29,6 +29,7 @@ section:last-of-type{padding-bottom:5px}
 .tabs button{border:0;background:none;border-radius:0;padding:8px 2px;border-bottom:2px solid transparent;color:#b6c7d3;font-size:13px}
 .tabs button[aria-pressed=true]{border-color:#ffaf69;color:#ffbc80}
 #sliders{margin:6px 0}
+#copyField{display:block;width:100%;margin-top:7px;padding:6px;resize:vertical;background:#0b151e;color:#e1f2fd;border:1px solid #96d9ff;border-radius:5px;font:12px/1.4 monospace;user-select:text}
 .tune{display:grid;align-items:center;grid-template-columns:87px minmax(42px,1fr) 51px 12px;gap:5px;min-height:34px}
 .tune label{color:#d7e7f0;font-size:13px}
 input[type=range]{width:100%;margin:0;cursor:pointer;accent-color:#7ddfc9}

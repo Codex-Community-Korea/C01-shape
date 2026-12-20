@@ -437,22 +437,3 @@ export function meshSmooth(world, cx, cz) {
   }
   return { pos: outPos, nor: outNor, mat: outMat, lit: outLit, count };
 }
-
-/*
-Self-check from the repository root:
-
-node --input-type=module <<'EOF'
-import { W, H } from './src/core/constants.js';
-import { B } from './src/data/blocks.js';
-import { meshSmooth } from './src/world/smooth.js';
-const blocks = new Uint8Array(W * W * H);
-const light = new Uint8Array(blocks.length);
-const top = new Int16Array(W * W).fill(-1);
-const i = (2 * W + 2) * W + 2;
-blocks[i] = B.REGOLITH;
-top[2 * W + 2] = 2;
-const mesh = meshSmooth({ blocks, light, top }, 0, 0);
-if (!mesh || mesh.count % 3) throw new Error('smooth mesh self-check failed');
-console.log(mesh.count);
-EOF
-*/

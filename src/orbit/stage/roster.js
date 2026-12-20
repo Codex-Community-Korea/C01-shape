@@ -1,13 +1,15 @@
 import * as T from 'three';
+import { ALIEN } from '../../game/entities.js';
+import { createAlien } from '../../render/characters.js';
 
 // A role becomes playable with the ground model by changing its kind here.
 // Numbers in this table apply only to stand-ins.
 const roles = {
-  swarm:   { kind: 'shardling', r: 1.35, hp: 3,   speed: 1,    color: 0x9257ff },
-  shooter: { kind: 'spitter',   r: 1.7,  hp: 4,   speed: .65,  color: 0x2affd0 },
-  heavy:   { kind: null,        r: 2.6,  hp: 14,  speed: .56,  color: 0xff428f },
-  elite:   { kind: null,        r: 2.1,  hp: 20,  speed: 1.18, color: 0x995aff },
-  boss:    { kind: null,        r: 5,    hp: 180, speed: .48,  color: 0xff4fd8 },
+  swarm:   { kind: 'shardling', label: '추격 개체', r: 1.35, hp: 3,   speed: 1,    color: 0x9257ff },
+  shooter: { kind: 'spitter',   label: '사격 개체', r: 1.7,  hp: 4,   speed: .65,  color: 0x2affd0 },
+  heavy:   { kind: null,        label: '중장 개체', r: 2.6,  hp: 14,  speed: .56,  color: 0xff428f },
+  elite:   { kind: null,        label: '정예 개체', r: 2.1,  hp: 20,  speed: 1.18, color: 0x995aff },
+  boss:    { kind: null,        label: '여왕 핵',   r: 5,    hp: 180, speed: .48,  color: 0xff4fd8 },
 };
 
 const crystal = color => new T.MeshStandardMaterial({
@@ -15,7 +17,7 @@ const crystal = color => new T.MeshStandardMaterial({
 });
 
 function dummy(role) {
-  const { r, hp, speed, color } = roles[role] ?? roles.swarm;
+  const { label, r, hp, speed, color } = roles[role] ?? roles.swarm;
   const model = new T.Group();
   const glow = crystal(color);
   if (role === 'boss') {
@@ -45,7 +47,6 @@ function dummy(role) {
     glow.emissiveIntensity = .65 + .2 * Math.sin(t * 4) + 3 * charge;
     if (role === 'boss') model.rotation.z += dt * .18;
   }
-  const label = 'DUMMY · ' + role.toUpperCase();
   model.name = label;
   return { model, kind: 'dummy', label, dummy: true, r, hp, speed, color, animate };
 }
@@ -70,11 +71,11 @@ function ownMeshes(group) {
   return copies;
 }
 
-function airborne(role, table, createAlien) {
+function airborne(role) {
   const kind = roles[role]?.kind;
-  const def = kind && table?.[kind];
-  if (!ready(def) || typeof createAlien !== 'function') return dummy(role);
-  const ref = ready(table.shardling) ? table.shardling : def;
+  const def = kind && ALIEN[kind];
+  if (!ready(def)) return dummy(role);
+  const ref = ready(ALIEN.shardling) ? ALIEN.shardling : def;
   const { group, parts, mats } = createAlien(kind);
   if (!group?.isObject3D || !parts?.body || !mats?.[0]?.color || !mats[1]?.emissive) return dummy(role);
   // The current factory's catch-all builds a queen even for unfinished kinds.
@@ -106,16 +107,7 @@ function airborne(role, table, createAlien) {
   return { model, kind, label: kind, dummy: false, r, hp, speed, color, animate };
 }
 
-export async function loadRoster() {
-  try {
-    const [{ ALIEN }, { createAlien }] = await Promise.all([
-      import('../../game/entities.js'), import('../../render/characters.js'),
-    ]);
-    return role => {
-      try { return airborne(role, ALIEN, createAlien); }
-      catch { return dummy(role); }
-    };
-  } catch {
-    return dummy;
-  }
+export function createStageEnemy(role) {
+  try { return airborne(role); }
+  catch { return dummy(role); }
 }

@@ -1,6 +1,6 @@
 import { G } from '../../core/state.js';
 import { createRun } from './run.js';
-import { loadRoster } from './roster.js';
+import { createStageEnemy } from './roster.js';
 import { createView } from './view.js';
 import { createHUD } from './hud.js';
 
@@ -46,9 +46,7 @@ export async function startStage(options) {
   let handleKey = cancelLoading;
   window.addEventListener('keydown', e => handleKey(e), { capture: true, signal: listeners.signal });
   try {
-    const roster = await loadRoster();
-    if (disposed) return;
-    run = createRun(options, roster, sound);
+    run = createRun(options, createStageEnemy, sound);
     const { g } = run;
     view = await createView(root, g, G);
     if (disposed) { view.dispose(); return; }

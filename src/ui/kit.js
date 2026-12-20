@@ -149,7 +149,14 @@ export function bagControls(grid,inv,onFilter,onReady){
     c.onpointermove=()=>hint(c,true);
     c.onpointerleave=()=>hint(document.activeElement);
     c.onblur=()=>hint();
-    c.onclick=()=>assign?ready(k):onFilter(k);
+    // Filtering rebuilds the bag and scrolls the chosen recipe into view.
+    // In a stacked layout that can hide the restored keyboard focus.
+    const filter=()=>{
+      onFilter(k);
+      const active=document.activeElement;
+      if(active?.dataset.item===k&&active.matches(':focus-visible'))active.scrollIntoView(nearest);
+    };
+    c.onclick=()=>assign?ready(k):filter();
     const inspect=()=>{c.focus({preventScroll:true});onFilter(k);};
     c.oncontextmenu=e=>{e.preventDefault();inspect();};
     if(touch){
@@ -171,7 +178,7 @@ export function bagControls(grid,inv,onFilter,onReady){
     }
     c.onkeydown=e=>{
       if(e.defaultPrevented||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
-      if(e.shiftKey&&e.key==='Enter'){e.preventDefault();onFilter(k);}
+      if(e.shiftKey&&e.key==='Enter'){e.preventDefault();filter();}
       else if(!e.shiftKey&&assign&&/^[3-9]$/.test(e.key)){e.preventDefault();ready(k,Number(e.key)-1);}
     };
   }

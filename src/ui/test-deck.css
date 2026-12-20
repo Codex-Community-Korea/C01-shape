@@ -179,6 +179,12 @@ body:has(#orbit:not([hidden])) #testBar { left:calc(50% - 48px); transform:trans
   #testBar [data-replay] span { display:none }
   #testBar [data-replay] { font-size:18px }
 }
+/* Leave space for the touch pause target at top centre (right in portrait). */
+#testBar[data-demo-bar] [data-replay] { font-size:13px }
+#testBar[data-demo-bar] [data-replay] span { display:inline }
+@media (min-width:641px) {
+  #testBar[data-demo-bar] [data-change] span { display:inline }
+}
 @media (max-width:830px) {
   #testBar { left:5px; gap:0 }
   #testBar button { padding:0 5px }

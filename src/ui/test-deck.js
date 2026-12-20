@@ -166,6 +166,25 @@ function picker() {
   return dialog;
 }
 
+function deckKeydown(e) {
+  const action = ['Enter','NumpadEnter','Space'].includes(e.code);
+  // Holding Enter to open the picker must not activate its newly focused stage.
+  if (action && e.repeat && e.target.matches('button')) e.preventDefault();
+  if (e.currentTarget.matches('dialog')) {
+    e.stopPropagation();
+    navigatePicker(e.currentTarget, e);
+    return;
+  }
+  if (!action && e.target.matches('[data-flight-tools]')) return;
+  // Native Tab and button activation stay on the toolbar. Move focus back
+  // to the field on a gameplay key so the next Space jumps as well.
+  if (!action && e.code !== 'Tab' && G.mode === 'play' && !e.target.closest('dialog')) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.code.startsWith('Shift')) e.target.blur();
+    return;
+  }
+  e.stopPropagation();
+}
+
 function toolbar() {
   const bar = document.createElement('nav');
   bar.id = 'testBar';
@@ -202,10 +221,11 @@ function installDemo(initial, placeWreck) {
   const replay = () => go(initial.demo);
   const bar = document.createElement('nav');
   bar.id = 'testBar';
+  bar.setAttribute('data-demo-bar','');
   bar.setAttribute('aria-label', '데모 조작');
   bar.innerHTML = `
-    <button data-change><em>DEMO</em>구간 선택 · 24m</button>
-    <button data-replay aria-label="다시 시작">↻ 다시</button>
+    <button data-change aria-label="데모 구간 선택 · 24m"><em>DEMO</em>구간 <span>선택 · 24m</span></button>
+    <button data-replay aria-label="다시 시작">↻<span>다시</span></button>
     <button disabled>저장 안 함</button>`;
   const dialog = document.createElement('dialog');
   dialog.id = 'testDeck';
@@ -232,10 +252,14 @@ function installDemo(initial, placeWreck) {
     if (restoreLock && G.mode === 'play' && !G.menu) G.input.lock();
     restoreLock = false;
   };
-  dialog.onkeydown = event => { event.stopPropagation(); navigatePicker(dialog,event); };
+  dialog.onkeydown = deckKeydown;
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
   for (const button of dialog.querySelectorAll('[data-stage]')) button.onclick = () => go(button.dataset.stage);
-  bar.querySelector('[data-change]').onclick = open;
+  bar.onkeydown = e => { if (G.mode === 'play') deckKeydown(e); };
+  bar.querySelector('[data-change]').onclick = event => {
+    if (event.detail) event.currentTarget.blur();
+    open();
+  };
   bar.querySelector('[data-replay]').onclick = replay;
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -433,11 +457,7 @@ export function installTestDeck(initial, placeWreck) {
     }
   }
   function bind(root) {
-    root.addEventListener('keydown', e => {
-      if (e.target.matches('[data-flight-tools]') && !['Enter','NumpadEnter','Space'].includes(e.code)) return;
-      e.stopPropagation();
-      if (root === dialog) navigatePicker(root, e);
-    });
+    root.addEventListener('keydown', deckKeydown);
     root.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;

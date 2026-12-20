@@ -27,12 +27,17 @@ const sources={
   food:'온실에서 식량을 수확하세요.'
 };
 function obtain(key){
-  let limited=false;
+  let limited=false, recipe;
   for(const made of RECIPES){
     if(!made.out?.[key] || !G.inv.recipeVisible(made))continue;
     if(outputLimited(made)){limited=true;continue;}
-    const raw=Object.entries(made.in).map(([k,n])=>ITEMS[k].name+' '+n+'개').join(' + ');
-    return made.cat+' · '+raw+' → '+ITEMS[key].name+' '+made.out[key]+'개';
+    // Glass and circuits have alternate formulas. Prefer one the player
+    // can print now before sending them out to collect more materials.
+    if(!recipe || (!G.inv.batches(recipe) && G.inv.batches(made)))recipe=made;
+  }
+  if(recipe){
+    const raw=Object.entries(recipe.in).map(([k,n])=>ITEMS[k].name+' '+n+'개').join(' + ');
+    return recipe.cat+' · '+raw+' → '+ITEMS[key].name+' '+recipe.out[key]+'개';
   }
   return limited?ITEMS[key].name+' 제작 시 수량 한도 초과':sources[key]||ITEMS[key].desc;
 }
@@ -76,13 +81,16 @@ export function showRecipePin(el){
       guide=bearing+depositLayer(pin.y,pin.depth,'노출',p.y);
     }else if(!pin)guide=obtain(missing[0][0]);
   }else el.deposit=null;
-  const stamp=r.id+limited+JSON.stringify(missing)+guide;
+  const viaLumi=G.ui?.quickCraft===false;
+  const button=G.input?.touchMode?(viaLumi?'루미':'가방'):'E';
+  const shortcut='<kbd>'+button+'</kbd>'+(viaLumi?' → 제작과 가방':'');
+  const stamp=r.id+limited+JSON.stringify(missing)+guide+shortcut;
   if(el.dataset.stamp===stamp)return;
   el.dataset.stamp=stamp;
   const {key,name}=output(r);
   const status=limited?'제작 시 수량 한도 초과':missing.length?
     missing.map(([k,n])=>ITEMS[k].name+' '+n+'개').join(' · ')+' 부족':'재료 준비 완료';
-  el.innerHTML='<img alt="" src="'+gearIcon(key)+'"><div><strong>'+name+'</strong><kbd>E</kbd><span>'+
+  el.innerHTML='<img alt="" src="'+gearIcon(key)+'"><div><strong>'+name+'</strong>'+shortcut+'<span>'+
     status+'</span>'+(guide?'<small>'+guide+'</small>':'')+'</div>';
   el.classList.toggle('ready',!limited && !missing.length);
 }
@@ -236,10 +244,16 @@ export function recipeBook(ui,host,rows,tutorial){
       // real pointer interaction should override the focused quantity.
       b.onpointermove=show;
       b.onpointerdown=show;
-      b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter')show();};
+      b.onkeydown=e=>{if(e.code==='Space'||e.key==='Enter')show();};
       b.onpointerleave=()=> (focused||primary)();
     }
-    b.onclick=()=>ui.doCraft(r.id,times);
+    b.onclick=()=>{
+      ui.doCraft(r.id,times);
+      // Narrow screens scroll the whole workbench, not just the recipe
+      // card. Keep a repeatable action within reach after the rebuild.
+      const next=ui.overlay?.querySelector('[data-batch="'+id+'"]:enabled');
+      next?.scrollIntoView({block:'nearest',inline:'nearest'});
+    };
     buttons.appendChild(b);
   }
   batch(r.flag?'제작 후 장착':qty+'개 제작',1,'one');

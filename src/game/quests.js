@@ -245,6 +245,7 @@ export class Quests {
     if (opts.resume) {
       // A chapter preset is already in progress. No blocking intro timer.
       this.waiting = false;
+      if (G.showcase===2 && ch.key==='ch4') this.si=1; // antenna and contact complete
       this.next();
       return;
     }
@@ -397,6 +398,10 @@ export function setupChapter(n) {
     G.terraform.set(100, 100, 100, 100);
     const h = Bs.get('hab'); G.terraform.greenAll(h ? h.cx : SITES.base.x, h ? h.cz : SITES.base.z);
     I.add('crystal', 10, { silent: true }); I.add('cell', 4, { silent: true }); I.add('food', 10, { silent: true }); I.add('iron', 20, { silent: true }); I.add('circuit', 10, { silent: true }); I.add('glass', 14, { silent: true }); I.add('brick', 40, { silent: true });
+  }
+  if (n===4 && G.showcase===2) {
+    auto('comms'); auto('reactor');
+    F('earth_contact');
   }
   if (n >= 5) {
     F('ch4'); F('earth_contact'); F('lab'); F('ti_seen'); F('drill3');

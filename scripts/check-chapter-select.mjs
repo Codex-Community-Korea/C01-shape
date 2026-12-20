@@ -11,8 +11,7 @@ test('chapter previews keep offline JPEG data out of the HTML parser', {
   }});
   t.after(() => hooks.deregister());
   const {chapterPicker} = await import('../src/ui/chapter-select.js');
-  const photos = ['landing','outpost','industry','garden','spaceport','blue-mars'];
-  const chapters = [1,2,3,4,5,6].map(i => ({key:i===6 ? 'blue_mars' : 'ch'+i, name:'Chapter '+i}));
+  const photos = ['landing','garden','blue-mars'];
   const buttons = [], campaign = [], launches = [];
   const targets = {
     '#chsel': {append:button => buttons.push(button)},
@@ -29,9 +28,9 @@ test('chapter previews keep offline JPEG data out of the HTML parser', {
     querySelector(selector) { return selector === 'img' ? this.image : targets[selector]; }
   })};
   const classic = {};
-  chapterPicker(chapters, i => launches.push(i), classic);
+  chapterPicker(i => launches.push(i), classic);
   assert.equal(campaign[0], classic);
   assert.deepEqual(buttons.map(b => b.image.src), photos.map(name => 'journey/'+name+'.jpg'));
   for (const button of buttons) button.onclick();
-  assert.deepEqual(launches, [0,1,2,3,4,5]);
+  assert.deepEqual(launches, [1,2,3]);
 });

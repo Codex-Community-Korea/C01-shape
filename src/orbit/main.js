@@ -451,7 +451,7 @@ function dispose(){
  })
  pilot=null;rig=null;flames=[]
 }
-async function enter(fly){
+async function enter(fly, immediate=false){
  if(fly && deck.classList.contains('zoom'))zoom()
  const id=++token
  // If a second hull is still loading, keep its pending indicator until the
@@ -527,6 +527,7 @@ async function enter(fly){
  }
  frames.reset()
  world=id
+ if(immediate)depart()
  if(!fly){stage.dataset.hull=keys[ix];stage.setAttribute('aria-busy','false')}
  }catch(e){if(id!==token)return;console.error(e);if(trial){finish(null);return G.ui.toast('비행 로딩 실패 · 다시 출격하세요','warn')}leave();modal('3D 로딩 실패','WebGL 2를 사용할 수 있는 브라우저에서 열어 주세요. '+String(e).slice(0,120))}
 }
@@ -867,7 +868,7 @@ function leave(){
 function toggle(){if(game?.impact||game?.result)return;if(game?.state==='run')status('pause');else go()}
 function abort(){
  if(game?.impact||game?.result)return
- if(trial)return finish(null)
+ if(trial||(G.showcase===1&&!G.returnToMars))return finish(null)
  leave();show(ix,0)
  el('drive').focus({preventScroll:true})
 }
@@ -1408,7 +1409,7 @@ function launch(index,setup){
  G.input.keys.clear();G.input.endFrame()
  enter(true)
 }
-function open(campaign, selected){
+function open(campaign, selected, immediate=false){
  trial=null
  story=campaign
  save=profiles.select()
@@ -1418,6 +1419,10 @@ function open(campaign, selected){
  G.renderer.toneMappingExposure=1
  G.input.keys.clear();G.input.endFrame()
  if(!audio&&G.settings.volume>0&&(G.settings.sfx>0||G.settings.music>0))el('sound').click()
+ if(immediate){
+  ix=0;tab=0
+  return enter(true,true)
+ }
  show(selected??(campaign?0:save.pick),0)
  deck.scrollTop=0
  if(!el('garage').inert){

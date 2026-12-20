@@ -378,7 +378,7 @@ export function appendSolid(terrain, solid) {
 export function makeDecoMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const canopy = new THREE.Vector2();
+  const canopy = new THREE.Vector3();
   // Keep the opaque depth queue. Only aurorite emits alpha below one.
   mat.blending = THREE.CustomBlending;
   mat.blendSrcAlpha = THREE.OneFactor;
@@ -386,11 +386,15 @@ export function makeDecoMaterial() {
     Object.assign(shader.uniforms, terrainU);
     // Gusts track the weather. The blades stay damp as the soil dries.
     shader.uniforms.uCanopy = { get value() {
-      if (still?.matches) return canopy.set(0, 0);
-      return canopy.set(Math.max(G.env.storm, .35 * G.env.rain), terrainU.uSoilRain.value);
+      // Share the weather uniform with the shoulder camera's current reach.
+      const p = G.player;
+      const reach = G.mode === 'play' && !G.photoCam && !G.filmMode && !G.expedition?.riding &&
+        p && !p.hidden && !p.vista?.clean && p.camMode !== 2 ? p.camD || 0 : 0;
+      if (still?.matches) return canopy.set(0, 0, reach);
+      return canopy.set(Math.max(G.env.storm, .35 * G.env.rain), terrainU.uSoilRain.value, reach);
     } };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aGlow; attribute float aSway; attribute vec3 aLit;\nvarying float vGlow; varying vec3 vLit; uniform float uTime; uniform vec2 uCanopy;')
+      .replace('#include <common>', '#include <common>\nattribute float aGlow; attribute float aSway; attribute vec3 aLit;\nvarying float vGlow; varying vec3 vLit; uniform float uTime; uniform vec3 uCanopy;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlow = aGlow; vLit = aLit;
 if (aLit.z >= 0. && aSway > 0.)
@@ -400,14 +404,14 @@ if (aLit.z >= 0. && aSway > 0.)
   vec2 offset = w * bend * vec2(.07, .05);
   if (aLit.z > 1.5) {
     // Lean with the dust and rain. Stay within the existing chunk wind bounds.
-    vec2 weather = uCanopy * smoothstep(.48, .96, aLit.x);
+    vec2 weather = uCanopy.xy * smoothstep(.48, .96, aLit.x);
     offset = mix(offset, (.055 + .032*w) * bend * vec2(1., .22), weather.x);
     // Wet tips absorb more light than the sheltered bases of the blades.
     vColor.rgb *= 1. - vec3(.20, .17, .14) * (weather.y * aSway);
   }
   transformed.xz += offset; }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vLit; uniform vec3 uBlockLight; uniform float uSkyMin;')
+      .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vLit; uniform vec3 uBlockLight; uniform float uSkyMin; uniform vec3 uCanopy;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow + diffuseColor.rgb * uBlockLight * pow(clamp(vLit.y, 0.0, 1.0), 1.7) * 1.2;')
       .replace('#include <lights_fragment_end>', `{ float caveK = mix(uSkyMin, 1.0, sqrt(clamp(vLit.x, 0.0, 1.0))); irradiance *= caveK;
   #if defined( RE_IndirectSpecular )
@@ -428,6 +432,15 @@ if (vLit.z > 1.5) {
   float strands = 1.-smoothstep(.005,.095,abs(fract(rib*11.)-.5));
   float rim = smoothstep(.83,.98,across);
   diffuseColor.rgb *= .84+detail*(.32*spine+.16*strands+.18*rim);
+  // Only thin near leaves between the suit and camera. Feather the edge
+  // in screen space without making the whole chunk transparent.
+  float z = vViewPosition.z;
+  if (z < uCanopy.z) {
+    float edge = smoothstep(.16*z*z, .23*z*z, dot(vViewPosition.xy, vViewPosition.xy));
+    edge *= smoothstep(2.,2.25,z);
+    float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
+    if (noise < (1.-edge)*min(1., (uCanopy.z-z)*3.)) discard;
+  }
 } else if (vLit.z >= 0. && vPrism.w < -.5) {
   vec3 p = vPrism.xyz;
   float phase = p.y*3.1 + (p.x-p.z)*11.;
@@ -435,5 +448,5 @@ if (vLit.z > 1.5) {
   float grain = sin(flow)*.14 + sin(2.7*flow+p.y*18.)*.078;
   diffuseColor.rgb *= 1.+grain*(1.-smoothstep(.35,2.7,fwidth(flow)));
 }`);
-  }, 'deco-prism-starwood-wind');
+  }, 'deco-prism-starwood-sight');
 }

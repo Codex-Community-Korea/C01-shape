@@ -38,6 +38,7 @@ import {Lesson} from './lesson.js'
 import {beginApproach, approachTick, flightPlan, drawApproach, FALL_SECONDS} from './approach.js'
 import {approachSpec,ENTRY_OUTPUT} from './powertrain.mjs'
 import {armRace,raceTick,targetRock,weaponNotice} from './breakout.mjs'
+import {createLaunchTransfer} from './launch-transfer.js'
 import {createEscapeEnemies} from './escape-enemies.js'
 import {createFlightScore} from '../audio/flight-score.js'
 import {createCombatAudio} from './escape-audio.js'
@@ -720,6 +721,7 @@ function disposeMission(){
  game?.combatAudio?.stop();stopScore()
  game?.lumi?.dispose()
  game?.entryAir?.dispose()
+ game?.transfer?.dispose()
  game?.expedition?.dispose()
 }
 function makeGame(){
@@ -770,6 +772,7 @@ function makeGame(){
   if(game.mission==='escape'){
    game.combatAudio=createCombatAudio(G,()=>sound&&!!audio&&game?.state==='run')
    game.flock=createEscapeEnemies(scene,game)
+   if(trial.fromPad&&!reduced.matches)game.transfer=createLaunchTransfer(scene,G,game)
   }
  }
  reset()
@@ -792,6 +795,7 @@ function reset(){
   g.motion.reset()
  }
  status('ready')
+ if(g.transfer?.active){g.transfer.align();el('prompt').hidden=true;el('tools').hidden=true}
 }
 const record=()=>'forge-'+game.route+'-'+ix
 flight.tabIndex=-1
@@ -857,6 +861,7 @@ function depart(){
 }
 function go(){
  if(!game)return
+ if(game.transfer?.active)game.transfer.active=false
  if(game.state==='done')reset()
  if(game.state==='ready'&&game.story&&!game.trial&&!trained&&!game.mission)return practice()
  status('run')
@@ -1145,7 +1150,7 @@ function stopScore(){
 }
 function scoreFlight(g){
  const a=G.audio
- if(g.state!=='run'||!sound||g.result||g.wreck||dialog.open||el('circuits').open||
+ if((g.state!=='run'&&!g.transfer?.active)||!sound||g.result||g.wreck||dialog.open||el('circuits').open||
     a.ctx?.state!=='running'||!a.musicBus||!a.volumes.master||!a.volumes.music||
     G.paused||G.testDeck?.paused||globalThis.__sfLab?.paused||document.hidden)return stopScore()
  if(!flightScore){
@@ -1158,11 +1163,12 @@ function scoreFlight(g){
   if(enemy.kind==='sky'||enemy.kind==='space'){threat=1;break}
   threat=min(.84,threat+.24)
  }
- flightScore.update(max(threat,g.boost?.77:.18+min(.37,g.speed/440)))
+ flightScore.update(max(threat,g.boost ? .77 : .18+min(.37,g.speed/440)))
 }
 function view(dt,t){
  const g=game,launch=g.sortie
  launch?.step(g,dt)
+ if(g.transfer?.active&&g.viewsReady&&g.transfer.advance(dt))go()
  const run=g.state==='run'&&!launch?.active
  if(g.docked&&g.outro<2.6){
   g.outro=Math.min(2.6,g.outro+dt)
@@ -1191,7 +1197,7 @@ function view(dt,t){
    accum=remaining
   }
  }
- el('tools').hidden=!!(g.impact||g.result)
+ el('tools').hidden=!!(g.impact||g.result||g.transfer?.active)
  if(g.mission==='survey'){
   if(g.impact)g.cockpit=inCabin(g)
   else if(launch?.active||launch?.wasActive)g.cockpit=launch.active?launch.inCockpit:true
@@ -1228,6 +1234,7 @@ function view(dt,t){
   camera.translateY(kick*(.009*sin(phase*43)+.005*sin(phase*72)))
  }
  // A replay tick can advance the camera without a renderer draw.
+ if(g.transfer?.active)g.transfer.pose(rig,pilot,flames,camera)
  if(g.aimCamera)camera.updateMatrixWorld()
  g.sky.position.copy(camera.position)
  scene.userData.followKey?.(g.p)
@@ -1235,6 +1242,10 @@ function view(dt,t){
  if(launch?.active)launch.bay.visible=false
  if(!scene.userData.lowPower)g.captureEnvironment?.()
  if(launch?.active)launch.bay.visible=launch.visible
+ if(gain&&sound&&g.transfer?.active){
+  gain.gain.setTargetAtTime(.031,audio.currentTime,.09)
+  hum.frequency.setTargetAtTime(68,audio.currentTime,.13)
+ }
  if(gain&&sound&&g.state==='run'){
   const power=launch?.active?launch.drive:g.power
   const speed=launch?.active?launch.drive*82:g.speed
@@ -1251,6 +1262,7 @@ function view(dt,t){
  camera.updateWorldMatrix(false,false)
 
  ctx.clearRect(0,0,W,H)
+ if(g.transfer?.active)return g.transfer.overlay(ctx,W,H)
  if(launch?.active){if(g.mission==='survey')drawSurveyGuide(g,ctx,W,H);return}
  function text(s,x,y,size=14,c='#fff',align='left',face='monospace'){
  ctx.fillStyle=c;ctx.textAlign=align;ctx.font=(face==='grid'?'':'600 ')+size+'px '+face;ctx.shadowColor='#02080e';ctx.shadowBlur=5;ctx.fillText(s,x,y);ctx.shadowBlur=0
@@ -1316,7 +1328,7 @@ function loop(ms){
   ? !game.viewsReady || game.state!==lastView.state || game.cockpit!==lastView.cockpit ||
     game.shot!==lastView.shot || game.minimal!==lastView.minimal
   : angle!==lastView.angle || elev!==lastView.elev || dist!==lastView.dist || tab!==lastView.tab
- const animate=live?game.state==='ready' && game.sortie?.active && !reduced.matches:orbit && !drag
+ const animate=live?game.state==='ready' && (game.sortie?.active||game.transfer?.active) && !reduced.matches:orbit && !drag
  const dt=frames.next(ms,game,animate,scene.userData.lowPower,changed)
  if(dt===null)return false
  if(live){
@@ -1350,7 +1362,7 @@ function loop(ms){
    if(pilot.visible)instrument(game)
    renderer.setRenderTarget(warm);renderer.render(scene,camera)
    game.viewsReady=true
-   if(game.state==='ready'&&downKeys.has('KeyW'))go()
+   if(game.state==='ready'&&!game.transfer?.active&&downKeys.has('KeyW'))go()
   }finally{
    ;[rig.visible,pilot.visible,lamp.intensity]=saved
   }

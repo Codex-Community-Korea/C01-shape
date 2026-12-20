@@ -2,7 +2,7 @@ import * as T from 'three'
 import {createEarthCity} from './earth-city.js'
 import {makeEarthPort} from './earth-port.js'
 import {makeEarthEntry} from './earth-entry.js'
-import {ARRIVAL_TIME,arrivalAltitude,arrivalZ,approachTime,approachHeight} from './earth-arrival-time.js'
+import {ARRIVAL_TIME,arrivalAltitude,arrivalZ,entryTime,approachTime,approachHeight} from './earth-arrival-time.js'
 export {ARRIVAL_TIME,arrivalAltitude}
 
 const {sin,cos,min,max,exp,PI}=Math
@@ -88,7 +88,7 @@ export function createEarthArrival(rig,index){
   new T.MeshBasicMaterial({color:i?0x74ffca:0xff5b48,toneMapped:false}),s*span,-belly+.14,length*.132))
  const p=new T.Vector3()
  function render(renderer,elapsed,aspect){
-  const seconds=clamp(elapsed,0,ARRIVAL_TIME),t=approachTime(seconds),alt=approachHeight(t),z=arrivalZ(t)
+  const seconds=entryTime(clamp(elapsed,0,ARRIVAL_TIME)),t=approachTime(seconds),alt=approachHeight(t),z=arrivalZ(t)
   const contact=max(0,t-12),squat=.127*exp(-contact*5)*sin(contact*13)
   const bank=1-smoothstep(t,6,11.7),dock=smoothstep(t,15.3,17.2)
   const pitch=-.295*(1-smoothstep(t,4.8,11.8))+.065*smoothstep(t,10,11.7)*(1-smoothstep(t,11.8,12.4))
@@ -105,7 +105,8 @@ export function createEarthArrival(rig,index){
    hub.rotation.x=-z/.23
   }
   for(const lamp of nav)lamp.visible=t<18.7&&t%1.4<.23
-  specular.intensity=65*smoothstep(seconds,.8,3.8)*(1-smoothstep(seconds,5.6,8.4))
+  specular.intensity=95*smoothstep(seconds,1.35,3.55)*(1-smoothstep(seconds,5.4,7.25))
+  specular.color.setRGB(1,.82-.69*smoothstep(seconds,2.2,4.6),.32+.49*smoothstep(seconds,2.6,4.1))
   shadow.position.z=z
   shadow.scale.set(6.5+alt*.33,1,1)
   shadow.scale.y=length*1.48+alt*.45
@@ -129,11 +130,12 @@ export function createEarthArrival(rig,index){
   if(seconds<12){
    // Roll from a horizon shot into a steep over-the-wing view. The hull
    // stays below the destination so the shoreline remains legible.
-   const u=smoothstep(seconds,.4,10.3)
+   const u=smoothstep(seconds,.95,10.9)
    const pitch=.15+.84*u,dist=(15.6+u*6.2)*fit
    camera.fov=48
    camera.position.copy(at).add(p.set(0,sin(pitch)*dist,cos(pitch)*dist))
-   camera.rotation.set(-pitch+.088+.055*u,0,.055*sin(.43*seconds),'YXZ')
+   // A shallow bank keeps the horizon moving during the plasma pass.
+   camera.rotation.set(-pitch+.088+.055*u,0,.109*sin(.56*seconds),'YXZ')
   }else if(t<7.85){
    const u=smoothstep(t,3,7.85)
    camera.fov=50
@@ -169,7 +171,7 @@ export function createEarthArrival(rig,index){
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   if(portRoot.visible)port.update(t,camera)
-  sky.update(t,ship,camera,seconds)
+  sky.update(t,ship,camera,seconds,elapsed)
   renderer.setRenderTarget(null)
   renderer.render(scene,camera)
  }

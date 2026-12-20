@@ -193,8 +193,8 @@ export class Rally {
     this.serviceHull();
     this.save();
     this.flying=true;
-    G.cine.departure('liftoff',()=>{
-      const setup={stock:false,attempt:this.tries,surveySignals:this.surveySignals,levels:{...this.levels}};
+    G.cine.departure('liftoff',fromPad=>{
+      const setup={stock:false,fromPad,attempt:this.tries,surveySignals:this.surveySignals,levels:{...this.levels}};
       if(G.flight.shipIndex===0)setup.kit={...this.kit};
       G.mode='orbit';G.input.enabled=false;
       G.orbit.launch(G.flight.shipIndex,setup);

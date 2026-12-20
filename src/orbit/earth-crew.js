@@ -14,6 +14,144 @@ const uniforms=[
   [0xa66742,0x3e2621,0x2c5e6a,0x238996,0x19344b,0xffad40]
 ];
 
+// A single continuous profile from chin to hairline. Coordinates here are
+// millimetres about the line of sight. A smooth bridge and cheek planes pick
+// up the same light as the forehead instead of casting separate silhouettes.
+const soft=x=>Math.exp(-x*x);
+function sculptFace() {
+  const rings=[
+    [-115, 13,39, 55],[-111,36,29, 77],[-103,51,20, 90],[-90,69,10, 99],
+    [-77,83,4,104],[-63,94,1,107],[-52,101,0,109],[-43,106,0,110],
+    [-37,109,0,111],[-32,111,0,112],[-27,113,0,112],[-22,114,0,112],
+    [-15,115,0,111],[-7,116,0,111],[0,116,0,111],[10,116,0,112],
+    [25,116,0,114],[39,115,0,114],[55,112,0,111],[75,104,0,103],
+    [92,91,0,90],[113,62,0,61],[135,4,0,4]
+  ];
+  const geo=new T.BufferGeometry(),pos=[],uv=[],index=[];
+  const n=64;
+  for(const [j,[y,r,base,front]] of rings.entries()) {
+    for(let k=0;k<=n;k++) {
+      const a=(k/n-.5)*2*PI, x=r*sin(a), h=cos(a);
+      const nose=soft(x/15)*(9*soft((y+27)/12)+8*soft((y+14)/23));
+      const cheek=4*soft((Math.abs(x)-62)/27)*soft((y+28)/21);
+      const orbit=3*soft((Math.abs(x)-42)/24)*soft((y+1)/14);
+      const z=h>0 ? base+(front-base)*h**.84+nose+cheek-orbit : base+h*r;
+      pos.push(x/1000,y/1000,z/1000);
+      uv.push(.5+max(-.492,min(.492,a/2.64)),.5+y/288);
+      const i=j*(n+1)+k;
+      if(j&&k)index.push(i-n-2,i-n-1,i-1,i-1,i-n-1,i);
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// One mipmapped atlas. Each uniform has four lid positions, so blinking
+// doesn't squash the irises or add separate transparent eye meshes.
+function faces() {
+  const tile=320, canvas=document.createElement('canvas');
+  canvas.width=tile*uniforms.length;
+  canvas.height=tile*4;
+  const c=canvas.getContext('2d');
+  const shape=(path,color)=>{c.fillStyle=color;c.fill(new Path2D(path));};
+  function bloom(x,y,w,h,color) {
+    c.save();
+    c.translate(x,y);c.scale(w,h);
+    const g=c.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
+    c.fillStyle=g;c.fillRect(-1,-1,2,2);
+    c.restore();
+  }
+  for(const [style,[skin,hair]] of uniforms.entries())for(let lid=0;lid<4;lid++) {
+    const brush='#'+hair.toString(16).padStart(6,'0');
+    const open=[1,.7,.36,0][lid], officer=style===1;
+    c.save();
+    c.translate((style+.5)*tile,(lid+.5)*tile);
+    c.scale(tile/288,tile/288);
+    c.fillStyle='#'+skin.toString(16).padStart(6,'0');
+    c.fillRect(-144,-144,288,288);
+    c.beginPath();c.rect(-144,-144,288,288);c.clip();
+    bloom(0,106,121,43,'#4c192954');
+    bloom(0,-71,130,45,'#652d2059');
+    bloom(0,36,16,6,'#71312736');
+    bloom(0,24,9,16,'#ffedd748');
+    for(const side of sides) {
+      c.save();c.scale(side,1);
+      bloom(66,29,36,23,officer?'#f0725535':'#ff705451');
+      bloom(41,-7,38,23,'#49242b37');
+      bloom(40,14,30,9,'#ffefcd26');
+      c.translate(officer?42:41,officer?-2:1);
+      c.scale(1,officer?.87:1);
+      // The outer end of each brow is thin, relaxed and slightly lifted.
+      c.globalAlpha=.84;
+      shape('M -21 -25 Q -22 -28 -17 -30 Q 4 -37 25 -24 Q 4 -31 -15 -24 Q -20 -23 -21 -25',brush);
+      c.globalAlpha=1;
+      const upper=6-32*open;
+      const eye='M -22 5 Q -3 '+upper+' 22 1 Q 4 '+(1+18*open)+' -22 5';
+      if(lid!==3) {
+        c.save();c.clip(new Path2D(eye));
+        c.fillStyle=style===2?'#d1bda6':'#ead9c4';c.fillRect(-23,-20,47,40);
+        const iris=c.createLinearGradient(0,-8,0,10);
+        iris.addColorStop(0,'#10121d');iris.addColorStop(.57,'#31252a');
+        iris.addColorStop(1,style===2?'#745037':'#73523c');
+        c.fillStyle=iris;c.beginPath();c.arc(-1,1,12.5,0,2*PI);c.fill();
+        c.fillStyle='#191623';c.beginPath();c.arc(-1,0,7.8,0,2*PI);c.fill();
+        c.fillStyle='#fff9e7';c.beginPath();c.arc(-1-4.5*side,-4,3.2,0,2*PI);c.fill();
+        c.restore();
+      }
+      shape('M -22 5 Q -3 '+(upper-8)+' 24 0 Q 21 3 18 3 Q -4 '+(upper-1)+' -22 5',brush);
+      c.restore();
+    }
+    bloom(0,68,28,10,'#9c453e5e');
+    if(officer) {
+      shape('M -35 49 Q -1 64 35 47 Q 2 75 -35 49','#733b33');
+    } else {
+      shape('M -36 47 Q -6 59 36 46 Q 4 87 -36 47','#502229');
+      shape('M -30 49 Q -4 58 30 48 Q 0 67 -30 49','#f5e1c7');
+    }
+    c.restore();
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  return map;
+}
+
+function faceMaterial(){
+  const material=new T.MeshStandardMaterial({roughness:.93});
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 crewCell;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>','#include <uv_vertex>\nvMapUv = (vMapUv + crewCell) / vec2(6.,4.);');
+  };
+  return material;
+}
+
+function hairSurface(kind) {
+  const g=new T.BufferGeometry(),pos=[],tints=[],index=[];
+  const n=48, rows=12;
+  for(let j=0;j<=rows;j++)for(let k=0;k<=n;k++) {
+    const a=(k/n-.5)*PI*2, h=cos(a), u=j/rows;
+    const wave=sin(9*a+u*3), part=smooth(h,.32,.86);
+    const curl=kind===2 ? .007*cos(11*a+u*3)*cos(u*17) : 0;
+    const edge=-.054+.119*part+.004*wave+.008*sin(a*4)*part+curl;
+    const theta=acos((edge-.008)/.142)*(1-u);
+    const r=sin(theta), bulge=kind===2 ? .01+curl : .0015*wave;
+    const radius=(.124+bulge)*r;
+    pos.push(radius*sin(a),.008+(.148+bulge)*cos(theta),(.132+bulge)*r*h-.004);
+    const shade=.95+.23*wave+.23*u+curl*27;
+    tints.push(shade,shade,shade);
+    const i=j*(n+1)+k;
+    if(j&&k)index.push(i-n-2,i-n-1,i-1,i-1,i-n-1,i);
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 // Local +Z faces the pilot. Bones are transform nodes only, never scene meshes.
 // All the rigid details on a moving bone share its single world transform.
 export function makeEarthCrew(root) {
@@ -22,17 +160,16 @@ export function makeEarthCrew(root) {
   root.add(group);
   const cloth=new T.MeshStandardMaterial({roughness:.78,metalness:.015});
   const ball=new T.SphereGeometry(.5,12,8);
-  const smoothBall=new T.SphereGeometry(.5,24,16);
-  const crown=new T.SphereGeometry(.5,16,8,0,PI*2,0,PI*.56);
+  const face=sculptFace(), faceMat=faceMaterial();
+  const waves=hairSurface(0), curls=hairSurface(2);
+  const locks=new T.MeshStandardMaterial({vertexColors:true,roughness:.77});
   const box=new RoundedBoxGeometry(1,1,1,1,.21);
   const tube=new T.CylinderGeometry(.5,.43,1,12);
   const cap=new T.CapsuleGeometry(.5,.64,3,10);
   cap.scale(1,1/1.64,1);
   const line=(p,r)=>new T.TubeGeometry(new T.CatmullRomCurve3(p.map(v=>new T.Vector3(...v))),12,r,6,false);
-  const smile=line([[-.037,-.047,.106],[-.02,-.056,.109],[0,-.058,.111],[.02,-.056,.109],[.037,-.047,.106]],.005);
-  const teeth=line([[-.028,-.048,.11],[0,-.051,.112],[.028,-.048,.11]],.003);
   const headset=line([[-.128,0,-.008],[-.118,.108,-.021],[0,.171,-.024],[.118,.108,-.021],[.128,0,-.008]],.012);
-  const mic=line([[-.14,-.006,.003],[-.126,-.047,.091],[-.066,-.062,.147]],.004);
+  const mic=line([[-.14,-.006,.003],[-.126,-.047,.091],[-.085,-.067,.14]],.004);
   const sign=new T.PlaneGeometry();
   const rgba=new Uint8Array(64*64*4);
   for(let i=0;i<4096;i++) {
@@ -63,43 +200,18 @@ export function makeEarthCrew(root) {
   const pad=(bone,...args)=>part(bone,box,...args);
   const rod=(bone,...args)=>part(bone,cap,...args);
 
-  function portrait(head,u,style,close) {
+  function portrait(head,u,style) {
     const [skin,hair,,,,accent]=u;
-    const eyeLine=joint(head,0,.004,.001);
-    part(head,close?smoothBall:ball,skin,0,0,0,.235,.287,.236);
-    oval(head,skin,0,-.051,.016,.196,.168,.19);
-    oval(head,skin,0,-.02,.117,.03,.038,.037);
-    const brows=0x38252a;
-    for(const s of sides) {
-      oval(head,skin,s*.111,-.009,-.003,.041,.063,.041);
-      oval(eyeLine,ivory,s*.044,0,.108,.045,.024,.012,-s*.035,0,s*.38);
-      oval(eyeLine,0x271e28,s*.043,0,.113,.022,.024,.011,0,0,s*.38);
-      oval(head,brows,s*.045,.031,.104,.05,.011,.012,-s*.13,0,s*.38);
-      if(close) {
-        oval(eyeLine,0xfffaf0,s*.043-.003,.005,.119,.006,.006,.003);
-        oval(eyeLine,brows,s*.044,.009,.111,.045,.005,.009,-s*.06,0,s*.38);
-        oval(head,skin,0,-.005,.113,.019,.048,.016);
-        oval(head,style===2?0xa5593e:0xd88767,s*.067,-.024,.094,.03,.014,.006,0,0,s*.56);
-      }
-    }
-    part(head,smile,0x552933);
-    if(style!==1)part(head,teeth,ivory);
-    part(head,crown,hair,0,.054,-.016,.25,.212,.25);
-    oval(head,hair,0,.011,-.066,.22,.205,.131);
+    part(head,face,0xffffff,0,-.009,0,1,style===1?1.025:1,1);
+    const eyes=batches.get(face).items.at(-1);
+    eyes.style=style;
+    eyes.lid=0;
+    for(const s of sides)oval(head,skin,s*.113,-.018,-.003,.039,.061,.038);
+    part(head,style===2||style===5?curls:waves,hair);
     if(style===0 || style===3) {
       oval(head,hair,0,.059,-.152,.139,.141,.138);
-      oval(head,hair,-.046,.095,.068,.157,.067,.083,.42);
-      oval(head,hair,.081,.079,.056,.095,.055,.071,-.7);
-      rod(head,hair,.105,.032,.041,.022,.091,.026,.18);
-    } else if(style===2 || style===5) {
-      for(let j=0;j<10;j++){
-        const a=j*PI/5;
-        oval(head,hair,.085*sin(a),.106+.009*cos(3*a),.087*cos(a)-.009,.083,.088,.085);
-      }
-      oval(head,hair,0,.141,-.002,.158,.065,.154);
-    } else {
-      oval(head,hair,.013,.107,.049,.212,.078,.124,.13);
-      for(const s of sides)oval(head,hair,s*.102,.044,.018,.037,.091,.076);
+      oval(head,hair,-.044,.095,.077,.164,.065,.073,.4);
+      oval(head,hair,.081,.079,.062,.09,.053,.066,-.68);
     }
     if(style===1) {
       // Gold piping and a short visor leave the eyes visible from below.
@@ -116,9 +228,9 @@ export function makeEarthCrew(root) {
         pad(head,ink,s*.161,.005,.002,.007,.034,.02);
       }
       part(head,mic,ink);
-      oval(head,ink,-.06,-.062,.147,.031,.018,.018);
+      oval(head,ink,-.08,-.067,.14,.031,.018,.018);
     }
-    return eyeLine;
+    return eyes;
   }
 
   function arm(chest,s,u,close) {
@@ -178,7 +290,7 @@ export function makeEarthCrew(root) {
     pad(chest,0xa2b6be,0,.112,.13,.066,.044,.019);
     pad(chest,ink,.178,.115,-.018,.09,.114,.131);
     part(chest,tube,skin,0,.592,.001,.13,.157,.127);
-    part(chest,tube,ink,0,.548,0,.202,.058,.198);
+    part(chest,tube,ink,0,.555,0,.202,.067,.198);
     pad(chest,ink,0,.347,.124,.022,.37,.008);
     pad(chest,ivory,0,.477,.129,.023,.027,.008);
     for(const s of sides) {
@@ -192,7 +304,7 @@ export function makeEarthCrew(root) {
     pad(chest,ink,-.068,.422,.13,.085,.047,.014);
     pad(chest,ice,-.068,.431,.138,.056,.009,.005);
     for(let i=0;i<3;i++)pad(chest,flash,.04+i*.022,.416,.132,.014,.03,.01,.12);
-    const eyes=portrait(head,u,style,close);
+    const eyes=portrait(head,u,style);
     const arms=sides.map(s=>arm(chest,s,u,close));
     const legs=sides.map(s=>leg(base,pelvis,s,u));
     const fore=new T.Quaternion(), rotation=new T.Euler();
@@ -215,9 +327,11 @@ export function makeEarthCrew(root) {
         .902+.009*walk*cos(4*PI*cycle)+.017*jumping+.004*sway,0);
       chest.rotation.set(.053*walk-.026*lift,walk*.117*gait+.039*sway,
         -.025*sway-.026*jumping);
-      head.rotation.set(-.05-.047*sin(t*3.16+phase),.079*sin(t*1.65+phase)-.07*walk*gait,
+      // Converge on the pilot at the hatch while preserving the head bob.
+      const glance=close ? turn*(atan2(2.27-x,-18.63-z)-look)*.88 : 0;
+      head.rotation.set(-.023-.047*sin(t*3.16+phase),glance+.079*sin(t*1.65+phase)-.07*walk*gait,
         .042*sway*(salute?.32:1));
-      eyes.scale.y=1-.94*smooth(cos(t*1.87+phase),.986,.9998);
+      eyes.lid=Math.round(3*smooth(cos(t*1.87+phase),.986,.9998));
 
       for(const {hip,knee,ankle,contact,s} of legs) {
         // One foot stays planted while its partner swings through.
@@ -268,7 +382,20 @@ export function makeEarthCrew(root) {
       ['waveLeft','salute','cheer','wave'][j%4],.14+j*.116,travel));
   }
   for(const [geo,batch] of batches) {
-    const mesh=batch.mesh=new T.InstancedMesh(geo,geo===sign?shadow:cloth,batch.items.length);
+    const material=geo===face?faceMat:geo===sign?shadow:geo===waves||geo===curls?locks:cloth;
+    if(geo===face) {
+      const cells=batch.cells=new T.InstancedBufferAttribute(new Float32Array(batch.items.length*2),2);
+      cells.setUsage(T.DynamicDrawUsage);
+      geo.setAttribute('crewCell',cells);
+    }
+    const mesh=batch.mesh=new T.InstancedMesh(geo,material,batch.items.length);
+    // Do not allocate a canvas or upload the portrait sheet in orbit.
+    // The first visible hangar draw is the first user of the material.
+    if(geo===face)mesh.onBeforeRender=()=>{
+      if(faceMat.map)return;
+      faceMat.map=faces();
+      faceMat.needsUpdate=true;
+    };
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled=false;
     batch.items.forEach(({color},i)=>mesh.setColorAt(i,new T.Color(color)));
@@ -294,13 +421,15 @@ export function makeEarthCrew(root) {
     if(!group.visible || poseTime===t)return;
     poseTime=t;
     for(const animate of people)animate(t);
-    for(const {mesh,items} of batches.values()) {
+    for(const {mesh,items,cells} of batches.values()) {
       for(let i=0;i<items.length;i++) {
         const {bone,local}=items[i];
         matrix.multiplyMatrices(bone.matrixWorld,local);
         mesh.setMatrixAt(i,matrix);
+        if(cells)cells.setXY(i,items[i].style,3-items[i].lid);
       }
       mesh.instanceMatrix.needsUpdate=true;
+      if(cells)cells.needsUpdate=true;
     }
   };
 }

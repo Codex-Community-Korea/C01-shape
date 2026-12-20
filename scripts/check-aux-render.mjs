@@ -1,7 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as T from 'three';
+import { makeEarthCrew } from '../src/orbit/earth-crew.js';
 import { orbitSize } from '../src/orbit/render-budget.mjs';
 import { previewRatio } from '../src/ui/kite-preview.js';
+
+test('귀환 승무원은 화면 밖이나 정지 중에 행렬을 다시 쓰지 않고 되감기를 지원한다', () => {
+  const root=new T.Group(), update=makeEarthCrew(root);
+  const crew=root.children.find(o=>o.isGroup);
+  const camera=new T.PerspectiveCamera(60,1,.1,100);
+  const versions=()=>crew.children.map(m=>m.instanceMatrix.version);
+  const matrices=()=>crew.children.map(m=>m.instanceMatrix.array);
+  camera.rotation.y=Math.PI;
+  camera.updateMatrixWorld();
+  const initial=versions();
+  update(20,camera);
+  assert.equal(crew.visible,false);
+  assert.deepEqual(versions(),initial);
+  assert.ok(root.children.some(o=>o.isPointLight && o.visible && o.intensity>0));
+
+  camera.rotation.y=0;
+  camera.updateMatrixWorld();
+  update(20,camera);
+  assert.equal(crew.visible,true);
+  const end=versions(), pose=matrices().map(a=>a.slice());
+  assert.notDeepEqual(end,initial);
+  update(20,camera);
+  assert.deepEqual(versions(),end);
+  update(17,camera);
+  assert.notDeepEqual(matrices(),pose);
+  update(11,camera);
+  assert.equal(crew.visible,false);
+  update(20,camera);
+  assert.deepEqual(matrices(),pose);
+});
 
 test('KITE scales only the 3D preview and keeps regular screens sharp', () => {
   assert.equal(previewRatio(480,320,2,true),1);

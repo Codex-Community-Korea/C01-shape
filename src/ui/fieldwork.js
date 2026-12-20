@@ -34,6 +34,19 @@ const style = `
 }
 `;
 
+// Only these steps consume the survey key. Travelling to a site still
+// needs the ordinary rover, dive, scan or map button.
+const surveyActions = new Map([
+  ['Space 점프 중 L', '점프 중 조사'],
+  ['밝은 구간에 L', '밝은 구간에서 조사'],
+  ['L 음파 탐지', '조사로 음파 탐지'],
+  ['L 시작', '조사로 시작'],
+  ['L 저장', '조사로 저장'],
+  ['L 길게 측정', '조사 길게 눌러 측정'],
+  ['L 길게 수신', '조사 길게 눌러 수신'],
+  ['L 길게', '조사 길게 누르기']
+]);
+
 export class FieldDisplay {
   constructor() {
     const panel=this.panel=document.createElement('aside');
@@ -60,7 +73,20 @@ export class FieldDisplay {
     set('span','LUMI  /  '+info.site);
     set('strong',info.progress);
     set('b',info.title);
-    set('em',info.detail);
+    const action=surveyActions.get(info.detail);
+    // Keep the button in place during the wind timing retry.
+    this.panel.surveyKey=!!action || info.window!=null;
+    let detail=G.input?.touchMode && action || info.detail;
+    if(G.input?.touchMode && !action) switch(detail) {
+      case 'R 하차': detail='하차'; break;
+      case 'R 로버 탑승':
+        detail=G.player.boarding?'보드에서 하차':G.expedition.nearby?'로버 탑승':'로버에 접근';
+        break;
+      case '좌클릭 길게': detail=G.inv.selected()==='drill'?'채광 길게 누르기':'드릴 선택 후 채광 길게'; break;
+      case 'Space 제동': detail='제동 길게 누르기'; break;
+      case 'Y 기록 재개': detail='더보기 → 경로 기록 시작'; break;
+    }
+    set('em',detail);
     set('p',info.hint);
     const {section,u,i}=this.part;
     const wind=info.window!=null;

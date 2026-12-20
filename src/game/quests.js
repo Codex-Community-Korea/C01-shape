@@ -137,8 +137,8 @@ export const CHAPTERS = [
       { text: '땅을 파서 지하 얼음 채취', prog: () => [got('ice'), 6], say: [L('LUMI', '비상 산소가 떨어지기 전에 얼음을 구해요. 물이 있으면 산소도, 집도 만들 수 있어요.'), L('LUMI', '스캐너 반응! 표식 아래 3~5미터에 얼음층이 있어요. Q를 누르면 주변 광물을 스캔해요.')],
         wp: () => ({ x: SITES.ice.x, z: SITES.ice.z, label: '얼음층' }), hint: '지도에 표시된 얼음층까지 가서 땅을 파세요. 푸르게 빛나는 블록이 얼음이에요. Q 스캔이 위치를 알려줘요.' },
       { text: '레골리스(붉은 흙) 채취', prog: () => [got('regolith'), 6], hint: '지표면의 붉은 흙 블록을 채굴하세요.' },
-      { text: '얼음을 녹여 물 만들기 (E → 제작)', prog: () => [got('water'), 8], say: [L('LUMI', 'E를 눌러 제작 창을 열어요. 얼음 하나면 물 두 개!')], hint: 'E 키 → 가공 → 물. 클릭으로 제작해요.' },
-      { text: '레골리스 벽돌 만들기 (E → 제작)', prog: () => [got('brick'), 12], say: [L('LUMI', '붉은 흙에 물을 섞어 구우면 화성 벽돌이 돼요. 이걸로 집을 지을 거예요.')] },
+      { text: '얼음을 녹여 물 만들기 (E → 가공)', prog: () => [got('water'), 8], say: [L('LUMI', 'E를 눌러 제작 창을 열어요. 얼음 하나면 물 두 개!')], hint: 'E 키 → 가공 → 물. 클릭으로 제작해요.' },
+      { text: '레골리스 벽돌 만들기 (E → 가공)', prog: () => [got('brick'), 12], say: [L('LUMI', '붉은 흙에 물을 섞어 구우면 화성 벽돌이 돼요. 이걸로 집을 지을 거예요.')] },
       { text: '거주 모듈 건설 (B → 생존)', check: () => cnt('hab') >= 1, say: [L('LUMI', 'B를 눌러 건설 메뉴를 열고 거주 모듈을 골라요. 평평한 곳을 조준하고 클릭!')],
         wp: () => ({ x: SITES.base.x, z: SITES.base.z, label: '건설 부지' }), hint: '지도에 표시된 평지에 거주 모듈을 놓으세요. 자원: 벽돌 12 · 고철 6 · 물 4' },
     ],
@@ -285,6 +285,7 @@ export class Quests {
     }
   }
   update(dt) {
+    G.player.vista?.update(dt);
     // Advance only with the simulation. No delayed callback can fire during
     // pause, training, a respawn, a cinematic or after loading another slot.
     if (this.transition) {
@@ -399,15 +400,18 @@ export function setupChapter(n) {
   }
   if (n >= 5) {
     F('ch4'); F('earth_contact'); F('lab'); F('ti_seen'); F('drill3');
-    auto('comms'); auto('house', 3); auto('pad'); auto('lab'); auto('factory'); auto('reactor'); auto('shield');
+    auto('comms'); auto('house', 3); auto('pad'); auto('lab');
+    // Keep the factory within walking distance of the plaza, off the mesa.
+    if (!autoPlace('factory', (hab?.y ?? 32)+3)) auto('factory');
+    auto('reactor'); auto('shield');
     I.add('alloy', 6, { silent: true }); I.add('ti_ore', 8, { silent: true }); I.add('cell', 4, { silent: true }); I.add('iron', 20, { silent: true }); I.add('fuel', 10, { silent: true }); I.add('brick', 30, { silent: true });
     F('drill3');
   }
   stageSettlement(G.world, Bs.list, n);
   if (n===5) G.entities.populateBase(12, Bs.get('hab'));
-  G.dayTime = [.045, .21, .43, .24, .36][n-1];
+  G.dayTime = [.055, .185, .434, .225, .385][n-1];
 }
-export function autoPlace(type) {
+export function autoPlace(type, ceiling=Infinity) {
   const Bs = G.buildings; const [w, d] = Bs.dims(type, 0);
   const h = Bs.get('hab'); const cx = h ? Math.round(h.cx) : SITES.base.x, cz = h ? Math.round(h.cz) : SITES.base.z;
   const saved = G.inv.items; G.inv.items = new Proxy({}, { get: () => 999 });
@@ -418,7 +422,7 @@ export function autoPlace(type) {
         const x0 = Math.round(cx + Math.cos(ang) * r - w / 2), z0 = Math.round(cz + Math.sin(ang) * r - d / 2);
         // keep 1-block walkways between buildings
         const c2 = Bs.check(type, wrapi(x0), wrapi(z0), 0);
-        if (c2.ok && wideOk(x0, z0, w, d)) { G.inv.items = saved; return Bs.place(type, wrapi(x0), wrapi(z0), 0, { y: c2.y, silent: true, instant: true }); }
+        if (c2.ok && c2.y<=ceiling && wideOk(x0, z0, w, d)) { G.inv.items = saved; return Bs.place(type, wrapi(x0), wrapi(z0), 0, { y: c2.y, silent: true, instant: true }); }
       }
     }
   } finally { G.inv.items = saved; }

@@ -341,10 +341,10 @@ export function makeEarthPort(scene) {
     });
     root.add(batch);
   }
-  function update(t) {
+  function update(t,camera) {
     tide.value=t;
     blink.color.setScalar(.42+.58*Math.max(0,cos(t*6.2))**3);
-    updateCrew(t);
+    updateCrew(t,camera);
   }
   function dispose() {
     root.removeFromParent();

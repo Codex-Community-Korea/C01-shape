@@ -1,3 +1,5 @@
+import { cargoDavit } from '../render/chapter-cargo.js';
+import { ChapterVista } from './chapter-vista.js';
 // The astronaut: movement, camera, mining, building blocks, shooting, survival stats, LUMI drone.
 import * as THREE from 'three';
 import { G, has } from '../core/state.js';
@@ -159,14 +161,19 @@ export class Player {
 
   resumeChapter() {
     this.respawn();
-    if(G.noSave && has('ch2')) G.buildings.farm?.preset(has('blue_mars')?6:has('ch4')?5:has('ch3')?4:3);
+    const n=has('blue_mars')?6:has('ch4')?5:has('ch3')?4:has('ch2')?3:has('ch1')?2:1;
+    if(G.noSave) {
+      this.vista=new ChapterVista(n);
+      if(n>=3) G.buildings.farm?.preset(n);
+    }
     // A wide view down the stepped avenue. Keep the normal safe spawn if
     // a generated prop occupies the overlook on a different world size.
     const hab=G.buildings.get('hab');
+    if(this.vista && hab && (n===2 || n===3)) this.vista.hoist=cargoDavit(hab);
     let wide=false;
     if (has('blue_mars') && G.noSave) {
-      this.spawnAt(124.5,31,89.5);
-      this.yaw=0; this.pitch=-.36;
+      this.spawnAt(124.5,G.world.floorY(124,89)+1,89.5);
+      this.yaw=0; this.pitch=-.135;
       wide=true;
     } else if (!hab) { this.yaw=.15; this.pitch=-.16; }
     else {
@@ -175,7 +182,7 @@ export class Player {
       if (Math.abs(y-hab.y)<=3 && y>=G.water.level && !collides(G.world,x,y,z,HW,HH)
           && Number.isFinite(support(G.world,x,y,z,HW))) {
         this.spawnAt(x,y,z);
-        this.yaw=.095; this.pitch=-.21;
+        this.yaw=[.19,-.16,.085,-.22][n-2] ?? 0; this.pitch=n>=4 ? -.22 : -.14;
         wide=true;
       }
     }

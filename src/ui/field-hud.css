@@ -86,7 +86,8 @@
 #hud.touchField #recipePin img, #hud.touchField #surveyJob header,
 #hud.touchField:has(#recipePin:not([hidden])) #region,
 #hud.touchField:has(#surveyJob:not([hidden]),#toasts:not(:empty),#clock.raidHit,#cd:not(.hidden)) :is(#region,#recipePin) { display:none }
-#hud.touchField #surveyJob { width:var(--field-pane) }
+#hud.touchField #surveyJob { width:var(--field-pane)!important }
+#hud.touchField #surveyJob em { white-space:normal; text-align:right }
 #hud.touchField #surveyJob section:not(.wind) u { display:none }
 #hud.touchField #toasts { gap:2px; align-items:flex-start }
 #hud.touchField :is(#toasts .toast,#feed .it) {
@@ -104,4 +105,34 @@
   }
   #hud.touchField:has(#digFocus:not([hidden])) #prompt { top:calc(var(--focus-top) + 51px)!important }
   #hud.touchField:has(#digFocus:not([hidden]),#ghost:not(.hidden)) #feed { display:none }
+}
+
+/* Keep dialogue in the status area and the newest notice above the stick.
+   A tall phone has room to read across the screen above the reticle. */
+#hud.touchField ~ .dialog {
+  inset:47px auto auto 8px; width:min(270px,50vw - 34px); max-width:none;
+  padding:5px 8px; gap:0; border-radius:10px;
+  transform:none; transition-property:opacity;
+}
+#hud.touchField:not(.racing):has(~ #tierbar) ~ .dialog { top:80px }
+body:has(#testBar) #hud.touchField ~ .dialog { top:93px }
+#hud.touchField ~ .dialog .who { font-size:11px; line-height:14px; letter-spacing:.4px }
+#hud.touchField ~ .dialog .text {
+  font-size:13px; line-height:16px; margin-top:2px; min-height:0; overflow-wrap:anywhere;
+}
+#hud.touchField:has(~ .dialog:not(.off)) :is(#region,#feed,#recipePin),
+#hud.touchField:has(#surveyJob:not([hidden]),~ .dialog:not(.off)) #toasts .toast:not(.warn,.bad,:last-child) {
+  display:none;
+}
+#hud.touchField:has(~ .dialog:not(.off)) #toasts {
+  top:auto!important; bottom:var(--pickup-bottom)!important;
+}
+@media(width >= 500px) {
+  #hud.touchField:has(#surveyJob:not([hidden]),~ .dialog:not(.off)):has(#digFocus:not([hidden])) {
+    #digFocus { top:calc(var(--focus-top) - 22px)!important }
+    #prompt { left:auto!important; right:8px!important; top:calc(var(--focus-top) + 29px)!important }
+  }
+}
+@media(width < 500px) {
+  #hud.touchField ~ .dialog { top:194px!important; width:calc(100vw - 16px) }
 }

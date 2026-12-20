@@ -1,3 +1,4 @@
+import { carveSkyline } from './chapter-vista.js';
 // A picker-only epilogue. Keep this outside the five campaign objectives and
 // the save validator. Normal world edits, building contacts and power apply.
 import { G, flag } from '../core/state.js';
@@ -34,7 +35,7 @@ const facilities = [
 
 export function dockHeight(x,z) {
   if(x<121 || x>127 || z<79 || z>92) return null;
-  return Math.max(25,Math.min(30,Math.floor((z-79)/2)+25,119-z));
+  return z<=80 ? 25 : z<=81 ? 26 : 27;
 }
 
 export function landscapeLake(world,buildings) {
@@ -43,14 +44,21 @@ export function landscapeLake(world,buildings) {
     const old=world.groundY(x,z);
     const d=Math.hypot(x-124,z-72);
     const edge=Math.min(1,(x-89)/5,(159-x)/5,(z-41)/5,(105-z)/5);
-    const target=Math.min(27,Math.max(20,Math.floor(d+14)));
+    const target=Math.min(27,Math.max(20,Math.floor(20+1.75*(d-6))));
     const y=Math.round(old+(target-old)*edge);
     for(let k=old;k>y;k--) put(x,k,z,B.AIR);
     for(let k=old+1;k<y;k++) put(x,k,z,B.REGOLITH);
-    const walk=(x>=123 && x<=125) || z===81 || z===82 || (z>=88 && z<=89);
-    put(x,y,z,y<26 ? B.SAND : walk ? (x%5===0 && z%4===1 ? B.CRYSTAL_LAMP : B.BRICK) : B.GRASS);
+    // A level loop hugs the shoreline. Two sweeping approaches run from
+    // the residential domes to the pier, clear of the central water.
+    const side=Math.abs(x-124);
+    const loop=d>=10 && d<12.45;
+    const avenue=side<=21 && Math.abs(z-(85.5+3*Math.cos(side*.22)))<=1.4;
+    const link=side>=8 && side<=11 && z>=78 && z<=83;
+    const walk=loop || avenue || link;
+    put(x,y,z,y<26 ? B.SAND : walk ? B.PANEL : B.GRASS);
   }
-  // Elevated lakeside promenade, descending to a floating dock.
+  carveSkyline(world,6);
+  // Keep the promenade level through the farm, with two low steps at the water.
   for(let z=79;z<=92;z++) for(let x=121;x<=127;x++) {
     const y=dockHeight(x,z);
     const rim=x===121||x===127;
@@ -92,5 +100,5 @@ export function settleBlueMars() {
   buildings.power.stored=buildings.get('battery').def.store;
   terraform.greenAll(124,72);
   entities.populateBase(16,buildings.get('hab'));
-  G.dayTime=.485;
+  G.dayTime=.14;
 }

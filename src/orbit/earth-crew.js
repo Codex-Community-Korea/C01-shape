@@ -116,7 +116,11 @@ function faces() {
   }
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
-  const material=new T.MeshStandardMaterial({map,roughness:.93});
+  return map;
+}
+
+function faceMaterial(){
+  const material=new T.MeshStandardMaterial({roughness:.93});
   material.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 crewCell;\n'+shader.vertexShader.replace(
       '#include <uv_vertex>','#include <uv_vertex>\nvMapUv = (vMapUv + crewCell) / vec2(6.,4.);');
@@ -156,7 +160,7 @@ export function makeEarthCrew(root) {
   root.add(group);
   const cloth=new T.MeshStandardMaterial({roughness:.78,metalness:.015});
   const ball=new T.SphereGeometry(.5,12,8);
-  const face=sculptFace(), faceMat=faces();
+  const face=sculptFace(), faceMat=faceMaterial();
   const waves=hairSurface(0), curls=hairSurface(2);
   const locks=new T.MeshStandardMaterial({vertexColors:true,roughness:.77});
   const box=new RoundedBoxGeometry(1,1,1,1,.21);
@@ -385,6 +389,13 @@ export function makeEarthCrew(root) {
       geo.setAttribute('crewCell',cells);
     }
     const mesh=batch.mesh=new T.InstancedMesh(geo,material,batch.items.length);
+    // Do not allocate a canvas or upload the portrait sheet in orbit.
+    // The first visible hangar draw is the first user of the material.
+    if(geo===face)mesh.onBeforeRender=()=>{
+      if(faceMat.map)return;
+      faceMat.map=faces();
+      faceMat.needsUpdate=true;
+    };
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled=false;
     batch.items.forEach(({color},i)=>mesh.setColorAt(i,new T.Color(color)));
@@ -394,10 +405,21 @@ export function makeEarthCrew(root) {
   key.position.set(2.86,3.33,-18.55);
   // Keep the shader light count stable as the reception detail comes into view.
   root.add(key);
-  return function update(t) {
+  // Port-local bounds include both walking lanes, raised arms and foot shadows.
+  const bounds=new T.Box3(new T.Vector3(-12,-1,-30),new T.Vector3(12,4,-11));
+  const frustum=new T.Frustum();
+  let poseTime;
+  return function update(t,camera) {
     key.intensity=23*smooth(t,16.2,19.53);
     group.visible=t>11;
-    if(!group.visible)return;
+    if(group.visible && camera) {
+      group.updateWorldMatrix(true,false);
+      matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld);
+      group.visible=frustum.setFromProjectionMatrix(matrix).intersectsBox(bounds);
+    }
+    // The ending holds its final pose while the camera can still resize.
+    if(!group.visible || poseTime===t)return;
+    poseTime=t;
     for(const animate of people)animate(t);
     for(const {mesh,items,cells} of batches.values()) {
       for(let i=0;i<items.length;i++) {

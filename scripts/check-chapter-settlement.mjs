@@ -16,6 +16,15 @@ function plain() {
   return world;
 }
 
+test('1~5장에는 사각 장식 탑, 화물 창고, 공중 조명 블록을 쌓지 않는다',()=>{
+  for(let n=1;n<=5;n++) {
+    const w=plain();
+    stageSettlement(w,[],n);
+    for(let x=82;x<=122;x++) for(let z=63;z<=94;z++) for(let y=35;y<=58;y++)
+      assert.ok(![B.GLASS,B.PANEL,B.BRICK,B.LAMP,B.CRYSTAL_LAMP].includes(w.get(x,y,z)));
+  }
+});
+
 test('불시착 흔적은 로버의 주차 공간과 하선 경로를 비워 둔다',()=>{
   const w=plain();
   stageSettlement(w,[],1);
@@ -50,9 +59,9 @@ test('푸른 화성 부두에서 호수로 내려가고 맞은편은 건물과 �
   const w=plain();
   landscapeLake(w,{dims:key=>BUILDINGS[key].size});
   assert.equal(blueMars.key,'blue_mars');
-  assert.equal(w.floorY(124,89),30);
+  assert.equal(w.floorY(124,89),27);
   assert.ok(w.floorY(124,72)<22);
-  let last=30;
+  let last=27;
   for(let z=89;z>=79;z--) {
     const floor=w.floorY(124,z);
     assert.ok(last>=floor && last-floor<=1);
@@ -60,6 +69,14 @@ test('푸른 화성 부두에서 호수로 내려가고 맞은편은 건물과 �
     last=floor;
   }
   assert.equal(last,25);
+  // Sample the complete loop and the flat farm approach.
+  for(let i=0;i<360;i++) {
+    const a=i*Math.PI/180;
+    const x=124+Math.round(Math.cos(a)*11.2),z=72+Math.round(Math.sin(a)*11.2);
+    if(z>=79 && Math.abs(x-124)<=3) continue;
+    assert.equal(w.get(x,27,z),B.PANEL);
+  }
+  for(let z=83;z<=92;z++) assert.equal(w.floorY(124,z),27);
   for(let x=111;x<=138;x++) for(let z=49;z<=56;z++) {
     assert.equal(w.floorY(x,z),27);
     assert.ok([B.GRASS,B.BRICK,B.CRYSTAL_LAMP].includes(w.get(x,27,z)));

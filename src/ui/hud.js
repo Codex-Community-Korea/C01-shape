@@ -1,7 +1,7 @@
 import { hasSlot } from '../campaign/slots.mjs';
 import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
-import { fieldControls, touchObjective, touchPrompt } from './field-controls.js';
+import { fieldControls, touchAdvice, touchObjective, touchPrompt } from './field-controls.js';
 import { walkingFarm } from './field-actions.js';
 import { brief } from '../game/fieldwork.js';
 import { canLaunchBoard } from '../game/water-board.js';
@@ -37,6 +37,19 @@ import { ENDINGS, ENDING_ORDER, endingsSeen, TANK_MIN_POWER } from '../game/fate
 
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const setText = (el,value) => { if(el.textContent!==value)el.textContent=value; };
+// The compact HUD hides the compass. Keep a heading next to the objective
+// distance, including for markers behind the player or across the world seam.
+function objectiveDistance(wp, player, touch) {
+  if (!wp) return '';
+  const {x,z} = player.p;
+  const dx = wdelta(wp.x,x), dz = wdelta(wp.z,z);
+  const metres = Math.round(Math.hypot(dx,dz));
+  const heading = touch && metres > 0
+    ? '↑↗→↘↓↙←↖'[Math.round((Math.atan2(dx,-dz)+player.yaw)*4/Math.PI) & 7]+' '
+    : '';
+  return heading+(wp.label ? wp.label+' · ' : '')+metres+'m';
+}
+
 // Free-cursor play also accepts clicks. A construction preview owns them even with the drill selected.
 function showMiningClick() {
   const p=G.player;
@@ -217,6 +230,7 @@ export class UI {
   }
 
   update(dt) {
+    this.root.classList.toggle('chapterClean', !!G.player?.vista?.sync());
     this.skipEl.classList.toggle('hidden', !this.canSkip());
     const P = G.player; if (!P) return;
     const q = this.q;
@@ -285,7 +299,9 @@ export class UI {
       const angle=Math.atan2(Math.sin(bearing),Math.cos(bearing));
       const arrow=Math.abs(angle)<.2?'↑':Math.abs(angle)>2.8?'↓':angle>0?'←':'→';
       const line=toward?targetLabel(target,rover?.riding?rover.p:P.p,Math.round(Math.hypot(dx,dz)),arrow):'';
-      const effect=field?(local.gain<1?'경계 · '+Math.round(local.gain*100)+'%':field.effect):(G.routeAtlas?.target?'N 원정 지도':'M 지도')+'에서 안내 해제';
+      const effect=field?(local.gain<1?'경계 · '+Math.round(local.gain*100)+'%':field.effect):
+        (G.input.touchMode?'더보기 → '+(G.routeAtlas?.target?'원정 지도':'지도'):
+          G.routeAtlas?.target?'N 원정 지도':'M 지도')+'에서 안내 해제';
       const readout=(field?field.name:'')+line+effect;
       if(readout!==this.zoneReadout){
         this.zoneReadout=readout;
@@ -391,7 +407,7 @@ export class UI {
         if(pr)parts.fill.style.width=(pr[0]/pr[1])*100+'%';
         setText(parts.count,count);
       }
-      setText(parts.distance,wp ? `${wp.label ? wp.label + ' · ' : ''}${Math.round(wdist(wp.x, wp.z, P.p.x, P.p.z))}m` : '');
+      setText(parts.distance,objectiveDistance(wp,P,parts.touch));
     }
     // terraform panel
     const tf = q('#tf');
@@ -540,8 +556,10 @@ export class UI {
     if(interactive && walkingFarm()?.enabled) ptxt=G.buildings.farm.prompt;
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
-    if (ptxt && (pr.dataset.hint !== ptxt || this.promptTouch !== G.input.touchMode)) {
+    if (ptxt && (pr.dataset.hint !== ptxt || this.promptTouch !== G.input.touchMode ||
+        (G.input.touchMode && this.promptSwim !== P.swimming))) {
       this.promptTouch = G.input.touchMode;
+      this.promptSwim = P.swimming;
       pr.dataset.hint = ptxt;
       pr.innerHTML = this.promptTouch ? touchPrompt(ptxt) : ptxt;
     }
@@ -561,6 +579,11 @@ export class UI {
   }
   toast(msg, kind = '', facility = null) {
     msg = noEmoji(msg);
+    if (G.input?.touchMode && typeof msg === 'string' && !msg.includes('<')) {
+      msg = touchAdvice(msg);
+      // The new objective is already shown. Keep the checkmark compact.
+      if (msg.startsWith('✔ ')) msg = msg.split(' — ')[0];
+    }
     const t = h('div', 'toast ' + kind, msg); const box = this.q('#toasts');
     if (facility) {
       Array.from(box.children).find(el => el.facility === facility)?.remove();
@@ -634,6 +657,7 @@ export class UI {
   // dialogue
   say(who, text, dur) {
     text = noEmoji(text);
+    if (G.input?.touchMode && who === 'LUMI') text = touchAdvice(text);
     if (this.queue.length > 6) this.queue.splice(1, this.queue.length - 6);
     this.queue.push({ who, text, dur: dur || Math.max(3.2, text.length * 0.075 + 1.6) });
   }
@@ -1497,6 +1521,8 @@ export class UI {
       ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),
       ...(G.noSave && G.quests?.chapter?.key==='blue_mars'
         ? [['Enter','기후 코어 가동'],['.','자동 도로 포장 켜기 / 끄기']] : []),
+      ...(G.noSave && G.player?.vista && !G.input.touchMode
+        ? [['0','화면 표시 숨기기 / 보이기'],['Shift + 0','8초간 전경 보기 · 0으로 복귀']] : []),
       ...(G.input.touchMode ? [['더보기 → 농사 시작','작물 변경 · 심기 · 물 주기 · 수확'],['더보기 → 재배대 회수','가리킨 재배대와 작물 제거']] : []),
       ['쉼표 (,)','농사 시작 / 종료'],['빗금 (/)','감자 · 토마토 · 옥수수 선택'],
       ['농사 중 F','심기 · 물 주기 · 수확'],['농사 중 Shift+F','재배대와 작물 회수'],

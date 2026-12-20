@@ -15,14 +15,67 @@ export function touchObjective(text) {
     .replace('점프 — Space','점프 버튼 누르기')
     .replace('공중에서 Space를 길게','공중에서 점프를 길게 누르기')
     .replace('숫자 키로 조명을 고르고 우클릭으로 놓기','단축바에서 조명을 고르고 설치 누르기')
-    .replace('E를 열고','가방을 열고').replace('(E →','(가방 →').replace('(B →','(더보기 → 건설 →')
+    .replace('E를 열고 고철로 임시 조명 만들기','가방 → 블록에서 고철로 조명 만들기')
+    .replace('(E → 제작)','(가방 → 가공)').replace('(E →','(가방 →').replace('(B →','(더보기 → 건설 →')
+    .replace('F로 혜성 호출','이용 → 혜성 호출')
     .replace('F를 눌러','‘이용’을 눌러').replace('에서 F)','에서 이용)')
     .replace('J 정비','더보기 → 정비').replace('좌클릭 길게','채광 길게').replace('1 드릴 선택','단축바에서 드릴 선택');
+}
+
+// Match the field lessons and their delayed hints, leaving unrelated messages
+// (including control names in other modes) untouched.
+export function touchAdvice(text) {
+  if (typeof text !== 'string') return text;
+  if (text.startsWith('✔ ')) return touchObjective(text);
+  return text
+    .replace('WASD로 걷고 마우스로 주변을 둘러보세요','왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요')
+    .replace('왼쪽 위 JET 막대','화면 위 추진팩 막대')
+    .replace('먼저 Space로 점프하고, 몸이 뜬 상태에서 Space를 다시 꾹 누르고 있으세요','점프 버튼을 누른 뒤 공중에서 다시 길게 누르세요')
+    .replace(/Space를 (?:꾹|길게) 누르면/,'점프 버튼을 길게 누르면')
+    .replace('꼭대기에서 Space로 부스트하면','꼭대기에서 점프를 길게 누르면')
+    .replace('공중에서 Space를 길게 눌러 추진팩','공중에서 점프를 길게 눌러 추진팩')
+    .replace('왼쪽 클릭을 꾹 누르면 드릴','채광을 길게 누르면 드릴')
+    .replace('조준하고 왼쪽 버튼을 길게 누르세요','조준하고 채광을 길게 누르세요')
+    .replace('궁금하면 J를 눌러 봐요','궁금하면 더보기에서 여정 사진을 열어 봐요')
+    .replace('E를 눌러 제작 창을 열','가방을 열')
+    .replace('E → 블록 탭','가방 → 블록 탭')
+    .replace('숫자 키나 마우스 휠로 고른 다음, 땅을 조준하고 오른쪽 클릭!','조명을 고르고 땅을 조준한 뒤 설치를 누르세요.')
+    .replace('나침반의 노란 마름모를 따라 간헐천 위에','목표 화살표를 따라 간헐천 위에')
+    .replace('Q를 누르면 주변 광물을 스캔해요','스캔을 누르면 주변 광물이 보여요')
+    .replace(/Q 스캔(?=이|을)/,'스캔')
+    .replace('E 키 → 가공 → 물. 클릭으로 제작해요','가방 → 가공 → 물에서 제작을 누르세요')
+    .replace('E에서 철판·유리를','가방에서 철판·유리를')
+    .replace('E로 재료를 가공','가방에서 재료를 가공')
+    .replace('B를 눌러 건설 메뉴를 열고','더보기에서 건설을 눌러')
+    .replace('평평한 곳을 조준하고 클릭!','평평한 곳을 조준하고 건설을 누르세요.')
+    .replace(/B → (테라포밍|에너지|도시)/g,'더보기 → 건설 → $1')
+    .replace('옆에서 F를 눌러','옆에서 이용을 눌러')
+    .replace('F로 수리','이용을 눌러 수리')
+    .replace('가서 F를 누르면 쓰다듬을','가서 이용을 누르면 쓰다듬을')
+    .replace('먼저 G로 관찰하세요','먼저 더보기 → 생물 관찰을 누르세요')
+    .replace('안테나 앞에서 F를 누르세요','안테나 앞에서 이용을 누르세요')
+    .replace('비콘 앞에서 F → 혜성 호출','비콘 앞에서 이용 → 혜성 호출')
+    .replace('전력이 30% 이상이면 F로 호출해요','전력이 30% 이상이면 이용 → 혜성 호출을 누르세요')
+    .replace('M으로 지도를 열면 간헐천이','더보기에서 지도를 열면 간헐천이')
+    .replace('보급 캡슐 투하 중 · M으로 위치 확인','보급 캡슐 투하 중 · 더보기에서 지도 확인')
+    .replace('수상 보드 탑승 · WASD 이동','수상 보드 탑승 · 왼쪽 스틱으로 이동')
+    .replace('Space로 정차한 후 Q를 누르세요','제동으로 멈춘 뒤 시추를 누르세요')
+    .replace('마지막 중계기에서 X로 회수하세요','마지막 중계기에서 더보기 → 중계기 회수를 누르세요')
+    .replace('탐사로 기록 시작 · Y로 종료','탐사로 기록 시작 · 더보기 → 경로 기록 중지')
+    .replace('평지에서 정지한 뒤 U를 누르세요','평지에 멈춘 뒤 더보기에서 보급소를 선택하세요')
+    .replace('U로 회수','더보기에서 보급소를 회수')
+    .replace('T로 차량 회수','더보기 → 로버 탐사에서 회수')
+    .replace('R로 로버에 타세요. T에서','로버 옆에서 탑승을 누르세요. 탐사에서')
+    .replace('R로 로버에 탑승하거나 T로 회수하세요','로버 옆에서 탑승하거나 더보기 → 로버 탐사에서 회수하세요');
 }
 
 const cues = { F:'이용', Shift:'스틱 위', G:'더보기', P:'더보기', 'Shift + P':'더보기', Z:'잠수' };
 export function touchPrompt(text) {
   const riding = G.player.boarding;
+  // At ankle depth the suit can launch the board before swimming starts.
+  // The pad has no ascent or dive button there.
+  if (text.startsWith('<b>R</b>수상 보드') && !G.player.swimming)
+    return '<b>더보기</b>수상 보드 타기';
   return text.replace(/<b>([^<]+)<\/b>/g, (full, key) => {
     let label = cues[key];
     if (key === 'R') label = riding ? '하차' : G.expedition?.nearby && !G.player.swimming ? '탑승' : '더보기';
@@ -123,7 +176,7 @@ export function fieldControls(ui) {
     const primary = item === 'drill' ? '채광' : item === 'blaster' ? '발사' :
       kind === 'block' ? '설치' : '사용';
     if (G.routeAtlas && !G.testMode) survey ??= hud.querySelector('#surveyJob');
-    const job = survey && !survey.hidden;
+    const job = survey && !survey.hidden && survey.surveyKey;
     action(jump,'Space',braking ? '제동' : p.swimming ? '상승' : '점프');
     if (farming) {
       const b = farm.target;

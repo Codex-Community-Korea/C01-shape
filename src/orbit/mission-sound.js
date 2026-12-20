@@ -102,6 +102,7 @@ export function makeMissionSound(g,G){
  const right=new Vector3(),delta=new Vector3()
  let mix,lastAlarm=-Infinity,launchTime=0,fallTime=0
  function mute(){
+  if(mix)G.audio?.effects?.stop()
   mix?.stop()
   mix=null
  }
@@ -141,6 +142,12 @@ export function makeMissionSound(g,G){
   // through a cut should never replay the locks or a missed engine failure.
   const launch=g.sortie?.active?g.sortie.elapsed:0,fall=g.impact?.elapsed||0
   if(mix){
+   const fx=audio.effects
+   if(launchTime<.34&&launch>=.34)fx?.hit('metalLatch',.21,.87,-.64)
+   if(launchTime<.5&&launch>=.5)fx?.hit('metalLatch',.21,.93,.64)
+   if(launchTime<2.35&&launch>=2.35)fx?.hit('spaceEngineLarge',.18,1.13)
+   if(fallTime<.5&&fall>=.5)fx?.hit('impactMetal',.27,.74,.44)
+   if(fallTime<1.42&&fall>=1.42)fx?.hit('lowFrequency_explosion',.27,.83)
    if(launchTime<.34&&launch>=.34)mix.lock(-.68)
    if(launchTime<.5&&launch>=.5)mix.lock(.68)
    if(launchTime<1.3&&launch>=1.3)mix.lock(0)
@@ -148,6 +155,8 @@ export function makeMissionSound(g,G){
    if(fallTime<.5&&fall>=.5)mix.fail(Math.sign(g.scar?.direction?.x||0)*.66,false)
    if(fallTime<1.42&&fall>=1.42)mix.fail(0,true)
    if(!g.impact&&!g.sortie?.active&&g.surveyStarted){
+    if(edge>0)fx?.hit('thrusterFire',.19,1.25,0,.46)
+    if(edge<0)fx?.hit('doorOpen',.09,.77)
     if(edge&&!lab)mix.boost(edge>0)
     warn()
    }

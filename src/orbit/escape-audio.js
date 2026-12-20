@@ -19,7 +19,14 @@ const cues = {
   overheat:  { length:.44,  gap:.42,  lane:'vent' }
 }
 
-function synth(ctx, name) {
+const accents={
+  fire:['laserSmall',.1], scatter:['explosionCrunch',.14], laser:['laserLarge',.18],
+  missile:['thrusterFire',.17], enemy:['laserSmall',.07], arc:['forceField',.1],
+  shield:['forceField',.21], hull:['impactPlate_heavy',.25], hit:['impactMetal_medium',.1],
+  kill:['lowFrequency_explosion',.2], critical:['impactMetal',.15], surge:['laserLarge',.15],
+  overheat:['doorOpen',.12],
+}
+function synth(ctx, name, sample) {
   const rate=24000
   const buffer=ctx.createBuffer(1,Math.ceil(cues[name].length*rate),rate)
   const pcm=buffer.getChannelData(0)
@@ -93,6 +100,15 @@ function synth(ctx, name) {
     if(name==='critical')pulse(.035,.14,.042,1270,1710)
     if(name==='kill')pulse(.009,.256,.071,271,39,.82)
   }
+  // Combine once per cue, inside the same bounded weapon/impact voice.
+  if(sample){
+    const data=sample.getChannelData(0),step=sample.sampleRate/rate
+    const n=Math.min(pcm.length,Math.floor(data.length/step))
+    for(let i=0;i<n;i++){
+      const fade=Math.min(1,i/16,(n-i)/360)
+      pcm[i]=.82*pcm[i]+data[Math.floor(i*step)]*accents[name][1]*fade
+    }
+  }
   return buffer
 }
 
@@ -131,9 +147,11 @@ export function createCombatAudio(G,enabled=()=>true,mode='orbit') {
     const voices=lanes.get(lane)??new Set()
     let voice
     try{
-      if(!clips.has(name))clips.set(name,synth(ctx,name))
+      const sample=accents[name]&&audio.effects?.bank.sample(accents[name][0])
+      const key=sample?name+'+':name
+      if(!clips.has(key))clips.set(key,synth(ctx,name,sample))
       voice=ctx.createBufferSource()
-      voice.buffer=clips.get(name)
+      voice.buffer=clips.get(key)
       voice.connect(bus)
       // Two gun and two impact voices. Neither can evict the two warnings.
       if(voices.size>=(lane==='gun'||lane==='impact'?2:1)){

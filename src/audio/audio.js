@@ -1,4 +1,5 @@
 import { G } from '../core/state.js';
+import { SceneEffects } from './scene-effects.js';
 import { Recordings } from './recordings.js';
 import { FieldFoley } from './field-foley.js';
 import { MarsScore } from './score.js';
@@ -6,7 +7,9 @@ import { MarsScore } from './score.js';
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : lo));
 const rand = (a, b) => a + Math.random() * (b - a);
 const choose = (a) => a[Math.floor(Math.random() * a.length)];
+const farmFallback={sow:'place',irrigate:'build',harvest:'quest_complete'};
 const SFX_NAMES = [
+  ...Object.keys(farmFallback),
   'ui_click', 'ui_open', 'ui_close', 'ui_error', 'mine_hit', 'block_break', 'pickup',
   'pickup_rare', 'place', 'craft', 'build', 'step', 'jump', 'land', 'hurt', 'death',
   'laser', 'laser_turret', 'hit', 'alien_die', 'alien_screech', 'alien_spit', 'explosion',
@@ -101,6 +104,7 @@ export class AudioEngine {
       compressor.connect(this.master);
       this.master.connect(ctx.destination);
       this.bank = new Recordings(ctx);
+      this.effects = new SceneEffects(this);
       this.field = new FieldFoley(this, this.bank);
       this.score = new MarsScore(ctx, this.musicBus, this.bank);
       this.setVolumes(this.volumes);
@@ -124,6 +128,7 @@ export class AudioEngine {
   }
 
   quietField() {
+    this.effects?.stop();
     this._quietSuit();
     this.field?.quiet();
     this.score?.pause();
@@ -137,6 +142,8 @@ export class AudioEngine {
     if (!ctx) return;
     globalThis.document?.removeEventListener?.('visibilitychange', this.onInterrupt);
     ctx.removeEventListener?.('statechange', this.onInterrupt);
+    this.effects?.dispose();
+    this.effects=null;
     this.field?.dispose();
     this.score?.dispose();
     this.bank?.dispose();
@@ -178,7 +185,9 @@ export class AudioEngine {
     setParam(this.sfxBus?.gain, this.volumes.sfx, t, 0.04);
     // Both channels off must also silence the convolver's stored tail.
     setParam(this.reverbGain?.gain, this.volumes.music || this.volumes.sfx ? .27 : 0, t, .02);
+    if (this.volumes.master && this.volumes.sfx) this.effects?.bank.load();
     if (!this.volumes.master || !this.volumes.sfx) {
+      this.effects?.stop();
       this._quietSuit();
       this.field?.quiet();
       this._gateLoops(true);
@@ -203,6 +212,11 @@ export class AudioEngine {
     const now = ctx.currentTime;
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < 0.03) return;
     this.lastPlayed.set(name, now);
+    const enhanced=this.effects?.action(name,volume,pitch,pan,distance);
+    if (farmFallback[name]) {
+      if(enhanced)return;
+      name=farmFallback[name];
+    }
     if (this.field?.play(name, volume, pitch, pan, distance)) return;
     this.voices = this.voices.filter((v) => !v.ended);
     if (this.voices.length >= 24) {
@@ -530,6 +544,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     if (!this.bank.pending) this._loadField();
     this._syncMusic();
+    this.effects?.update();
     const silent = this.field.update();
     this._gateLoops(silent || !!G.menu);
     this._updateAmbience(silent || G.menu);

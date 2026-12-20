@@ -82,13 +82,13 @@ export function stepWildlife(site, anchor, mode, facing, dt, speed = 0, occupied
 
 // Physical footprint at adult scale. The companion already keeps clear in
 // followPilot, and the titan has its own charge and shockwave volumes.
-const bodies = {
+export const wildlifeBodies = {
   red:[.68,1.2], frost:[.48,1.3], whisker:[.53,.96], tide:[.63,.84],
   horn:[.93,1.8], sand:[.72,1.1], coal:[.69,1.25]
 };
 
 export function separatePilot(site, anchor, occupied, self = anchor) {
-  const shape = bodies[site.key];
+  const shape = wildlifeBodies[site.key];
   if (!shape) return anchor;
   const {p, v, body} = G.player;
   const [radius,height] = shape, scale = site.scale ?? 1;

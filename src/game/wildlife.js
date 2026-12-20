@@ -2,7 +2,7 @@ import { G, flag, has } from '../core/state.js';
 import { wdelta, wdist, near, damp } from '../core/constants.js';
 import { SITES } from '../world/worldgen.js';
 import { wildlifeSites, findFooting } from './wildlife-sites.js';
-import { stepWildlife, separatePilot, isReturning, setReturning } from './wildlife-walk.js';
+import { stepWildlife, separatePilot, wildlifeBodies, isReturning, setReturning } from './wildlife-walk.js';
 import { createContact } from './wildlife-contact.js';
 import { canSeeAnimal, wildlifeSignal } from './wildlife-signal.js';
 import { guide, observed, record } from './wildlife-notes.js';
@@ -20,6 +20,7 @@ function prompt(animal, riding) {
   const {key} = animal.site;
   const {name, clue} = guide[key];
   if (riding) return name + ' · 정차 후 내려서 관찰하세요';
+  if (animal.fleeUntil > G.t) return name + ' · 놀라서 달아나는 중';
   if (animal.range < 1.65) return name + ' · 한 걸음 물러나세요';
   if (animal.range > 5.5) return name + ' · 조금 더 다가가세요';
   if (animal.state.pose !== 'reveal') return name + ' · 잠깐 멈춰서 기다리세요';
@@ -64,7 +65,7 @@ export class Wildlife {
         contact:createContact(site.key), anchor:null, checkIn:0, range:Infinity,
         yaw:-.46, unfold:0, state:null, active:false, offset:i * 1.137,
         threat:hostile(site.key) ? createThreat(site.key) : null,
-        hp:maxHp, maxHp, calmUntil:0, hurtUntil:0, downUntil:0, boss:site.key === 'titan'
+        hp:maxHp, maxHp, calmUntil:0, fleeUntil:0, hurtUntil:0, downUntil:0, boss:site.key === 'titan'
       };
     });
     this.pet = this.attacker = this.hint = this.warning = null;
@@ -86,6 +87,22 @@ export class Wildlife {
   }
 
   targets() { return this.shootable; }
+
+  // A passing bolt can scare one wild individual without turning it into
+  // a target, absorbing the bolt, or interfering with another hit.
+  startleAlong(bolt, travel, entry) {
+    let first = null;
+    for (const a of this.animals) {
+      if (!a.active || !a.anchor || a.range > 46 || a === this.pet || a.threat || !friendly(a.site.key)) continue;
+      const [radius,height] = wildlifeBodies[a.site.key];
+      const t = entry(bolt,travel,a.anchor,radius*a.site.scale,height*a.site.scale);
+      if (t < travel) { travel = t; first = a; }
+    }
+    if (!first) return false;
+    first.fleeUntil = G.t + 1.4;
+    first.contact.reset();
+    return true;
+  }
 
   hit(animal, damage, point) {
     if (!animal.threat || !animal.anchor || animal.hp <= 0) return;
@@ -182,8 +199,9 @@ export class Wildlife {
   captureReplay() {
     return {
       attacker:this.attacker?.site.uid, recoverUntil:this.recoverUntil,
-      animals:this.animals.filter(a => a.active || a.hp !== a.maxHp || a.calmUntil > G.t).map(a => ({
-        uid:a.site.uid, hp:a.hp, calmUntil:a.calmUntil, downUntil:a.downUntil, hurtUntil:a.hurtUntil,
+      animals:this.animals.filter(a => a.active || a.hp !== a.maxHp || a.calmUntil > G.t || a.fleeUntil > G.t).map(a => ({
+        uid:a.site.uid, hp:a.hp, calmUntil:a.calmUntil, fleeUntil:a.fleeUntil,
+        downUntil:a.downUntil, hurtUntil:a.hurtUntil,
         yaw:a.yaw, unfold:a.unfold, active:a.active, anchor:a.anchor && {...a.anchor},
         range:a.range, checkIn:a.checkIn, contact:a.contact.snapshot(),
         motion:a.motion.snapshot(), threat:a.threat?.snapshot(), returning:isReturning(a.site)
@@ -204,6 +222,7 @@ export class Wildlife {
       const s = saved.get(a.site.uid);
       a.hp = s?.hp ?? a.maxHp;
       a.calmUntil = s?.calmUntil ?? 0;
+      a.fleeUntil = s?.fleeUntil ?? 0;
       a.downUntil = s?.downUntil ?? 0;
       a.hurtUntil = s?.hurtUntil ?? 0;
       a.yaw = s?.yaw ?? -.46;
@@ -277,8 +296,9 @@ export class Wildlife {
     for (const [index,a] of nearby.entries()) {
       const {site,range,anchor} = a;
       const visible = range <= (a.boss ? 16 : 7) && canSeeAnimal(p,anchor);
+      const fleeing = G.t < a.fleeUntil;
       const state = a.state = a.contact.step(visible || range > 7 ? range : Infinity,
-        dt,still && !a.boss,observed(site.key));
+        dt,still && !a.boss && !fleeing,observed(site.key));
       if (a.boss && range <= 32) boss = a;
       if (visible && !a.boss && !nearest) nearest = a;
       // A crowd cannot chain attacks. Keep a windup on the same attacker
@@ -293,8 +313,8 @@ export class Wildlife {
       const motion = a.motion({...state,anchor:site,range,riding},G.t+a.offset,dt,a.unfold,dx,dz);
       let mode = action?.mode ?? motion.mode, facing = action?.facing ?? motion.facing;
       const contact = field && !riding && visible && !a.boss && range < 3;
-      if (contact && range < 1.55 && G.t >= a.calmUntil &&
-          (site.key === 'frost' || site.key === 'whisker')) {
+      const shy = site.key === 'frost' || site.key === 'whisker';
+      if (fleeing || (shy && contact && range < 1.55 && G.t >= a.calmUntil)) {
         mode = 'flee';
         facing = Math.atan2(dx,dz);
       }

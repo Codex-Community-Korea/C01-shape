@@ -16,13 +16,13 @@ export function bufferSize(width, height, dpr, tier, scale=1, limit=8192) {
 // Start conservatively when hardware hints are missing. Frame times, rather
 // than a GPU name or browser identifier, decide how far to raise the detail.
 const levels = [
-  ['low',.68], ['low',.84], ['low',1],
+  ['low',.5], ['low',.68], ['low',.84], ['low',1],
   ['medium',.87], ['medium',1], ['high',1]
 ];
 export class RenderBudget {
   constructor({hardwareConcurrency:cores=0,deviceMemory:ram=0}={}) {
     const constrained=(cores>0&&cores<=4)||(ram>0&&ram<=4);
-    const start=constrained?2:4;
+    const start=constrained?2:5;
     this.profiles={surface:{index:start},orbit:{index:start}};
     this.active='surface';
     this.reset();
@@ -47,9 +47,13 @@ export class RenderBudget {
   get surfaceTier(){return levels[this.profiles.surface.index][0];}
   get surfaceScale(){return levels[this.profiles.surface.index][1];}
   get scale(){return levels[this.profile.index][1];}
-  // Call before rendering, only during active gameplay. Ignore a tab switch,
-  // the first frame after switching scenes, shader compilation and resizing.
-  frame(now, auto=true) {
+  // During the capped title and landing, only intervene for severe stalls.
+  // Don't promote to an unwarmed shader or report these as gameplay FPS.
+  frame(now, auto=true, fallbackOnly=false) {
+    if(this.fallbackOnly!==fallbackOnly) {
+      this.reset();
+      this.fallbackOnly=fallbackOnly;
+    }
     const profile=this.profile;
     const elapsed=now-this.last;
     if(!this.last || elapsed<=0 || elapsed>=5000 || now<(profile.settle||0)) {
@@ -65,7 +69,8 @@ export class RenderBudget {
       this.longest=elapsed;
     } else if(elapsed>this.runnerUp)this.runnerUp=elapsed;
     if(this.elapsed<1250 || this.frames<3)return false;
-    const fps=profile.fps=this.frames*1000/this.elapsed;
+    const fps=this.frames*1000/this.elapsed;
+    if(!fallbackOnly)profile.fps=fps;
     // A single resource upload should not trigger another allocation. Exclude
     // at most one extreme interval from demotion, but keep it in the measured
     // FPS and never reward that window with higher quality. Regular slow
@@ -76,8 +81,8 @@ export class RenderBudget {
     if(!auto)return false;
     // Short drops should not trigger a reallocation. A struggling machine
     // can step down quickly. Promotion needs a long, consistently fast run.
-    this.fast=fps>=55?this.fast+1:0;
-    this.slow=sustained<37?this.slow+1:0;
+    this.fast=!fallbackOnly && fps>=55?this.fast+1:0;
+    this.slow=!fallbackOnly && sustained<37?this.slow+1:0;
     let index=profile.index;
     if(sustained<21)index-=2;
     else if(this.slow>=2)index--;

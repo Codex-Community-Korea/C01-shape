@@ -593,10 +593,10 @@ export class Sky {
     const source = this.starImage ??= map.image;
     if (!source?.width || !source.height) return;
     const limit = G.renderer?.capabilities?.maxTextureSize || Infinity;
-    // Three already resizes oversized images on devices capped at 4K or less.
-    // Reuse its shared scratch canvas there instead of retaining our own.
-    const low = G.renderTier === 'low' && limit > 4096;
-    const width = low ? Math.min(source.width, 4096) : source.width;
+    // Three handles hardware limits. Only retain a scratch canvas when
+    // our budget is smaller than what the device would upload itself.
+    const cap = G.renderTier === 'low' ? 2048 : G.renderTier === 'medium' ? 4096 : Infinity;
+    const width = cap < limit ? Math.min(source.width, cap) : source.width;
     if (width === this.starWidth) return;
     this.starWidth = width;
     const image = width === source.width ? source : resizeStars(source, width);

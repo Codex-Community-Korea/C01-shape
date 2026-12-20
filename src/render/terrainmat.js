@@ -14,7 +14,7 @@ import { W, DETAIL_SPAN, wdelta, clamp } from '../core/constants.js';
 import { curveMaterial } from './curve.js';
 
 export const NLAYERS = 16;
-const S = 1024;
+const sourceSide = 1024;
 
 // tint rgb + brightness; params: tile size (world units, must divide 192), roughness, metalness, effect id
 // effects: 0 none, 1 ice, 2 iron, 3 titanium, 4 silica, 5 crystal, 6 meteorite, 7 hive, 8 grass, 9 sand, 10 concrete
@@ -49,18 +49,21 @@ function loadImage(url) {
     image.src = url;
   });
 }
-function arrayTexture(data, format, colorSpace) {
-  const t = new THREE.DataArrayTexture(data, S, S, NLAYERS);
+function arrayTexture(data, format, colorSpace, side) {
+  const t = new THREE.DataArrayTexture(data, side, side, NLAYERS);
   t.format = format; t.type = THREE.UnsignedByteType;
   t.colorSpace = colorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 8;
+  t.generateMipmaps = true; t.anisotropy = side < sourceSide ? 2 : 8;
   t.needsUpdate = true;
   return t;
 }
 
 export async function loadTerrainTextures(progress) {
+  // Pin the atlas size at boot. Dynamic resolution changes must never
+  // decode both source sheets or replace live texture arrays mid-frame.
+  const S = G.renderTier === 'low' ? sourceSide / 2 : sourceSide;
   const [color, relief] = await Promise.all([
     loadImage('./tex/terrain_albedo.jpg'), loadImage('./tex/terrain_nrh.jpg'),
   ]);
@@ -69,7 +72,7 @@ export async function loadTerrainTextures(progress) {
   canvas.width = canvas.height = S;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const readLayer = (image, layer) => {
-    ctx.drawImage(image, 0, layer * S, S, S, 0, 0, S, S);
+    ctx.drawImage(image, 0, layer * sourceSide, sourceSide, sourceSide, 0, 0, S, S);
     return ctx.getImageData(0, 0, S, S).data;
   };
   // sRGB conversion only touches RGB. Its linear alpha can store the original
@@ -95,8 +98,8 @@ export async function loadTerrainTextures(progress) {
   try { await runSteps(layers(), progress); }
   finally { canvas.width = 0; }
   return {
-    alb: arrayTexture(rgba, THREE.RGBAFormat, THREE.SRGBColorSpace),
-    nrh: arrayTexture(rg, THREE.RGFormat, THREE.NoColorSpace),
+    alb: arrayTexture(rgba, THREE.RGBAFormat, THREE.SRGBColorSpace, S),
+    nrh: arrayTexture(rg, THREE.RGFormat, THREE.NoColorSpace, S),
   };
 }
 

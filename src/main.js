@@ -207,7 +207,7 @@ async function boot() {
   world.recordEdits = true;
   G.player.respawn();
   await stage(.96, '화면 효과 준비 중');
-  // The 8K star field belongs to the very first atmospheric frame.
+  // The shared star field belongs to the very first atmospheric frame.
   // Upload once here, while the progress screen is still being drawn.
   const galaxy = G.sky.u.uGalactic.value;
   if (galaxy.image && galaxy.version) renderer.initTexture(galaxy);
@@ -394,11 +394,11 @@ function resize() {
   G.particles.setScale(height);
   idleAt=0;
 }
-function tune(now,scene,playing) {
+function tune(now,scene,playing,fallbackOnly=false) {
   const budget=G.renderBudget;
   if(budget.select(scene))applyQuality();
   if(!playing || document.hidden || G.filmMode){budget.reset();return;}
-  if(budget.frame(now,G.settings.quality==='auto'))applyQuality();
+  if(budget.frame(now,G.settings.quality==='auto',fallbackOnly))applyQuality();
 }
 function idleFrame(now,hz,dt) {
   if(idleAt && now-idleAt<1000/hz-.5){
@@ -479,8 +479,8 @@ function frame(now, immediate) {
     G.renderBudget.reset(); G.input.endFrame(); return;
   }
   if (G.mode === 'title' || G.cine.cur?.kind==='orbit') {
-    G.renderBudget.reset();
     const title=G.mode==='title';
+    tune(now, 'surface', title && !G.menu && !immediate,true);
     if(title && idleFrame(now,G.menu?12:30,rdt))return;
     curveU.uCurve.value=0;
     const sceneDt=title?idleStep:rdt;
@@ -508,7 +508,8 @@ function frame(now, immediate) {
   if (G.mode === 'landing' || G.mode==='dead') return;
   if(G.mode==='play' && G.menu!=='pause' && G.menu!=='settings' && !document.hidden) G.stats.playTime+=rdt;
   const paused = G.paused || (G.menu && G.mode === 'play');
-  tune(now,'surface',G.mode==='play' && !paused && !immediate);
+  const landing = G.mode==='cinematic' && G.cine.cur?.kind==='intro';
+  tune(now,'surface',(G.mode==='play' || landing) && !paused && !immediate,landing);
   if(paused && !immediate && idleFrame(now,12,rdt))return;
   if(!paused)idleAt=0;
   const dt = paused ? 0 : rdt;

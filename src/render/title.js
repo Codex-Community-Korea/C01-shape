@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { G } from '../core/state.js';
 import { data } from '../orbit/binary.js';
 import { celestial } from '../orbit/sky.js';
 import jets from '../orbit/engines.json';
@@ -13,6 +14,10 @@ export function titleView({rig,ix},environment,finish=false) {
   const orbit = {story:true,route:1,cover:true,animate:[],time:0};
   const textures=[], loader=new T.TextureLoader();
   celestial(scene,orbit,key=>{
+    // The cover uses the same renderer as flight. Borrow its tier-sized
+    // sky without taking ownership when the title is dismissed.
+    const shared=G.sky?.orbitTextures?.[key];
+    if(shared)return shared;
     const map=loader.load(data[key]);
     map.colorSpace=T.SRGBColorSpace;
     textures.push(map);

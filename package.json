@@ -1,0 +1,13 @@
+{
+  "name": "starfall-shape",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 18870 --strictPort",
+    "build": "node scripts/build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": { "three": "0.187.0" },
+  "devDependencies": { "esbuild": "0.28.2", "vite": "7.3.6" }
+}

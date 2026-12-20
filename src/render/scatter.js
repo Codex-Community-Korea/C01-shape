@@ -13,6 +13,7 @@ import { grassGeometry, flowerGeometry } from './wildflowers.js';
 const TILE = 8;
 const TILES = W / TILE;
 const RANGE = 40;
+const LOW_RANGE = 18;
 const RING = Math.ceil(RANGE / TILE);
 const MAX_TILES = (2 * RING + 1) ** 2;
 const PEBBLE_SIZES = [[0.05, 0.105], [0.105, 0.2], [0.2, 0.35]];
@@ -174,6 +175,7 @@ function scatterMaterial(uniforms, kind) {
   });
   return curveMaterial(material, (shader) => {
     shader.uniforms.uScatterPlayer = uniforms.player;
+    shader.uniforms.uScatterRange = uniforms.range;
     if (!plant) {
       rockGrain(shader);
       shader.uniforms.uScatterSun = G.sky.u.uSunDir;
@@ -194,13 +196,14 @@ function scatterMaterial(uniforms, kind) {
     }
     shader.vertexShader = `
       uniform vec2 uScatterPlayer;
+      uniform float uScatterRange;
       ${plant ? 'uniform float uScatterGreen, uScatterWind, uScatterTime; attribute float aScatterSeed;' : 'uniform vec3 uScatterSun;'}
       ${flower ? 'attribute float aGlow; varying float vScatterBloom;' : ''}
       ${shader.vertexShader}
     `.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec2 scatterCenter = instanceMatrix[3].xz;
-      float scatterFade = 1.0 - smoothstep(34.0, 40.0, distance(scatterCenter, uScatterPlayer));
+      float scatterFade = 1.0 - smoothstep(uScatterRange-6., uScatterRange, distance(scatterCenter, uScatterPlayer));
       ${plant ? `
         transformed = stem;
         float scatterGrowth = smoothstep(aScatterSeed, aScatterSeed + 0.13, uScatterGreen);
@@ -365,6 +368,7 @@ export class Scatter {
     this.surfaceCache = new WeakMap();
     this.buildings = [];
     this.uniforms = {
+      range: { value: RANGE },
       player: { value: new THREE.Vector2() }, green: { value: 0 }, time: { value: 0 },
       wind: { value: .18 }, glow: { value: .08 },
       contact: { value: new THREE.Vector4(0, 0, 0, 0) }, trail: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -446,7 +450,9 @@ export class Scatter {
     this.updateContact(p, dt);
 
     const tx = Math.floor(p.x / TILE), tz = Math.floor(p.z / TILE);
-    let repack = world !== this.world || tx !== this.tx || tz !== this.tz;
+    const range = G.renderTier === 'low' ? LOW_RANGE : RANGE;
+    let repack = world !== this.world || tx !== this.tx || tz !== this.tz || u.range.value !== range;
+    u.range.value = range;
     if (world !== this.world) {
       this.world = world;
       this.tiles.clear();
@@ -532,8 +538,8 @@ export class Scatter {
       this.view.select(cam, null, (sphere, frustum) => {
         const { x, z } = sphere.center;
         const range2 = (x - p.x) ** 2 + (z - p.z) ** 2;
-        if (range2 < 12 ** 2) return true;
-        if (range2 > (RANGE + .01) ** 2) return false;
+        if (range2 > (range + .01) ** 2) return false;
+        if (range2 < 12 ** 2 && range === RANGE) return true;
         const d2 = (x - cam.position.x) ** 2 + (z - cam.position.z) ** 2;
         sphere.center.y -= curve * d2;
         // Cover the change in curvature over the whole instance.
@@ -558,7 +564,7 @@ export class Scatter {
       // Include every tile that could be visible from anywhere in the player's current tile.
       const sx = Math.max(0, Math.abs(dx) - 1) * TILE;
       const sz = Math.max(0, Math.abs(dz) - 1) * TILE;
-      if (sx * sx + sz * sz >= RANGE ** 2) continue;
+      if (sx * sx + sz * sz >= this.uniforms.range.value ** 2) continue;
       const x = wrapi((tx + dx) * TILE), z = wrapi((tz + dz) * TILE);
       const key = z / TILE * TILES + x / TILE;
       tiles.set(key, this.tiles.get(key) ?? { key, x, z, entries: null });

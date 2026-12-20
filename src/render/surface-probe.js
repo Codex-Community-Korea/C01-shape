@@ -2,7 +2,7 @@
 // the tiny sun core or stars. A smaller probe is enough on the low profile.
 import * as T from 'three';
 
-const SIZE = 128, LAST = 5, TAPS = 48;
+const SIZE = 128, LAST = 5;
 const options = {
   type:T.HalfFloatType, colorSpace:T.LinearSRGBColorSpace,
   minFilter:T.LinearMipmapLinearFilter, depthBuffer:false,
@@ -11,19 +11,18 @@ const options = {
 // V = N. Importance-sample the visible half of the GGX reflection lobe,
 // precomputing the tangent space directions, projected area and source LOD.
 // Sampling the matching solid angle keeps bright, narrow highlights stable.
-function weights(level) {
+function weights(level, samples) {
   const r = T.PMREMGenerator.lodToRoughness(level,LAST), a2 = r**4;
   const table = [];
-  for (let i = 0; i < TAPS; i++) {
-    const u = (i+.5)/(TAPS*(1+a2)), phi = i*2.399963229728653;
+  for (let i = 0; i < samples; i++) {
+    const u = (i+.5)/(samples*(1+a2)), phi = i*2.399963229728653;
     const d = 1 - u + a2*u;
     const z = 2*(1-u)/d - 1, h = Math.sqrt(Math.max(0,1-z*z));
-    const lod = Math.max(0,.5*Math.log2(6*SIZE*SIZE*a2/(TAPS*(1+a2)*d*d)));
+    const lod = Math.max(0,.5*Math.log2(6*SIZE*SIZE*a2/(samples*(1+a2)*d*d)));
     table.push(new T.Vector4(h*Math.cos(phi),h*Math.sin(phi),z,lod));
   }
   return table;
 }
-const taps = Array.from({length:LAST},(_,i)=>weights(i+1));
 
 const vertexShader = /* glsl */`
 varying vec3 dir;
@@ -57,7 +56,11 @@ void main() {
 }`;
 
 export class SurfaceProbe {
-  constructor() {
+  constructor(low=false) {
+    // Keep the prewarmed cube layout and choose a coarser source mip
+    // for the wider solid angle covered by each low-tier sample.
+    const TAPS = low ? 12 : 48;
+    this.taps = Array.from({length:LAST},(_,i)=>weights(i+1,TAPS));
     this.source = new T.WebGLCubeRenderTarget(SIZE,{...options,generateMipmaps:true});
     this.out = new T.WebGLCubeRenderTarget(SIZE,{...options,generateMipmaps:false});
     const texture = this.out.texture;
@@ -69,7 +72,7 @@ export class SurfaceProbe {
     this.eye = new T.CubeCamera(.1,200,this.source);
     this.filter = new T.CubeCamera(.1,10,this.out);
     this.scene = new T.Scene();
-    this.uniforms = { source:{value:this.source.texture}, sharp:{value:true}, tap:{value:taps[0]} };
+    this.uniforms = { source:{value:this.source.texture}, sharp:{value:true}, tap:{value:this.taps[0]} };
     this.box = new T.Mesh(new T.BoxGeometry(2,2,2), new T.ShaderMaterial({
       uniforms:this.uniforms, vertexShader, fragmentShader, defines:{TAPS},
       side:T.BackSide, depthWrite:false, depthTest:false, toneMapped:false,
@@ -84,7 +87,7 @@ export class SurfaceProbe {
       for (let level=0; level<=LAST; level++) {
         this.filter.activeMipmapLevel = level;
         this.uniforms.sharp.value = level===0;
-        this.uniforms.tap.value = taps[Math.max(0,level-1)];
+        this.uniforms.tap.value = this.taps[Math.max(0,level-1)];
         this.out.viewport.set(0,0,SIZE>>level,SIZE>>level);
         this.filter.update(renderer,this.scene);
       }

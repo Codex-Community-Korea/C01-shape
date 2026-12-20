@@ -74,6 +74,9 @@ void main(){
   vec2 grade = floorY.yw - floorY.xz;
   float bank = smoothstep(.01,.47,dot(grade,grade));
   float depth = vW.y - dot(floorY,vec4(.25));
+  // Inside a tunnel the height map samples the roof. Leave shallow banks
+  // alone and let the depth buffer hide water occluded by solid rock.
+  float roofCover = smoothstep(.35,1.35,-depth);
   vec2 slope = wave.xy * mix(.53,1.,smoothstep(.0,1.1,depth));
   // The same travelling crests reach each stretch of shore at different times.
   float runup = depth - .15 - wave.z - .72*wave.x;
@@ -130,6 +133,9 @@ void main(){
     opacity = mix(opacity,.98 - (.84 - haze)*window,submerged);
   }
   col = mix(vec3(.007,.023,.046) + .05*col,col,uDay);
+  vec3 underground = vec3(.026,.116,.152)*(.76 + .24*uDay + .35*wave.z);
+  col = mix(col,underground + fres*vec3(.038,.089,.095),.78*roofCover);
+  opacity = max(opacity,roofCover*(.57 + .24*fres));
   float f = smoothstep(uFogNear, uFogFar, vFog);
   col = mix(col, uFogColor, f);
   gl_FragColor = vec4(col, opacity);

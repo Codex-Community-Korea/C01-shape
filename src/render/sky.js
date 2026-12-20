@@ -619,7 +619,7 @@ export class Sky {
   // Both cube passes use a linear HDR target. Compiling against the canvas
   // would prime different variants. Capture still waits for the ground.
   prepareProbe(renderer) {
-    const probe = this.probe = new SurfaceProbe();
+    const probe = this.probe = new SurfaceProbe(G.renderTier === 'low');
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace();
     const level = renderer.getActiveMipmapLevel();
     try {
@@ -657,7 +657,7 @@ export class Sky {
     this.envTimer = tier === 'low' && !G.env.storm && !this.u.uEntry.value ? 6 : 2.5;
     const old = this.envRT;
     if (small) {
-      this.probe ??= new SurfaceProbe();
+      this.probe ??= new SurfaceProbe(tier === 'low');
       this.envRT = this.probe.update(renderer,this.envScene);
       if (this.pmrem) { this.pmrem.dispose(); this.pmrem = null; }
     } else {
@@ -780,14 +780,14 @@ export class Sky {
     sunCol.g += .026 * cold - .044 * warm - .072 * violet;
     const storm = 1 - env.storm * 0.75;
     if (sunUp) { this.sun.color.copy(sunCol); this.sun.intensity = (3.4 + .89 * lowSun) * clamp((sy + 0.05) / 0.22, 0, 1) * storm; }
-    else { this.sun.color.setRGB(.44, .61, 1.0); this.sun.intensity = .84 * storm * clamp((-sy - 0.05) / 0.2, 0, 1); }
+    else { this.sun.color.setRGB(.44, .61, 1.0); this.sun.intensity = 1.16 * storm * clamp((-sy - 0.05) / 0.2, 0, 1); }
     // fill: sky-coloured from above, warm bounce from the red ground
-    this.hemi.color.copy(hor).lerp(zen, 0.55).lerp(new THREE.Color(.42,.58,1.09),.88*(1-T)).lerp(new THREE.Color(.32, .50, .95), 1 - dayAmt);
+    this.hemi.color.copy(hor).lerp(zen, 0.55).lerp(new THREE.Color(.42,.58,1.09),.88*(1-T)).lerp(new THREE.Color(.44, .61, .99), 1 - dayAmt);
     this.hemi.groundColor.setRGB(lerp(.39, .22, T), lerp(.215, .26, T), lerp(.215, .16, T));
     this.hemi.groundColor.b += .122 * cold + .194 * violet;
     this.hemi.groundColor.r += .08 * warm + .11 * violet;
-    this.hemi.intensity = lerp(.54, 1.39 - .52 * T, dayAmt) * (1 - env.storm * 0.3) + T * 0.15;
-    this.scene.environmentIntensity = lerp(.17, .55, dayAmt);
+    this.hemi.intensity = lerp(1.16, 1.39 - .52 * T, dayAmt) * (1 - env.storm * 0.3) + T * 0.15;
+    this.scene.environmentIntensity = lerp(.29, .55, dayAmt);
     if (cover > 0) {
       this.scene.fog.near *= 1 - .32 * cover;
       this.scene.fog.far *= 1 - .28 * cover;

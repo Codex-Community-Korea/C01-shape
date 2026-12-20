@@ -253,7 +253,7 @@ float tGroundNoise(vec2 p, float cell) {
 `;
 
 // Project both screen derivatives with the same linear maps as the UVs.
-// The nonlinear basalt distortion is differentiated before the layer loop.
+// Topsoil slip is differentiated before the layer loop.
 const compactProjection = /* glsl */`
 struct TUV { vec2 x; vec2 y; vec2 z; };
 struct TFootprint {
@@ -270,8 +270,7 @@ TUV tUV(int L, vec3 p, vec3 rock, float s) {
   }
   return uv;
 }
-// Do not fetch either array for a projection with zero contribution, e.g.
-// the two vertical projections on flat ground. Retain every nonzero weight.
+// The compact shader fades out minor projections before normalisation.
 void tScan(float weight, vec3 uv, vec2 dx, vec2 dy, out vec4 a, out vec2 n) {
   a = vec4(0.);
   n = vec2(0.);
@@ -648,7 +647,9 @@ float looseSoil(int layer) {
 
 TOut tBlend() {
   vec3 N = normalize(vWNor);
-  vec3 w = pow(abs(N), vec3(4.0)); w /= (w.x + w.y + w.z);
+  vec3 w = pow(abs(N), vec3(4.0));
+  ${compact ? 'w = max(w - .025, 0.);' : ''}
+  w /= (w.x + w.y + w.z);
   vec3 p = vWPos;
   int m0 = int(vMat.x + 0.5), m1 = int(vMat.y + 0.5), m2 = int(vMat.z + 0.5);
   // Evaluate derivatives outside material branches and fade before aliasing.
@@ -660,11 +661,7 @@ TOut tBlend() {
   bool mossEdge = false;
   ${compact ? `
   vec3 rock = p;
-  if (m0 == 3 || m1 == 3 || m2 == 3) {
-    float bend = (tGroundNoise(p.xz, 12.0) - 0.5) * 3.0 + (tNoise(p, 3.0) - 0.5) * 0.84 + (p.x + p.z) * (5.0 / 32.0);
-    float slide = (tNoise(p + 13.0, 4.0) - 0.5) * 2.2;
-    rock += vec3(slide, bend, slide);
-  }
+  rock.y += (p.x + p.z) * (5.0 / 32.0);
   // Differentiate before the material loop, where neighbouring pixels may
   // have a different layer count. The offset is in UV units, independent of s.
   vec2 slip = tTopsoilSlip(p.xz);
@@ -729,15 +726,22 @@ TOut tBlend() {
     o.emis = a.emis * k.x + b.emis * k.y + c.emis * k.z;
   }
   // break up tiling with large-scale colour and brightness drift
+  ${compact ? `
+  // Keep the scanned grain and the regional tint. One wrapped 2D field
+  // replaces three volumetric octaves and a second layer of grit.
+  float m = tGroundNoise(p.xz, 8.);
+  o.alb *= mix(vec3(.81), vec3(1.17,1.07,1.02), m);
+  float relief = 0.;
+  float bed = clamp(.55*m + .45*o.h, 0., 1.);` : `
   float m = tNoise(p, 24.0) * 0.6 + tNoise(p, 8.0) * 0.4;
   o.alb *= mix(0.8, 1.12, m) * mix(vec3(1.0), vec3(1.06, 0.95, 0.9), tNoise(p + 50.0, 32.0));
   float relief = uWindRelief * soil * smoothstep(.67, .93, N.y)
                * (1. - smoothstep(.09, .24, pixel));
-  float bed = 0.;
+  float bed = 0.;`}
   if (wall > .001) {
     // Use the same height weights as the scans, including at ore boundaries.
     float level = smoothstep(.65, .95, N.y);
-    bed = ${compact ? 'tGroundNoise(p.xz, 3.)' : 'tNoise(vec3(p.x, 0., p.z), 3.)'};
+    ${compact ? '' : 'bed = tNoise(vec3(p.x, 0., p.z), 3.);'}
     float dust = smoothstep(.21, .80, bed + .22 * (o.h - .4));
     vec3 rock = mix(o.alb, vec3(.205,.058,.032), .25);
     vec3 oxide = mix(vec3(.382,.125,.055), vec3(.535,.222,.111), dust);
@@ -834,11 +838,12 @@ TOut tBlend() {
       o.n = normalize(o.n + across * (.15 * score * sin(phase) + .27 * ridge * grit));
     }
   }
+  ${compact ? '' : `
   // Fade the extra detail out on ore transitions and flat, sandy paths.
   wall = smoothstep(.60, .99, wall) * (1. - smoothstep(.42, .84, abs(N.y)))
        * (1. - smoothstep(.16, .44, wallPixel));
   if (wall > .001) rockFace(o, p, N, wallPixel, wall);
-  if (relief > .001) windRelief(o, N, p.xz, pixel, relief, bed, soil);
+  if (relief > .001) windRelief(o, N, p.xz, pixel, relief, bed, soil);`}
   // Wet porous ground darkens before it shines. Downward and sheltered
   // surfaces, glassy ore and the silhouette of the crash scar stay readable.
   if (uSoilRain > .001 && (m0 < 4 || m0 == 10 || m0 == 12)) {

@@ -35,7 +35,7 @@ function relief(t,count,seed){
 // Keep separate boxes for the skirt and each ridge so a box crossing eye
 // height near the centre cannot make the entire ring look visible.
 function escarpmentRange(geo,columns,stride){
-  const count=64,width=columns/count,span=geo.index.count/count;
+  const count=64,width=columns/count;
   const {position}=geo.attributes, point=new T.Vector3();
   const skirt=4,rows=(stride-skirt)/ridges.length;
   const ends=[1,3,skirt,...ridges.map((_,i)=>skirt-1+(i+1)*rows)];
@@ -53,29 +53,18 @@ function escarpmentRange(geo,columns,stride){
     });
   });
 
-  // A view crossing north needs both ends of the index. Append the two
-  // northern quadrants in original triangle order after computing normals.
-  // This keeps the seam in one draw without changing vertex weights.
+  // Keep the complete index for secondary cameras and a compact copy for
+  // the main view in one allocation. A view looking down can intersect the
+  // inner skirt in every direction while seeing very few of the distant cliffs.
   const src=geo.index.array,n=src.length;
-  const skirtStart=n+n/2,perColumn=6*skirt,skirtCount=columns*perColumn;
-  const indices=new src.constructor(skirtStart+skirtCount);
+  const indices=new src.constructor(2*n);
   indices.set(src);
-  indices.set(src.subarray(0,n/4),n);
-  indices.set(src.subarray(3*n/4),n+n/4);
-  // Looking straight down can expose the skirt in every direction. Copy
-  // its four strips through the foot of the first ridge, in the same order.
-  for(let k=0;k<columns;k++){
-    const from=k*n/columns;
-    indices.copyWithin(skirtStart+k*perColumn,from,from+perColumn);
-  }
-  geo.setIndex(new T.BufferAttribute(indices,1));
+  const index=new T.BufferAttribute(indices,1).setUsage(T.DynamicDrawUsage);
+  geo.setIndex(index);
   geo.setDrawRange(0,n);
-
+  const masks=new Uint8Array(count);
   const proj=new T.Matrix4(),frustum=new T.Frustum();
-  const south=sectors.slice(count/4,3*count/4);
-  const outer=sectors.map(sector=>sector.slice(-ridges.length));
-  const intersects=box=>frustum.intersectsBox(box);
-  const visible=sector=>sector.some(intersects);
+  let size=-1;
   return (camera,world,range)=>{
     // This shader projects unbent positions. Test in local space to include
     // parallax and the larger planets' non-uniform scale.
@@ -84,21 +73,39 @@ function escarpmentRange(geo,columns,stride){
     // Use only the four side planes. Float32 depth can round onto the far
     // plane several metres beyond the double-precision CPU cutoff.
     frustum.planes[4].constant=frustum.planes[5].constant=Infinity;
-    let start=0,end=count;
-    while(start<end&&!visible(sectors[start]))start++;
-    while(end>start&&!visible(sectors[end-1]))end--;
-    range.start=start*span;
-    range.count=(end-start)*span;
-    if(range.count<=skirtCount)return;
-    let ridge=start;
-    while(ridge<end&&!visible(outer[ridge]))ridge++;
-    if(ridge===end){
-      range.start=skirtStart;
-      range.count=skirtCount;
-    }else if(range.count===n&&!south.some(visible)){
-      range.start=n;
-      range.count=n/2;
+    let changed=size<0;
+    for(let i=0;i<count;i++){
+      let mask=0;
+      for(let j=0;j<ends.length;j++)
+        if(frustum.intersectsBox(sectors[i][j]))mask|=1<<j;
+      if(mask!==masks[i]){masks[i]=mask;changed=true;}
     }
+    if(changed){
+      // Preserve original column and triangle order, including at north.
+      // Merge consecutive visible bands before copying each column.
+      size=0;
+      for(let i=0;i<count;i++){
+        const mask=masks[i];
+        if(!mask)continue;
+        for(let k=i*width;k<(i+1)*width;k++){
+          const base=k*(stride-1)*6;
+          for(let j=0;j<ends.length;j++){
+            if(!(mask & (1<<j)))continue;
+            const start=j ? ends[j-1] : 0;
+            while(mask & (1<<(j+1)))j++;
+            indices.copyWithin(n+size,base+start*6,base+ends[j]*6);
+            size+=(ends[j]-start)*6;
+          }
+        }
+      }
+      index.clearUpdateRanges();
+      if(size && size<n){
+        index.addUpdateRange(n,size);
+        index.needsUpdate=true;
+      }
+    }
+    range.start=size===n ? 0 : n;
+    range.count=size;
   };
 }
 

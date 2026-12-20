@@ -2,7 +2,7 @@ import { G, flag, has } from '../core/state.js';
 import { wdelta, wdist, near, damp } from '../core/constants.js';
 import { SITES } from '../world/worldgen.js';
 import { wildlifeSites, findFooting } from './wildlife-sites.js';
-import { stepWildlife, isReturning, setReturning } from './wildlife-walk.js';
+import { stepWildlife, separatePilot, isReturning, setReturning } from './wildlife-walk.js';
 import { createContact } from './wildlife-contact.js';
 import { canSeeAnimal, wildlifeSignal } from './wildlife-signal.js';
 import { guide, observed, record } from './wildlife-notes.js';
@@ -13,6 +13,7 @@ import { animalMotion } from '../render/fauna/animal-motion.mjs';
 import { wildlifeView } from '../render/fauna/view.js';
 
 const health = { horn:36, sand:24, coal:30, titan:196 };
+const ice = {ice:1};
 const slain = 'wildlife_titan_defeated';
 
 function prompt(animal, riding) {
@@ -23,7 +24,12 @@ function prompt(animal, riding) {
   if (animal.range > 5.5) return name + ' · 조금 더 다가가세요';
   if (animal.state.pose !== 'reveal') return name + ' · 잠깐 멈춰서 기다리세요';
   if (!observed(key)) return '<b>G</b>' + name + ' 관찰' + (friendly(key) ? ' 후 동행 가능' : '');
-  const reply = animal.state.canGreet ? '<b>G</b>' + name + '에게 인사' : name + ' · ' + clue;
+  if (animal.state.startled) return name + ' · 진정할 때까지 기다리세요';
+  let reply = name + ' · ' + clue;
+  if (animal.state.canGreet) reply = '<b>G</b>' + name + '에게 인사';
+  else if (animal.calmUntil > G.t) reply = name + ' · 안심 중 ' + Math.ceil(animal.calmUntil - G.t) + '초';
+  else if (G.inv.has(ice)) reply = '<b>G</b>' + name + '에게 얼음 건네기 ×1';
+  else reply += ' · 얼음 1개 필요';
   return reply + (friendly(key) ? '　<b>P</b>펫으로 동행' : '');
 }
 
@@ -58,7 +64,7 @@ export class Wildlife {
         contact:createContact(site.key), anchor:null, checkIn:0, range:Infinity,
         yaw:-.46, unfold:0, state:null, active:false, offset:i * 1.137,
         threat:hostile(site.key) ? createThreat(site.key) : null,
-        hp:maxHp, maxHp, hurtUntil:0, downUntil:0, boss:site.key === 'titan'
+        hp:maxHp, maxHp, calmUntil:0, hurtUntil:0, downUntil:0, boss:site.key === 'titan'
       };
     });
     this.pet = this.attacker = this.hint = this.warning = null;
@@ -85,6 +91,7 @@ export class Wildlife {
     if (!animal.threat || !animal.anchor || animal.hp <= 0) return;
     animal.hp = Math.max(0,animal.hp - damage);
     animal.hurtUntil = G.t + .3;
+    animal.calmUntil = 0;
     animal.threat.hit();
     G.ui.damageNumber(point.x,point.y,point.z,damage,false);
     G.fx.sparks(point.x,point.y,point.z,[3,1.6,.6],animal.hp ? 5 : 20,4);
@@ -175,8 +182,8 @@ export class Wildlife {
   captureReplay() {
     return {
       attacker:this.attacker?.site.uid, recoverUntil:this.recoverUntil,
-      animals:this.animals.filter(a => a.active || a.hp !== a.maxHp).map(a => ({
-        uid:a.site.uid, hp:a.hp, downUntil:a.downUntil, hurtUntil:a.hurtUntil,
+      animals:this.animals.filter(a => a.active || a.hp !== a.maxHp || a.calmUntil > G.t).map(a => ({
+        uid:a.site.uid, hp:a.hp, calmUntil:a.calmUntil, downUntil:a.downUntil, hurtUntil:a.hurtUntil,
         yaw:a.yaw, unfold:a.unfold, active:a.active, anchor:a.anchor && {...a.anchor},
         range:a.range, checkIn:a.checkIn, contact:a.contact.snapshot(),
         motion:a.motion.snapshot(), threat:a.threat?.snapshot(), returning:isReturning(a.site)
@@ -196,6 +203,7 @@ export class Wildlife {
       hide(a);
       const s = saved.get(a.site.uid);
       a.hp = s?.hp ?? a.maxHp;
+      a.calmUntil = s?.calmUntil ?? 0;
       a.downUntil = s?.downUntil ?? 0;
       a.hurtUntil = s?.hurtUntil ?? 0;
       a.yaw = s?.yaw ?? -.46;
@@ -275,15 +283,23 @@ export class Wildlife {
       if (visible && !a.boss && !nearest) nearest = a;
       // A crowd cannot chain attacks. Keep a windup on the same attacker
       // even when another animal moves closer to the player.
-      const allowed = combat && G.t >= this.recoverUntil && (!this.attacker || this.attacker === a);
+      const allowed = combat && G.t >= a.calmUntil && G.t >= this.recoverUntil && (!this.attacker || this.attacker === a);
       const action = this.engage(a,visible,allowed,dt);
+      state.startled = action?.mode === 'alert' || action?.mode === 'flee';
       if (pilot.dead) { this.showBoss(null); return; }
       const dx = wdelta(anchor.x,p.x), dz = wdelta(anchor.z,p.z);
       a.unfold = a.boss ? Number(!!action.charge)
         : damp(a.unfold, Number(state.pose === 'reveal'),7,dt);
       const motion = a.motion({...state,anchor:site,range,riding},G.t+a.offset,dt,a.unfold,dx,dz);
       let mode = action?.mode ?? motion.mode, facing = action?.facing ?? motion.facing;
-      const next = stepWildlife(site,anchor,mode,facing,dt,action?.speed,occupied);
+      const contact = field && !riding && visible && !a.boss && range < 3;
+      if (contact && range < 1.55 && G.t >= a.calmUntil &&
+          (site.key === 'frost' || site.key === 'whisker')) {
+        mode = 'flee';
+        facing = Math.atan2(dx,dz);
+      }
+      let next = stepWildlife(site,anchor,mode,facing,dt,action?.speed,occupied);
+      if (contact) next = separatePilot(site,next,occupied,anchor);
       if (next !== anchor) {
         facing = Math.atan2(wdelta(next.x,anchor.x),wdelta(next.z,anchor.z));
         occupied[occupied.indexOf(anchor)] = next;
@@ -312,9 +328,14 @@ export class Wildlife {
     const {key} = nearest.site;
     if (input.hit('KeyG')) {
       if (record(key)) G.audio.play('ui_click');
-      else if (nearest.contact.greet()) {
+      else if (!nearest.state.startled && nearest.contact.greet()) {
+        nearest.calmUntil = Math.max(nearest.calmUntil,G.t + 12);
         this.call.play(key);
         G.ui.toast(guide[key].name + '이 인사에 답했어요.','ok');
+      } else if (!nearest.state.startled && !this.warning && G.t >= nearest.calmUntil && G.inv.take(ice)) {
+        nearest.calmUntil = G.t + 35;
+        this.call.play(key);
+        G.ui.toast(guide[key].name + '에게 얼음을 건넸어요 · 35초 동안 안심합니다','ok');
       }
     }
     if (!shift && friendly(key) && input.hit('KeyP')) {

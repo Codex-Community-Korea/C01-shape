@@ -1,3 +1,4 @@
+import { collides, support } from './physics.js';
 import { G } from '../core/state.js';
 import { wdelta, wdist2 } from '../core/constants.js';
 import { findFooting } from './wildlife-sites.js';
@@ -77,4 +78,45 @@ export function stepWildlife(site, anchor, mode, facing, dt, speed = 0, occupied
     current = next;
   }
   return current;
+}
+
+// Physical footprint at adult scale. The companion already keeps clear in
+// followPilot, and the titan has its own charge and shockwave volumes.
+const bodies = {
+  red:[.68,1.2], frost:[.48,1.3], whisker:[.53,.96], tide:[.63,.84],
+  horn:[.93,1.8], sand:[.72,1.1], coal:[.69,1.25]
+};
+
+export function separatePilot(site, anchor, occupied, self = anchor) {
+  const shape = bodies[site.key];
+  if (!shape) return anchor;
+  const {p, v, body} = G.player;
+  const [radius,height] = shape, scale = site.scale ?? 1;
+  if (p.y >= anchor.y + height*scale || p.y + body.h <= anchor.y + .04) return anchor;
+  let x = wdelta(p.x,anchor.x), z = wdelta(p.z,anchor.z);
+  const distance = Math.hypot(x,z), push = body.hw + radius*scale - distance;
+  if (!(push > 0)) return anchor;
+  if (distance < 1e-6) { x = 1; z = 0; }
+  else { x /= distance; z /= distance; }
+  const inward = Math.min(0,x*v.x + z*v.z);
+  v.x -= x*inward;
+  v.z -= z*inward;
+
+  // Slide on contact. If a wall or a drop blocks the pilot, let the animal
+  // yield instead, respecting the same footing and herd checks as a stride.
+  const count = Math.ceil(push/.09), step = push/count;
+  let foot = anchor;
+  for (let i = 0; i < count; ++i) {
+    const px = p.x + x*step, pz = p.z + z*step;
+    if (foot === anchor && !collides(G.world,px,p.y,pz,body.hw,body.h) &&
+        (!body.grounded || Number.isFinite(support(G.world,px,p.y,pz,body.hw)))) {
+      p.x = px;
+      p.z = pz;
+      continue;
+    }
+    const next = stride(site,foot,-x*step,-z*step,step,10,occupied,self);
+    if (!next) break;
+    foot = next;
+  }
+  return foot;
 }

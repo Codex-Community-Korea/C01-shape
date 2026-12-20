@@ -39,9 +39,22 @@ export function createThreat(key) {
 
   function step({anchor, range, visible, riding, dt, allowed}) {
     if (!attack || !(dt > 0)) return idle;
-    if (phase === 'cooldown' || phase === 'stunned') {
+    if (phase === 'stunned') {
       left -= dt;
-      if (left > 0) return phase === 'stunned' ? {...idle, mode:'alert'} : idle;
+      if (left > 0) return {...idle, mode:'alert'};
+      // Keep the original stagger. Spend the rest of the 1.4 s reaction
+      // retreating along the existing terrain-aware path.
+      phase = 'retreat';
+      left += .85;
+    } else if (phase === 'retreat' || phase === 'cooldown') left -= dt;
+    if (phase === 'retreat' || phase === 'cooldown') {
+      if (left > 0) {
+        if (visible && !riding && anchor && (phase === 'retreat' || left > attack.cooldown - .75)) {
+          const p = G.player.p;
+          return {...idle, mode:'flee', facing:Math.atan2(wdelta(anchor.x,p.x),wdelta(anchor.z,p.z))};
+        }
+        return idle;
+      }
       reset();
     }
     if (!allowed || riding || !visible || !anchor || !(range <= 5.5)) {

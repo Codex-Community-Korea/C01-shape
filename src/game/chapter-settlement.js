@@ -35,6 +35,9 @@ export function stageSettlement(world, buildings, chapter) {
   }
 
   carveSkyline(world,chapter,buildings);
+  // The arch ends at z=58. Even the nearest tree crown starts at z=88,
+  // so the two 14-cell lighting margins are disjoint and can reuse one buffer.
+  world.relightArea(86,48,132,58);
   if (chapter===1) {
     // Two gouges behind the wreck, scattered heat shields and rescue lights.
     // Keep the path between the pilot and the hatch level.
@@ -48,7 +51,7 @@ export function stageSettlement(world, buildings, chapter) {
     for (const [x,z] of [[91,102],[103,104],[104,101]]) {
       if(terrace(x,z,31,B.BASALT)) put(x,32,z,B.PANEL);
     }
-    world.relightArea(85,47,133,110);
+    world.relightArea(89,98,106,107);
     return;
   }
 
@@ -87,5 +90,6 @@ export function stageSettlement(world, buildings, chapter) {
       }
     }
   }
-  world.relightArea(81,47,133,104);
+  // Include the two-cell crowns of trees removed by terrace().
+  world.relightArea(chapter>=4 ? 92 : 102,88,chapter===2 ? 111 : 123,103);
 }

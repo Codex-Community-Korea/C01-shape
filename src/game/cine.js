@@ -246,7 +246,7 @@ export class Cine {
     pad.model.group.remove(rocket); this.scene.add(rocket); rocket.position.copy(wp);
     this.cur = { kind: 'ending', t: 0, pad, rocket, parked, view, base: wp.clone(), y: wp.y, vy: 0, planet: null };
     G.audio.setMusic('finale');
-    G.ui.cineText(callsign() + '　/　발사', '귀환 항로 확보 · 화성 이륙 준비', 0);
+    G.ui.cineText(callsign() + '　/　발사', '스타 코어 신호 송출 · 지구 귀환 항로 확보', 0);
     this.launchLoop = G.audio.loop('rocket', { volume: 0 });
   }
 

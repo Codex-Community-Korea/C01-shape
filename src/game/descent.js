@@ -550,7 +550,7 @@ export class Descent {
       this.onFoot=elapsed>1.05;
       if(elapsed>this.exit.touch+.32&&!this.radio){
         this.radio=true;
-        G.ui.cineText('루미',this.repeat?'비행 기록을 복구했어요. 기체를 점검할게요.':'기체에서 신호가 와요. 제가 수리를 도울게요.');
+        G.ui.cineText('루미',this.repeat?'비행 기록을 복구했어요. 기체를 점검할게요.':'충돌한 파편에서 생체 신호가 잡혀요. 제가 수리를 도울게요.');
       }
     }
     if(t<this.endTime)return false;

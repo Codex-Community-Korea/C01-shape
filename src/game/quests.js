@@ -114,7 +114,7 @@ function canyonPointNear(z) { return { x: wrapi(Math.round(canyonCenter(z))), z 
 export const CHAPTERS = [
   {
     key: 'ch1', name: '불시착', sub: '화성의 붉은 평원', mood: 'explore',
-    intro: [L('LUMI', '선장님! 들리세요? ...생체 신호 정상. 다행이에요, 정말 다행이에요.'), L('LUMI', '화성에 불시착했어요. 산소부터 확보하고, 함께 배를 고쳐요.'), L('LUMI', 'WASD로 움직이고, 마우스로 둘러볼 수 있어요. 먼저 주변을 살펴봐요.')],
+    intro: [L('LUMI', '선장님, 무사하시군요! 화성에 불시착했어요.'), L('LUMI', '운석인 줄 알았는데… 우리 배에 부딪힌 파편에서 생체 신호를 기록했어요.'), L('LUMI', '산소부터 확보해요. WASD로 걷고 마우스로 주변을 둘러보세요.')],
     steps: [
       { text: '튜토리얼 · 이동 — WASD로 걸어 보기 (마우스로 시점)', keys: ['W', 'A', 'S', 'D'], start: (q) => { q.c.sx = G.player.p.x; q.c.sz = G.player.p.z; }, check: (q) => Math.hypot(G.player.p.x - q.c.sx, G.player.p.z - q.c.sz) > 6 },
       { text: '튜토리얼 · 점프 — Space', keys: ['Space'], start: (q) => { q.c.j0 = G.player.jumps || 0; }, check: (q) => (G.player.jumps || 0) > q.c.j0,
@@ -175,9 +175,9 @@ export const CHAPTERS = [
     intro: [L('LUMI', '선장님, 우리가 언제까지나 산소 돔 안에서만 살 순 없어요.'), L('LUMI', '이 별을... 바꿔볼까요? 대기를 만들고, 데우고, 물과 생명을 불어넣는 거예요.'), L('LUMI', '그러려면 엄청난 에너지가 필요해요. 동굴 쪽에서 강한 에너지 반응이 있어요.')],
     steps: [
       { text: '빛나는 동굴에서 오로라이트 결정 채굴', prog: () => [got('crystal'), 4], wp: () => ({ x: SITES.cave.x - 16, z: SITES.cave.z, label: '결정 동굴' }), hint: '동굴 입구로 내려가 보랏빛으로 빛나는 결정을 채굴하세요.' },
-      { text: '플라즈마 블래스터 제작 (E → 장비)', check: () => has('blaster'), say: [L('LUMI', '아름다워요... 그런데, 동굴 깊은 곳에서 뭔가 움직이는 소리가 들려요.'), L('LUMI', '결정 에너지로 무기를 만들어 둬요. 혹시 모르니까요.')] },
-      { text: '외계 생명체 격퇴', start: (q) => q.scouts(), prog: (q) => [q.c.kills || 0, 4], say: [L('LUMI', '외계 생명체예요! 결정으로 된 몸... 2번 키로 블래스터를 들어요!')], kill: true },
-      { text: '방어 포탑 2기 건설 (B → 방어)', prog: () => [cnt('turret'), 2], say: [L('LUMI', '이 별에... 우리만 있는 게 아니었네요. 밤이면 더 몰려올 거예요. 포탑을 세워요.')] },
+      { text: '플라즈마 블래스터 제작 (E → 장비)', check: () => has('blaster'), say: [L('LUMI', '결정을 캐자 땅속에서 신호가 잡혔어요. 불시착 때 그 파편과 똑같아요.'), L('LUMI', '결정 에너지로 무기를 만들어 둬요. 혹시 모르니까요.')] },
+      { text: '외계 생명체 격퇴', start: (q) => q.scouts(), prog: (q) => [q.c.kills || 0, 4], say: [L('LUMI', '결정으로 된 생명체가 덤벼요! 2번 키로 블래스터를 들어요!')], kill: true },
+      { text: '방어 포탑 2기 건설 (B → 방어)', prog: () => [cnt('turret'), 2], say: [L('LUMI', '지하의 결정 군락이 깨어났어요. 밤엔 더 몰려올 거예요. 포탑을 세워요.')] },
       { text: '대기 처리기 · 온실가스 공장 건설', prog: () => [Math.min(1, cnt('atmos')) + Math.min(1, cnt('heater')), 2], start: () => flag('tf_ui'), say: [L('LUMI', '이제 진짜 테라포밍이에요! 대기압과 온도를 끌어올려야 해요.'), L('LUMI', '밤에 전력이 부족하면 B → 에너지에서 배터리 뱅크를 지어 보세요. 산소 발생기와 온실, 혜성 비콘을 각각 한 대씩 먼저 돌려 줘요.')], hint: 'B → 테라포밍 탭. 오른쪽 위 테라포밍 지표가 오르기 시작해요.' },
       { text: '온실 건설', check: () => cnt('greenhouse') >= 1, say: [L('LUMI', '생명 파종기를 돌리려면 씨앗과 식량이 필요해요. 온실부터 지어요.')] },
       { get text() {
@@ -198,10 +198,10 @@ export const CHAPTERS = [
       { text: '주거 돔 2동 건설', prog: () => [cnt('house'), 2] },
       { text: '이주민 착륙장 건설', check: () => cnt('pad') >= 1, done: () => { G.entities.podQueue += 4; G.entities.podTimer = 5; } },
       { text: '연구소 · 자동화 공장 건설 (순서 자유)', prog: () => [Math.min(1, cnt('lab')) + Math.min(1, cnt('factory')), 2], start: () => { if (flag('supply1')) { G.events.supplyDrop({ alloy: 3, cell: 3, circuit: 6, iron: 10, medkit: 2 }); setTimeout(() => G.events.startQuake(), 40000); } }, say: [L('EARTH', '지구 관제입니다. 첫 보급품을 투하했습니다. 표식 위치를 확인하세요.')] },
-      { text: '밤의 습격으로부터 도시 방어', start: (q) => { q.c.raidEnd = false; G.dayTime = 0.56; G.events.startRaid([{ shardling: 5, spitter: 1 }, { shardling: 4, spitter: 2, brute: 1 }], '외계 생명체 습격'); }, check: (q) => q.c.raidEnd, say: [L('LUMI', '군락에서 큰 무리가 몰려오고 있어요! 도시를 지켜요!')] },
+      { text: '밤의 습격으로부터 도시 방어', start: (q) => { q.c.raidEnd = false; G.dayTime = 0.56; G.events.startRaid([{ shardling: 5, spitter: 1 }, { shardling: 4, spitter: 2, brute: 1 }], '외계 생명체 습격'); }, check: (q) => q.c.raidEnd, say: [L('LUMI', '또 그 신호예요! 결정 무리가 도시로 몰려와요. 이주민들을 지켜요!')] },
       { text: '이주민 10명 정착시키기', prog: () => [G.entities.colonists.length, 10], wp: () => repairPin(settlementBlocker()), get hint() { return guidance(settlementBlocker()); } },
     ],
-    outro: [L('LUMI', '작은 도시가 생겼어요. 들려요? 사람들이 웃는 소리.'), L('EARTH', '선장님, 귀환 항로가 열렸습니다. 이제 집으로 돌아올 차례입니다.')],
+    outro: [L('LUMI', '작은 도시가 생겼어요. 들려요? 사람들이 웃는 소리.'), L('EARTH', '귀환 항로를 계산했습니다. 먼저 도시 주변의 무리를 유인해야 합니다.')],
   },
   {
     key: 'ch5', name: '탈출', sub: '화성을 떠날 시간', mood: 'explore',
@@ -214,11 +214,11 @@ export const CHAPTERS = [
       { text: '우주 발사대 건설 (B → 우주선)', check: () => cnt('launchpad') >= 1 },
       { text: '기체 수리 · 선체 · 연료 탱크 · 엔진 · 열 차폐막 (발사대에서 F)', prog: () => { const s = G.buildings.ship; return [['hull', 'tanks', 'engines', 'shield'].filter((k) => s[k]).length, 4]; }, wp: (q) => q.padWp() },
       { text: '결정 여왕의 둥지에서 스타 코어 확보', start: () => flag('quest_queen'), prog: () => [got('starcore'), 1], wp: () => ({ x: SITES.hive.x, z: SITES.hive.z, label: '외계 군락' }),
-        say: [L('LUMI', '항법 코어에는 엄청난 에너지원이 필요해요. 행성 반대편 외계 군락 한가운데... 스타 코어가 있어요.'), L('LUMI', '이 별은 정말 작아서, 한 방향으로 쭉 걸어가면 반대편에 닿아요.')] },
-      { text: '항법 코어 복구 (발사대에서 F)', check: () => G.buildings.ship.nav, start: () => G.ui.say('LUMI', '...그들은 이 별의 오래된 주인이었는지도 몰라요. 이 코어, 소중히 쓸게요.'), wp: (q) => q.padWp() },
+        say: [L('LUMI', '신호의 근원을 찾았어요. 결정 여왕의 스타 코어가 무리를 부르는 신호기예요.'), L('LUMI', '이걸로 항법 코어도 고칠 수 있어요. 행성 반대편에 여왕의 둥지가 있어요.')] },
+      { text: '항법 코어 복구 (발사대에서 F)', check: () => G.buildings.ship.nav, start: () => G.ui.say('LUMI', '스타 코어를 배에 달면 무리가 우릴 따라올 거예요. 도시에서 멀리 유인해요.'), wp: (q) => q.padWp() },
       { text: `연료 주입 — 수소 연료 ${SHIP_FUEL} (발사대에서 F)`, prog: () => [G.buildings.ship.fuel, SHIP_FUEL], wp: (q) => q.padWp(), hint: '연료 정제기를 더 지으면 빨리 모여요. 물 3개로 연료 1개를 직접 만들 수도 있어요.' },
-      { text: '발사 카운트다운 — 발사대를 지켜라!', start: () => { G.dayTime = 0.6; G.events.startSiege(90); }, check: (q) => q.c.siege, say: [L('EARTH', '거대 운석대가 예상보다 빨리 접근합니다! 90초만 버텨 주십시오!')] },
-      { text: '수리한 기체에 탑승 (발사대에서 F)', check: () => has('launched'), wp: (q) => q.padWp(), say: [L('LUMI', '연료 충전 완료! 선장님, 집에 가요.')] },
+      { text: '발사 카운트다운 — 발사대를 지켜라!', start: () => { G.dayTime = 0.6; G.events.startSiege(90); }, check: (q) => q.c.siege, say: [L('EARTH', '무리가 발사대로 방향을 틀었습니다. 90초만 버텨 주십시오!')] },
+      { text: '수리한 기체에 탑승 (발사대에서 F)', check: () => has('launched'), wp: (q) => q.padWp(), say: [L('LUMI', '무리가 도시에서 멀어졌어요. 연료 충전 완료! 선장님, 집에 가요.')] },
     ],
     outro: [],
   },
@@ -345,7 +345,7 @@ export class Quests {
     if (type === 'siege_done') { this.c.siege = true; flag('siege_done'); }
     if (type === 'mine' && arg === B.CRYSTAL && !has('crystal_first')) { flag('crystal_first'); }
     if (type === 'terraform') {
-      let msg = { tf25: '대기압이 오르고 있어요. 하늘 색이 조금씩 변해요!', tf50: '얼음이 녹기 시작했어요. 저지대에 물이 고여요!' }[arg];
+      let msg = { tf25: '대기압이 오르자 더 깊은 군락도 깨어났어요. 같은 신호가 강해져요!', tf50: '얼음이 녹기 시작했어요. 저지대에 물이 고여요!' }[arg];
       // Pressure, warmth and water alone can reach 75%. Greening starts above 1% biomass.
       if (arg === 'tf75') {
         const { s, rates } = G.terraform;

@@ -58,6 +58,7 @@ export function createSuit(notify=()=>{}){
   }
   function use(kind){
     if(typeof kind!=='string'||!Object.hasOwn(supplies,kind))return {ok:false,message:'사용할 수 없는 품목입니다.'}
+    if(state.health<=0)return {ok:false,message:'구조 중에는 보급품을 사용할 수 없습니다.'}
     const {name,gauge:key,amount}=supplies[kind]
     const label=key==='oxygen'?'산소':'체력'
     if(!state.items[kind])return {ok:false,message:name+' 보유량이 없습니다.'}
@@ -87,14 +88,16 @@ export function createSuit(notify=()=>{}){
     }
     if(message)notify(message)
   }
-  function step(board,trip,input,dt,region){
+  function step(board,trip,input,dt,region,breathable=false){
     if(!Number.isFinite(dt)||dt<=0||input.paused||globalThis.document?.hidden)return false
+    // A checkpoint may resume between losing the last HP and the world rescuing the pilot.
+    if(state.health<=0)return true
     const p=board.pilot,walking=board.phase==='walking'&&!trip.riding
     if(board.phase==='walking'){
       if(input.pressed?.has('KeyO'))notify(use('oxygen').message)
       if(input.pressed?.has('KeyH'))notify(use('kit').message)
     }
-    state.source=source(board,trip)
+    state.source=source(board,trip)||(breathable===true?'대기':'')
     const station=state.source==='기체'||state.source==='보급소'
 
     // Boarding owns jump, gravity and ground contact. Only add the powered
@@ -109,7 +112,7 @@ export function createSuit(notify=()=>{}){
     const used=held&&!cutoff?Math.min(available,dt*jetCost):0
     const burn=used/jetCost
     state.thrusting=burn>0
-    if(burn)p.vy=Math.min(5.6,p.vy+16*burn)
+    if(burn&&p.vy<5.6)p.vy=Math.min(5.6,p.vy+16*burn)
     const refill=(!walking||p.grounded)?(station?28:10):0
     state.chargingJet=!burn&&(refill+extra)>0&&state.jet<suitMax
     state.jet=gauge(available-used+refill*dt)

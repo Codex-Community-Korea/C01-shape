@@ -1,5 +1,5 @@
 import {costs,labels,resources,deposits,collect,repair,upgrade,createEconomy,
-  modules,recipe,drillReady,restoreEquipment} from './economy.mjs'
+  modules,recipe,drillReady,needsDrill,restoreEquipment} from './economy.mjs'
 import {distance,delta} from '../planet/terrain.mjs'
 
 const colours={scrap:'#f6b66c',dust:'#f68665',iron:'#dcc4a4',quartz:'#adabfd',ice:'#86e9ff',
@@ -8,11 +8,12 @@ export const reach=2.85
 
 export function affordable(e,id){
   const items=recipe(e,id)
-  if(!items || (modules.includes(id)&&e.upgrades[id]===1&&!drillReady(e)))return false
-  return Object.entries(items).every(([k,n])=>e.bag[k]>=n)
+  if(!items||needsDrill(e,id))return false
+  return e.unlimited===true||Object.entries(items).every(([k,n])=>e.bag[k]>=n)
 }
 export function bill(id,e,names=labels){
   const items=e?recipe(e,id):costs[id]
+  if(items&&e?.unlimited===true)return '자재 소모 없음'
   return Object.entries(items??{}).map(([k,n])=>(names[k]??labels[k])+' '+(e?(e.bag[k]??0)+'/':'')+n).join(' · ')
 }
 const byId=new Map(deposits.map(item=>[item.id,item]))
@@ -68,7 +69,9 @@ export function cargo(e){
     '<span><i style="--tint:'+colours[key]+'"></i>'+labels[key]+' <b>'+e.bag[key]+'</b></span>').join('')
 }
 export function checklist(e,id){
-  return Object.entries(recipe(e,id)??{}).map(([key,n])=>
+  const items=recipe(e,id)
+  if(items&&e.unlimited===true)return '<span class="done">자원 무제한</span>'
+  return Object.entries(items??{}).map(([key,n])=>
     '<span class="'+(e.bag[key]>=n?'done':'')+'">'+labels[key]+' <b>'+(e.bag[key]??0)+'/'+n+'</b></span>').join('')
 }
 export function createWork({radio,toast}){
@@ -145,10 +148,18 @@ export function createWork({radio,toast}){
     return res.ok
   }
   function track(id){
-    const locked=modules.includes(id)&&economy.upgrades[id]===1&&!drillReady(economy)
-    tracking=economy.repaired&&recipe(economy,id)&&!locked?id:null
+    tracking=economy.repaired&&recipe(economy,id)&&!needsDrill(economy,id)?id:null
     cancel()
     if(lastBoard)focus(lastBoard)
+  }
+  function setUnlimited(on){
+    const enabled=on===true
+    if(economy.unlimited!==enabled){
+      economy.unlimited=enabled
+      // Re-evaluate an active route against the real bag as soon as supply changes.
+      track(tracking)
+    }
+    return enabled
   }
   function install(id){
     if(!modules.includes(id))return false
@@ -192,7 +203,7 @@ export function createWork({radio,toast}){
     return done
   }
   reset()
-  return {reset,focus,step,install,cancel,track,aim,canMine,preview,toggleDrill,
+  return {reset,focus,step,install,cancel,track,aim,canMine,preview,toggleDrill,setUnlimited,
     get wide(){return wide()},
     get economy(){return economy},get target(){return target},get job(){return job},get tracking(){return tracking}}
 }

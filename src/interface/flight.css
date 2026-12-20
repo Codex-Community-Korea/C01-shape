@@ -15,6 +15,16 @@
   background: linear-gradient(#050c1cd9,transparent 24%,transparent 72%,#030b17d9);
 }
 #flightHud > div {position:absolute}
+#flightHud:not([hidden]) ~ #game #toast {
+  top:max(100px,16vh);bottom:auto;pointer-events:none
+}
+@media(max-height:500px),(max-width:680px){
+  #flightHud:not([hidden]) ~ #game #toast {
+    top:max(76px,calc(env(safe-area-inset-top) + 68px));
+    left:max(12px,env(safe-area-inset-left));max-width:47vw;transform:none;
+    padding:5px 8px;font-size:12px;text-align:left;line-height:1.4
+  }
+}
 .fh-route {top:var(--top);left:var(--left)}
 .fh-label {display:flex;align-items:center;gap:9px;color:#ffd0a8;letter-spacing:.06em}
 .fh-label i {width:19px;height:9px;background:repeating-linear-gradient(90deg,var(--orange) 0 4px,transparent 4px 7px);transform:skewX(-22deg)}

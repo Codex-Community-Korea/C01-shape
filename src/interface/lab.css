@@ -1,0 +1,128 @@
+#playLab {
+  --lab-accent:var(--aqua,#8af6ed);
+  --lab-top:max(calc(env(safe-area-inset-top) + 56px),calc(3.5vh + 54px));
+  --lab-edge:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
+  position:absolute;
+  right:var(--lab-edge);
+  top:var(--lab-top);
+  width:min(284px,100vw - 2 * var(--lab-edge));
+  color:#edf5ff;
+  background:#081422f7;
+  border:1px solid #567080;
+  border-radius:9px;
+  box-shadow:0 5px 24px #0309144d;
+  pointer-events:auto;
+  font:600 13px/1.3 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  word-break:keep-all;
+  overflow:hidden;
+}
+#playLab[hidden],#playLab [hidden],#playLab:has(~ #sheet:not([hidden])) {display:none}
+#playLab.lab-left {left:var(--lab-edge);right:auto}
+#playLab :is(button,input,select) {
+  color:inherit;
+  min-width:0;
+  min-height:32px;
+  border:1px solid #a0def01e;
+  border-radius:4px;
+  font:inherit;
+  background:#213546;
+  text-align:center;
+  padding:3px;
+  touch-action:manipulation;
+  cursor:pointer;
+}
+#playLab :is(button,input,select):focus-visible {outline:2px solid var(--lab-accent);outline-offset:-2px}
+#playLab button:active {background:#426179}
+#playLab button[aria-pressed=true] {color:var(--lab-accent);background:#124047;border-color:#75efdf80}
+#playLab :is([data-lab=resources],[data-lab=god])::before {
+  content:'';
+  display:inline-block;
+  margin-right:6px;
+  width:6px;height:6px;
+  border-radius:50%;
+  background:#8b9ca7;
+  vertical-align:2px;
+}
+#playLab button[aria-pressed=true]::before {background:var(--lab-accent)}
+#playLab header {display:flex;align-items:center;padding:3px;gap:3px}
+#playLab header button {background:transparent;border-color:transparent;min-width:33px}
+#playLab [data-lab=fold] {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  flex:1;
+  padding-inline:7px;
+  letter-spacing:.1em;
+  font:800 13px/1 var(--mono,monospace);
+}
+#playLab header i {width:5px;height:14px;transform:skewX(-14deg);background:var(--orange,#ff733e)}
+#playLab kbd {font:600 10px/1.2 var(--mono,monospace);letter-spacing:normal;background:none;color:#bed2e3;border:1px solid #daeaff50;padding:1px 3px;border-radius:3px}
+#playLab [data-lab=fold] span {width:7px;height:7px;border:solid #b7cfde;border-width:0 2px 2px 0;transform:rotate(225deg);margin:4px 2px 0 0}
+#playLab [aria-expanded=false] span {transform:rotate(45deg);margin-block:-3px 0}
+#playLab [data-lab=retry] {padding-inline:11px;background:#6a3e2b;color:#ffdfc9}
+#playLab :is([data-lab=side],[data-lab=exit]) {font:500 20px/1 system-ui}
+#playLab [data-lab=exit] {color:#ffae8f}
+#playLab:has([aria-expanded=false]) {width:auto;background:#071320e6}
+#playLab:has([aria-expanded=false]) :is([data-lab=side],[data-lab=exit]) {display:none}
+#labPanel {
+  display:grid;
+  gap:6px;
+  max-height:calc(100dvh - var(--lab-top) - max(10px,env(safe-area-inset-bottom)) - 43px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+  scrollbar-width:thin;
+  padding:0 9px 10px;
+}
+#playLab :is(.lab-id,.lab-readings) {display:flex;justify-content:space-between;align-items:center;font:600 12px/1.5 var(--mono,monospace);color:#c8d7e5;padding:3px 1px}
+#playLab .lab-id {gap:8px;justify-content:start}
+#playLab .lab-id small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#playLab .lab-id b {margin-left:auto;color:#ffb389;font:600 11px/1.4 system-ui}
+#playLab .lab-readings {border-top:1px solid #375166;margin-top:3px;padding-top:7px}
+#playLab .lab-warning {color:#ffad88}
+#playLab :is(.lab-line,.lab-pairs,form) {display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:5px}
+#playLab .lab-pairs {grid-template-columns:repeat(2,minmax(0,1fr))}
+#playLab :is([data-stage],[data-terra]) {display:flex;align-items:center;text-align:left;gap:6px;padding-inline:6px;font-size:12px;transition:none}
+#playLab :is([data-stage],[data-terra]) i {font:500 10px/1 var(--mono,monospace);opacity:.8}
+#playLab .lab-terra {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;border-top:1px solid #375166;padding-top:5px}
+#playLab .lab-terra div {grid-column:1/-1;display:flex;justify-content:space-between;color:#c8d7e5;font-size:12px}
+#playLab .lab-terra small {color:var(--lab-accent);font-size:11px}
+#playLab [data-terra] {grid-column:span 2;gap:4px;justify-content:center;padding-inline:2px}
+#playLab [data-terra]:nth-last-child(-n+2) {grid-column:span 3}
+#playLab [data-terra] i {color:var(--lab-accent)}
+#playLab select {text-align-last:center;font-family:var(--mono,monospace)}
+#playLab form {grid-template-columns:1fr 1fr minmax(54px,.72fr)}
+#playLab form label {display:flex;align-items:center;gap:3px;color:#aac0d3;font:600 12px/1 var(--mono,monospace)}
+#playLab form input {width:100%;cursor:text;user-select:text;background:#020b15;border-color:#365569;color:white;appearance:textfield}
+#playLab form input::-webkit-inner-spin-button {appearance:none}
+#playLab form input:invalid {border-color:#ff9876}
+@media (hover:hover) {
+  #playLab button:hover {background:#385367}
+  #playLab [data-lab=exit]:hover {background:#7e3628;color:white}
+}
+@media (max-width:1000px) {
+  #playLab {--lab-top:max(88px,env(safe-area-inset-top) + 72px)}
+}
+@media (max-width:640px) {
+  #playLab {--lab-top:max(111px,env(safe-area-inset-top) + 98px)}
+}
+body.touch #playLab :is(button,input,select) {min-height:39px}
+body.touch #labPanel {max-height:calc(100dvh - var(--lab-top) - max(10px,env(safe-area-inset-bottom)) - 49px)}
+body.touch #playLab header :is([data-lab=side],[data-lab=exit]) {min-width:40px}
+@media (max-width:640px),(max-height:500px) {
+  #playLab:not(:has([aria-expanded=false])) {--lab-top:max(8px,env(safe-area-inset-top))}
+  #playLab:has([aria-expanded=false]) :is([data-lab=retry],kbd) {display:none}
+  #playLab:has([aria-expanded=false]) {left:auto;right:max(3px,env(safe-area-inset-right))}
+  #playLab [aria-expanded=false][data-lab=fold] {padding:2px;gap:3px;letter-spacing:normal}
+}
+@media (max-height:630px) {
+  #labPanel {gap:4px;padding-bottom:6px}
+  #playLab :is(.lab-line,.lab-pairs,form) {gap:4px}
+  #playLab .lab-readings {margin-top:0;padding:4px 1px 0}
+  #playLab .lab-id {padding:1px}
+}
+@media (max-height:360px) {
+  #labPanel {gap:3px}
+  #playLab .lab-terra {padding-top:2px;gap:2px}
+}

@@ -8,6 +8,14 @@ export function createTouch() {
   const queue = new Set()
   let stickId = null, x = 0, z = 0, stickBoost = false
 
+  const clock = document.getElementById('clock')
+  clock?.addEventListener('pointerdown', e => e.preventDefault(), { signal })
+  clock?.addEventListener('click', () => {
+    clock.blur()
+    if (document.hidden || clock.closest('[hidden]') || document.getElementById('sheet')?.hidden === false) return
+    queue.add({ code: 'KeyT' })
+  }, { signal })
+
   function setStick(dx = 0, dz = 0, radius = 0) {
     const distance = Math.hypot(dx, dz)
     // A resting thumb must not interrupt mining or keep the rover creeping.

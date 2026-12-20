@@ -1,6 +1,6 @@
 import {button,dialog,el} from './ui.mjs'
 import {costs,deposits,labels,modules,recipe} from '../surface/economy.mjs'
-import {supplyLimit} from '../surface/suit.mjs'
+import {suitMax,supplyLimit} from '../surface/suit.mjs'
 import './workbench.css'
 
 const plans={
@@ -14,6 +14,7 @@ const plans={
 
 const materials=[...new Set(deposits.map(node=>node.kind))]
 const stock=n=>Number.isSafeInteger(n)&&n>0?n:0
+const unlimitedBatch=25
 
 // Reserve the outstanding bills against unmined deposits first. Rover rewards
 // are optional, and the emergency repair must stay payable from the bag.
@@ -65,7 +66,7 @@ const body=`<div id="workbench">
   </div>
   <div class="wb-status" role="status"></div>
   <div class="wb-stock">
-    <div><strong>재료 가방</strong><span>수리·강화·건설에 필요한 자원은 보호됩니다.</span></div>
+    <div><strong>재료 가방</strong><span></span></div>
     <ul></ul>
   </div>
 </div>`
@@ -82,21 +83,23 @@ export function workbench(work,suit){
 
   function budget(){
     const e=work.economy,plan=plans[kind]
-    const reserve=protectedStock(e)
+    const unlimited=e.unlimited===true
+    const reserve=unlimited?null:protectedStock(e)
     const room=Math.floor((supplyLimit-suit.state.items[kind])/plan.yield)
     const rows=Object.entries(plan.cost).map(([key,n])=>{
       const have=stock(e.bag[key])
+      if(unlimited)return {key,n:0,have,keep:0,available:unlimitedBatch}
       const keep=Math.min(have,reserve[key]??0)
       return {key,n,have,keep,available:Math.floor((have-keep)/n)}
     })
     const limit=Math.min(room,...rows.map(row=>row.available))
-    return {rows,room,limit}
+    return {rows,room,limit,unlimited}
   }
 
   function render(result){
     const focused=document.activeElement
     const plan=plans[kind],items=suit.state.items
-    const {rows,room,limit}=budget()
+    const {rows,room,limit,unlimited}=budget()
     quantity=Math.max(1,Math.min(quantity,limit))
     const batch=n=>n+'회 · '+n*plan.yield+'개'
     for(const choice of products){
@@ -106,7 +109,13 @@ export function workbench(work,suit){
     }
     find('.wb-top strong').textContent=plan.name+' × '+plan.yield
     find('.wb-top span').textContent=plan.effect
-    use.disabled=!items[kind]
+    const oxygen=kind==='oxygen'
+    const full=(oxygen?suit.state.oxygen:suit.state.health)>=suitMax
+    const blocked=suit.state.health<=0?'구조 중':!items[kind]?'보유 없음':
+      full?(oxygen?'산소 최대':'체력 최대'):''
+    use.disabled=!!blocked
+    use.textContent=blocked||'1개 사용'
+    use.title=plan.name+' · '+use.textContent
     find('tbody').innerHTML=rows.map(({key,n,have,keep,available})=>
       `<tr><th scope="row">${labels[key]}</th><td>${have}</td><td>${keep}</td>
       <td class="${available<quantity?'wb-missing':''}">${n*quantity}</td></tr>`).join('')
@@ -117,17 +126,18 @@ export function workbench(work,suit){
     craft.querySelector('small').textContent=batch(quantity)
     max.querySelector('small').textContent=batch(limit)
     const bag=work.economy.bag
+    find('.wb-stock span').textContent=unlimited?'자원 무제한 · 한 번에 최대 '+unlimitedBatch+'회':'수리·강화·건설에 필요한 자원은 보호됩니다.'
     find('.wb-stock ul').innerHTML=materials.filter(key=>Object.hasOwn(bag,key)).map(key=>
       `<li class="${key in plan.cost?'wb-active':''}">${labels[key]}<b>${stock(bag[key])}</b></li>`).join('')
 
     const shortage=rows.find(row=>row.available<1)
     status.classList.toggle('wb-missing',result?!result.ok:!limit)
     if(result)status.textContent=result.message
-    else if(!room)status.textContent=plan.name+' 보유 한도는 '+supplyLimit+'개입니다. 먼저 사용하세요.'
+    else if(!room)status.textContent=plan.name+' 보유 한도는 '+supplyLimit+'개입니다.'+(full?' 수치가 낮아지면 사용할 수 있어요.':' 먼저 사용하세요.')
     else if(shortage)status.textContent=labels[shortage.key]+(shortage.keep
       ?' '+shortage.keep+'개는 임무에 필요해 남겨 둡니다.'
       :' '+shortage.n+'개가 필요합니다.')
-    else status.textContent=rows.map(r=>labels[r.key]+' '+r.n*quantity+'개').join(' + ')+
+    else status.textContent=(unlimited?'재료 소모 없음':rows.map(r=>labels[r.key]+' '+r.n*quantity+'개').join(' + '))+
       ' → '+plan.name+' '+quantity*plan.yield+'개 · 제작 후 총 '+(items[kind]+quantity*plan.yield)+'개'
     if(focused?.disabled&&root.contains(focused)){
       const next=(focused===plus||focused===minus)&&limit?craft:find('[aria-pressed=true]')
@@ -136,13 +146,15 @@ export function workbench(work,suit){
   }
 
   function make(all){
-    const {rows,limit}=budget()
+    const {rows,limit,unlimited}=budget()
     const times=all?limit:quantity
     if(times<1||times>limit)return render()
     const count=times*plans[kind].yield
     const result=suit.give(kind,count)
     if(!result.ok)return render(result)
-    for(const {key,n} of rows)work.economy.bag[key]-=times*n
+    if(!unlimited){
+      for(const {key,n} of rows)work.economy.bag[key]-=times*n
+    }
     quantity=1
     render({ok:true,message:plans[kind].name+' '+count+'개 제작 완료 · 총 '+suit.state.items[kind]+'개 보유'})
   }

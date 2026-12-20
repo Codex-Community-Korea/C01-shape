@@ -42,7 +42,8 @@ export function createSuitHud(suit){
       const shown=value>0?Math.max(1,Math.floor(value)):0
       const stock=item?state.items[item]:0
       const active=key==='jet'&&state.thrusting
-      const charging=value<suitMax&&(key==='jet'?state.chargingJet:state.source&&(key==='oxygen'||state.source!=='로버'))
+      const station=state.source==='기체'||state.source==='보급소'
+      const charging=value<suitMax&&(key==='jet'?state.chargingJet:key==='oxygen'?state.source:station)
       const status=active?'추진 중':charging?(key==='jet'?'충전 중':state.source+' 충전'):''
       const stamp=shown+'/'+stock+'/'+status
       if(stamp===previous)return

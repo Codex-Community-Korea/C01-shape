@@ -177,7 +177,10 @@
   .atlas-controls button{padding:0 6px}
   .atlas-controls span{min-width:48px;font-size:11px}
 }
-@media(max-height:540px){.atlas-heading{margin-bottom:0}}
+@media(max-height:540px){
+  .atlas-heading{margin-bottom:0}
+  .chart-map:has(.atlas){align-self:safe center}
+}
 /* A very short viewport needs one scrollable column beside the action buttons. */
 @media(max-width:565px) and (orientation:landscape){
   .dialog .chart-layout:has(.atlas){display:block}

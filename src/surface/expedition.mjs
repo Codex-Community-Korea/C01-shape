@@ -185,6 +185,7 @@ export function createExpedition(ground,notify){
   function roll(){const d=travel;travel=0;return d}
   reset()
   return {reset,save,service,relays,get revision(){return revision},commands,toggle,drive,next,roll,recover,setAnimal(pos){animal=pos},
+    canStand(point,board,e){return free(point,board,e,.22)},
     setSites(sites){campSites=sites??[]},
     get survey(){return survey},get park(){return park},get riding(){return riding},
     get speed(){return speed},get yaw(){return yaw},get charge(){return charge},get steer(){return steer},

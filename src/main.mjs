@@ -10,6 +10,9 @@ import {lumi} from './interface/lumi.mjs'
 import {workbench} from './interface/workbench.mjs'
 import {maintenance} from './interface/maintenance.mjs'
 import {saveConflict} from './campaign/save.mjs'
+import {demoStart} from './campaign/demo.mjs'
+import {createDemoHud,demoMenu} from './interface/demo.mjs'
+import {createTrial} from './campaign/trial.mjs'
 import {createJourney} from './campaign/journey.mjs'
 import {createReturn} from './campaign/return.mjs'
 import {createPursuit} from './race/pursuit.mjs'
@@ -28,6 +31,7 @@ import {debrief} from './interface/debrief.mjs'
 import {slots} from './interface/slots.mjs'
 import {createTouch} from './interface/touch.mjs'
 import './interface/game.css'
+import './interface/terraform.css'
 import './interface/hud.css'
 import './interface/suit.css'
 import './interface/chart.css'
@@ -41,6 +45,11 @@ const canvas=el('universe'), radio=createRadio(), touch=createTouch()
 const codes=[...bindings,'Backspace','KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','KeyZ','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
 const tune={response:8}
 const title=createTitle()
+const demoParam=new URLSearchParams(location.search).get('demo')
+const demoOnly=['1','repair','launch'].includes(demoParam)
+let demoId='',demoHud
+const demoActions=new Set(['demo-menu','demo-retry','demo-repair','demo-launch','close','sound',
+  'settings','quality','pause','home','launch','abort','retry','reselect','surface','skip'])
 let world, hotbar, storage
 try{storage=window.localStorage}catch{}
 const journey=createJourney(storage)
@@ -52,6 +61,7 @@ let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromRes
 const loadout=()=>practice?{engine:0,gyro:0,shield:0,missile:1}:world.work.economy.upgrades
 let lastSave=-Infinity,lastStamp='',saveWarning=''
 function saveProgress(data,manual=false){
+  if(trial.active||demoId||demoOnly)return false
   const ok=journey.save(data&&{...data,signals})
   const msg=journey.status()
   if(!ok&&msg===saveConflict){
@@ -65,7 +75,7 @@ function saveProgress(data,manual=false){
   return ok
 }
 function checkpoint(manual=false){
-  if(!journey.active||practice||modal==='sortie')return
+  if(trial.active||demoId||demoOnly||!journey.active||practice||modal==='sortie')return
   if(stage==='flight'||stage==='liftoff')return saveProgress(voyage.pack(world.checkpoint()),manual)
   if(stage!=='surface')return
   lastSave=time
@@ -74,6 +84,22 @@ function checkpoint(manual=false){
   const history=voyage.pack(ground)
   // Keep the flight record after choosing to explore Mars again.
   return saveProgress(history?{...history,stage:'surface'}:ground,manual)
+}
+function enterDemo(id){
+  if(trial.active||(!demoId&&stage!=='intro'))return
+  const saved=demoStart(id)
+  if(!saved)return
+  close()
+  demoId=id
+  practice=fromResult=false
+  selected=signals=arrival=0
+  saveWarning=''
+  voyage=createReturn()
+  world??=createWorld({radio,tune,open,canvas})
+  demoHud??=createDemoHud()
+  change('surface',world)
+  world.restore(saved)
+  last=performance.now()
 }
 function enter(mode){
   close()
@@ -133,6 +159,36 @@ const controls=connect(canvas,paused=>{
   else if(paused && stage==='intro' && modal!=='sortie')controls.pause(false)
   else if(!paused && modal==='pause')close()
 },codes)
+// The two public slices never inherit the lab or the field panel.
+const demoRestricted=()=>demoOnly||!!demoId||modal==='demo-menu'
+const labKeys=new Set(['F2','F4','F6','F8','PageUp','PageDown','Backquote','IntlBackslash'])
+window.addEventListener('keydown',event=>{
+  if(!demoRestricted()||!labKeys.has(event.code)&&event.key!=='₩'&&event.key!=='`')return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+},true)
+function restrictPanel(){
+  const panel=document.querySelector('[data-debug="true"]')
+  if(panel)panel.hidden=panel.inert=demoRestricted()
+}
+const trial=createTrial({
+  read:()=>({world,stage,modal}),home,open,close,redraw:render,
+  clear(){controls.clear();touch.clear();world?.clearInput();acc=0},
+  begin(saved,config){
+    close()
+    practice=fromResult=false
+    signals=arrival=0
+    saveWarning=''
+    selected=config.ship
+    voyage=createReturn()
+    world??=createWorld({radio,tune,open,canvas})
+    hotbar??=createHotbar(world.work,world.suit,act)
+    change('surface',world)
+    world.restore(saved)
+    if(saved.player.seated)world.land(false)
+    last=performance.now()
+  }
+})
 function fit(){
   renderer.shadowMap.enabled=screen===world&&!low
   fitView(renderer,screen.camera,innerWidth,innerHeight,low)
@@ -155,24 +211,39 @@ function change(next,target){
   if(stage!=='flight')cockpit.update(null)
   show('intro',stage==='intro')
   show('hud',stage==='surface')
+  if(stage!=='surface'||!demoId)demoHud?.hide()
   const cinematic=stage==='descent'||stage==='liftoff'
   show('cine',cinematic)
   show('system',!cinematic)
   show('pause',stage!=='intro')
+  trial.visibility()
+  restrictPanel()
   show('toast',false)
   fit()
   canvas.focus({preventScroll:true})
 }
 function home(){
+  if(trial.active||demoId){
+    trial.stop()
+    world.reset()
+  }
   close()
+  demoId=''
   practice=fromResult=false
   voyage=createReturn()
   change('intro',title)
+  if(demoOnly){
+    show('menu',false)
+    open('demo-menu')
+    return
+  }
   journey.load()
   choose(journey.available)
 }
 function close(){
+  const leavingDemoMenu=modal==='demo-menu'
   modal=''
+  if(leavingDemoMenu)restrictPanel()
   show('sheet',false)
   el('sheet').replaceChildren()
   controls.pause(false)
@@ -183,6 +254,7 @@ function close(){
   canvas.focus({preventScroll:true})
 }
 function open(name){
+  if((demoOnly||demoId)&&!['demo-menu','pause','settings','hangar','result'].includes(name))return
   world?.clearInput()
   modal=name
   show('toast',false)
@@ -192,7 +264,23 @@ function open(name){
   pursuitHud?.clear()
   approach?.clear()
   const back=button('close','돌아가기','Esc')
+  if(name==='demo-menu'){
+    restrictPanel()
+    demoMenu()
+    if(demoOnly&&stage==='intro')el('sheet').querySelector('[data-act="close"]').remove()
+    return
+  }
+  if(demoId&&name==='pause'){
+    dialog('STARFALL　 /　 DEMO','데모 일시정지','',
+      button('close','계속하기','Esc','primary')+
+      (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
+      button('demo-retry','이 구간 다시 시작')+button('demo-menu','구간 선택')+
+      button('settings','설정')+(demoOnly?'':button('home','데모 종료')))
+    return
+  }
+  if(name==='testdeck')trial.deck()
   if(name==='hangar')hangar(selected,loadout(),practice,training.startGate,{distance:training.distance,track:training.track})
+  if(demoId&&name==='hangar')el('sheet').querySelector('[data-act="sortie"]')?.remove()
   if(name==='pursuit-result')pursuitDebrief(pursuit)
   if(name==='result'){
     const summary=voyage.link.summary()
@@ -201,6 +289,16 @@ function open(name){
       summary.rehearsing=training.rehearsing
     }
     debrief(summary.last,summary,practice?null:{...world.checkpoint(),signals},practice?'':saveWarning)
+    if(demoId){
+      const actions=el('sheet').querySelector('.actions')
+      actions.querySelector('[data-act="sortie"]')?.remove()
+      const again=actions.querySelector('[data-act="surface"]')
+      again.dataset.act='demo-retry'
+      again.textContent='이 구간 다시 시작'
+      const exit=actions.querySelector('[data-act="home"]')
+      exit.dataset.act='demo-menu'
+      exit.textContent='구간 선택'
+    }
   }
   if(name==='slots')slots(journey)
   if(name==='new'||name==='quick')slots(journey,name)
@@ -213,7 +311,11 @@ function open(name){
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
     (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
     (stage==='pursuit'?button('end-pursuit','훈련 중단','C'):'')+
-    (stage==='surface'?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
+    (stage==='surface'&&!trial.active?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+
+    (trial.camera||trial.hidden?button('lab-return','촬영 종료','₩'):'')+
+    button('testdeck','테스트 모드',trial.active?'₩':'새 탭')+
+    (trial.active?button('lab-retry','현재 단계 다시','Shift + ₩'):'')+
+    button('guide','조작법')+button('settings','설정')+button('home',trial.active?'테스트 종료':'제목 화면'))
   if(name==='save-exit')dialog('CHECKPOINT','저장하지 못했습니다',
     '<p>'+journey.status()+'<br>지금 나가면 마지막 저장 이후의 진행을 잃습니다.</p>',
     button('home','다시 저장하고 나가기','','primary')+
@@ -337,8 +439,11 @@ function combat(){
   }
 }
 function act(action){
+  if(trial.active&&action.startsWith('demo-'))return
+  if(demoRestricted()&&!demoActions.has(action)&&!/^ship-[0-5]$/.test(action))return
   radio.unlock()
   radio.play('select')
+  if(!demoRestricted()&&trial.handle(action))return
   if(action.startsWith('route-')){close();world.route(action.slice(6));checkpoint();return}
   if(action.startsWith('ship-')){selected=Number(action.slice(-1));open('hangar');return}
   if(action.startsWith('track-')){
@@ -361,6 +466,9 @@ function act(action){
   }
   switch(action){
     case 'sortie':combat();break
+    case 'demo-menu':open('demo-menu');break
+    case 'demo-repair':case 'demo-launch':enterDemo(action.slice(5));break
+    case 'demo-retry':if(demoId)enterDemo(demoId);break
     case 'lessons':if(practice)freeFlight(false,true);break
     case 'skip-lessons':lessons?.skip();break
     case 'freeflight':if(practice)freeFlight();break
@@ -406,6 +514,9 @@ function act(action){
     case 'record':world.trip.survey.toggle();world.chart();break
     case 'settings':case 'guide':case 'pause':open(action);break
     case 'close':
+      if(modal==='demo-menu'&&demoOnly&&stage==='intro')break
+      if(modal==='demo-menu'&&stage==='flight'&&voyage.link.race.result){open('result');break}
+      if(modal==='testdeck'&&!trial.active&&stage!=='intro'){open('pause');break}
       if(modal==='pursuit-result'){home();break}
       if(modal==='result'){if(practice)home();else returnToMars()}
       else if(modal==='save-exit'&&stage==='flight'&&voyage.link.race?.result)open('result')
@@ -516,7 +627,7 @@ function tick(dt){
   }else if(stage==='surface'){
     f.story=journey.mode!=='explore'
     world.step(f,dt)
-    if(stage==='surface'&&(lastStamp!==world.stamp()||time-lastSave>=12))checkpoint()
+    if(!trial.active&&!demoId&&stage==='surface'&&(lastStamp!==world.stamp()||time-lastSave>=12))checkpoint()
   }else if(stage==='flight'){
     const {link}=voyage
     const race=link.race
@@ -550,7 +661,11 @@ function render(){
     hud.update(voyage.link,practice,arrival)
     cockpit.update(voyage.link.race,!!modal,aligned)
   }
-  else {world.render(time,low);hotbar?.update(stage==='surface'&&world.onFoot)}
+  else {
+    world.render(time,low)
+    hotbar?.update(!demoId&&stage==='surface'&&world.onFoot)
+    if(demoId&&stage==='surface')demoHud.update(demoId,world.snapshot())
+  }
   renderer.render(screen.scene,screen.camera)
   radio.update({stage:stage==='flight'||stage==='approach'||stage==='pursuit'?'orbit':stage,time,paused:!!modal,
     thrust:stage==='descent'||stage==='liftoff'?1:stage==='pursuit'?Math.min(1,pursuit.ship.speed/250):stage==='approach'?Math.min(approach.snapshot().speed/190,1):0,
@@ -559,8 +674,10 @@ function render(){
 function frame(now){
   const dt=Math.min(.15,(now-last)/1000)
   last=now
-  if(!modal&&!document.hidden){
-    acc+=dt
+  const budget=!modal&&!document.hidden?trial.slice(dt):0
+  if(budget>0){
+    if(trial.paused)acc=0
+    acc+=budget
     while(acc>=1/60 && !modal){acc-=1/60;tick(1/60)}
     render()
   }else{
@@ -568,11 +685,14 @@ function frame(now){
     radio.update({stage,time,paused:true})
     if(stage==='flight')cockpit.update(voyage.link.race,true)
   }
+  trial.update(dt)
   requestAnimationFrame(frame)
 }
 function snapshot(){
   const r=voyage.link.race
-  return {ready,stage,modal,low,mode:journey.mode,saveStatus:journey.status(),paused:!!modal,response:tune.response,...world?.snapshot(),
+  const mode=demoId||demoOnly?'demo':trial.active?'test':journey.mode
+  const saveStatus=mode==='demo'?'데모 · 저장 안 함':trial.active?'테스트 · 저장 안 함':journey.status()
+  return {ready,stage,modal,low,demoId,mode,trial:trial.snapshot(),saveStatus,paused:!!modal||trial.paused,response:tune.response,...world?.snapshot(),
     sortie:sortie?.snapshot(),practice,selected,arrival,rehearsing:practice&&training.rehearsing,
     splashdown:!!splash,lesson:stage==='pursuit'?lessons?.state:null,
     pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,
@@ -585,9 +705,16 @@ window.addEventListener('resize',()=>{fit();render()})
 window.addEventListener('pointerdown',radio.unlock,{once:true})
 window.addEventListener('keydown',radio.unlock,{once:true,capture:true})
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
-home()
+if(demoOnly&&demoParam!=='1')enterDemo(demoParam)
+else{
+  home()
+  if(!demoOnly)trial.boot()
+}
 render()
 ready=true
 show('loading',false)
-if(import.meta.env.DEV) import('./dev.mjs').then(({attachPanel})=>attachPanel(tune,codes,snapshot))
+if(import.meta.env.DEV){
+  if(demoOnly)window.render_game_to_text=()=>JSON.stringify(snapshot())
+  else import('./dev.mjs').then(({attachPanel})=>attachPanel(tune,codes,snapshot)).then(restrictPanel)
+}
 requestAnimationFrame(frame)

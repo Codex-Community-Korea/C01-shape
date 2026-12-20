@@ -111,13 +111,25 @@ export function mountSortie(root,team,options={}){
     if(g.stick?.id===e.pointerId)g.stick=null
     if(pointers.delete(e.pointerId))sync()
   })
+  let holdIntermission=false
   function blur(){
     clear()
     if(g.mode==='play')press('KeyP')
+    // Neither the victory animation nor the repair countdown accepts P.
+    // Freeze both so a background window cannot start the next fight.
+    holdIntermission=g.mode==='victory'||g.mode==='service'
     sound.update(g.chapter,false)
   }
+  function refocus(){
+    if(holdIntermission)last=performance.now()
+    holdIntermission=false
+  }
   on(window,'blur',blur)
-  on(document,'visibilitychange',()=>{if(document.hidden)blur()})
+  on(window,'focus',refocus)
+  on(document,'visibilitychange',()=>{
+    if(document.hidden)blur()
+    else if(document.hasFocus())refocus()
+  })
   let last=performance.now(),bank=0,sceneTime=0
   function step(seconds,keys=held){
     bank+=g.mode==='play' && g.hitStop && !options.manual ? seconds*.48:seconds
@@ -136,7 +148,7 @@ export function mountSortie(root,team,options={}){
     if(g.mode==='complete')quit('clear')
   }
   function frame(now){
-    if(!document.hidden)step(Math.max(0,Math.min(.12,(now-last)/1000)),held)
+    if(!document.hidden&&!holdIntermission)step(Math.max(0,Math.min(.12,(now-last)/1000)),held)
     last=now
     if(!disposed)raf=requestAnimationFrame(frame)
   }

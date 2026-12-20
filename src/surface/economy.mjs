@@ -27,6 +27,9 @@ const secondStage = Object.freeze({
 export const modules = Object.freeze(Object.keys(secondStage))
 export const installations = e => modules.reduce((n,id)=>n+(e.upgrades[id]??0),0)
 export const drillReady = e => installations(e)>=2
+// Test supplies cover tier II ore. The drill itself still needs two installations.
+export const needsDrill = (e,id) => e.unlimited!==true && modules.includes(id) &&
+  e.upgrades[id]===1 && !drillReady(e)
 
 // A null recipe means the part cannot be fitted again.
 export function recipe(e,id) {
@@ -42,7 +45,7 @@ export function restoreEquipment(e) {
     const n=e.upgrades[id]
     e.upgrades[id]=Number.isSafeInteger(n)&&n>=0?Math.min(n,2):0
   }
-  if (drillReady(e)) for (const id of ['titanium','aurorite','iridium']) {
+  if (drillReady(e) && e.unlimited!==true) for (const id of ['titanium','aurorite','iridium']) {
     if (!validCount(e.bag[id])) e.bag[id]=0
   }
   return e
@@ -110,6 +113,7 @@ export function collect(state,id) {
 
 // Check the entire bill before deducting any material.
 function pay(state,kind) {
+  if (state.unlimited===true) return
   const bill = Object.entries(recipe(state,kind))
   const missing = []
   for (const [key,n] of bill) {
@@ -135,7 +139,7 @@ export function upgrade(state,kind) {
   const level = state.upgrades[kind] ?? 0
   if (!recipe(state,kind)) return fail('이미 최대로 강화한 모듈입니다.')
   const deep = drillReady(state)
-  if (level && !deep) return fail('다른 부품을 장착해 드릴 Mk.III를 해금하세요.')
+  if (needsDrill(state,kind)) return fail('다른 부품을 장착해 드릴 Mk.III를 해금하세요.')
   const error = pay(state,kind)
   if (error) return error
   state.upgrades[kind] = level+1

@@ -75,11 +75,11 @@ function pinControls(svg,p,pin,onPin,fieldTargets,previous){
     move()
   })
   plot.addEventListener('click',e=>{
-    if(!e.detail)return onPin(atPin()?null:{x:cursor.x,z:cursor.z})
     if(e.target.closest('[data-route]'))return
     if(e.target.closest('.survey-pin'))return onPin(null)
     const field=e.target.closest('.chart-field-point')
     if(field)return el('sheet').querySelector('[data-site="'+field.dataset.field+'"]')?.click()
+    if(!e.detail&&!e.pointerType&&e.target===plot)return onPin(atPin()?null:{x:cursor.x,z:cursor.z})
     const matrix=svg.getScreenCTM()
     if(!matrix)return
     const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
@@ -90,7 +90,7 @@ function pinControls(svg,p,pin,onPin,fieldTargets,previous){
     const button=el('sheet').querySelector('[data-site="'+t.id+'"]')
     button.addEventListener('click',()=>onPin(button.getAttribute('aria-pressed')==='true'?null:{x:t.x,z:t.z}))
   }
-  return cursor
+  return {cursor,move}
 }
 
 function landmarks(svg,targets,current,relays,pinnedRoute,fieldTargets){
@@ -161,6 +161,7 @@ function rememberView(){
   const active=document.activeElement??document.body
   const selector=active.dataset.site?'[data-site="'+active.dataset.site+'"]':
     active.dataset.act?'[data-act="'+active.dataset.act+'"]':
+    active.dataset.atlas?'[data-atlas="'+active.dataset.atlas+'"]':
     active.matches('.chart-plot,.chart-pin-clear')?'.chart-plot':
     active.matches('.chart-info')?'.chart-info':active===layout?'.chart-layout':null
   return ()=>{
@@ -177,7 +178,8 @@ export function createChart(ground){
   return function chart(p,trip,natureState,routeTargets=[],relays=[],pinnedRoute=null,{pin,guide,onPin,fieldTargets=[],records=[],signal:hint,paid=[]}={}){
     const restoreView=rememberView()
     // Toggling the trail with Y must not discard a pending keyboard position.
-    if(!restoreView||cursor?.pin!==pin||!document.activeElement?.matches('.chart-plot'))cursor=null
+    const newPin=!!(restoreView&&pin&&cursor?.pin!==pin)
+    if(!restoreView||cursor?.pin!==pin)cursor=null
     const {trail,posts,recording}=trip.survey.state
     if(SIZE===1536&&!hint){
       const seen=new Set([...fieldTargets,...records].map(t=>t.id))
@@ -233,8 +235,9 @@ export function createChart(ground){
       svg.querySelector(':scope > :not(rect):not(image)').insertAdjacentHTML('beforebegin',
         `<path class="chart-guidance" d="${d}"/>`)
     }
-    cursor=pinControls(svg,p,pin,onPin,fieldTargets,cursor)
-    if(SIZE===1536)enableAtlas(svg,{x:wrap(p.x)%SIZE,z:wrap(p.z)%SIZE})
+    const navigation=pinControls(svg,p,pin,onPin,fieldTargets,cursor)
+    cursor=navigation?.cursor
+    if(SIZE===1536)enableAtlas(svg,{x:wrap(p.x)%SIZE,z:wrap(p.z)%SIZE},navigation,newPin)
     restoreView?.()
   }
 }
@@ -265,11 +268,11 @@ function toolbar(field){
   controls.className='atlas-controls'
   controls.setAttribute('role','group')
   controls.setAttribute('aria-label','지도 범위')
-  controls.innerHTML=`  <button type="button" title="전체 지도 보기">전체</button>
-  <button type="button" title="내 위치 주변 256 m 보기">내 위치</button>
-  <button type="button" aria-label="지도 축소">−</button>
+  controls.innerHTML=`  <button type="button" data-atlas="all" title="전체 지도 보기">전체</button>
+  <button type="button" data-atlas="home" title="내 위치 주변 256 m 보기">내 위치</button>
+  <button type="button" data-atlas="out" aria-label="지도 축소">−</button>
   <span title="화면에 보이는 지도의 폭"></span>
-  <button type="button" aria-label="지도 확대">+</button>`
+  <button type="button" data-atlas="in" aria-label="지도 확대">+</button>`
   const title=field.closest('.dialog')?.querySelector('#modalTitle')
   if(title){
     const heading=document.createElement('div')
@@ -281,7 +284,7 @@ function toolbar(field){
   return controls
 }
 
-function enableAtlas(svg,p){
+function enableAtlas(svg,p,navigation,newPin){
   if(svg.viewBox.baseVal.width!==world||svg.classList.contains('atlas'))return
   const plot=svg.closest('.chart-plot')??svg
   const field=svg.closest('.chart-field')??plot
@@ -310,9 +313,19 @@ function enableAtlas(svg,p){
   const limit=(size)=>clamp(size,world,closest)
   const edge=(n,size)=>clamp(n,world-size)
   const homeX=edge(p.x-local/2,local),homeZ=edge(p.z-local/2,local)
+  const cursor=navigation?.cursor
+  // Pins address whole cells. A cell straddling a fractional view edge is still visible.
+  const outside=()=>cursor&&(cursor.x<Math.floor(camera.x)||cursor.x>=camera.x+camera.size||
+    cursor.z<Math.floor(camera.z)||cursor.z>=camera.z+camera.size)
   function show(left,top,size){
     const x=edge(left,size),z=edge(top,size)
     Object.assign(camera,{x,z,size})
+    // After a pan or zoom Enter must never place a pin outside the visible map.
+    if(outside()){
+      cursor.x=Math.floor(x+size/2)
+      cursor.z=Math.floor(z+size/2)
+      navigation.move()
+    }
     svg.setAttribute('viewBox',`${x} ${z} ${size} ${size}`)
     plot.style.setProperty('--atlas-x',100*x/world+'%')
     plot.style.setProperty('--atlas-z',100*z/world+'%')
@@ -348,18 +361,15 @@ function enableAtlas(svg,p){
   home.onclick=()=>show(homeX,homeZ,local)
   out.onclick=()=>zoom(camera.size*2)
   into.onclick=()=>zoom(camera.size/2)
-  show(camera.x,camera.z,camera.size)
-
-  // pinControls owns the keyboard coordinates. Follow its cursor after each step.
-  function follow(){
-    const x=parseFloat(plot.style.getPropertyValue('--pin-x'))*world/100
-    const z=parseFloat(plot.style.getPropertyValue('--pin-z'))*world/100
-    const {size}=camera
+  // Reveal a newly selected remote site but preserve the view on redraw or refocus.
+  if(newPin&&outside())show(cursor.x-camera.size/2,cursor.z-camera.size/2,camera.size)
+  else show(camera.x,camera.z,camera.size)
+  if(cursor)plot.addEventListener('keydown',e=>{
+    if(!e.code.startsWith('Arrow')||!e.defaultPrevented)return
+    const {x,z}=cursor,{size}=camera
     if(Math.abs(x-camera.x-size/2)>size*.46||Math.abs(z-camera.z-size/2)>size*.46)
       show(x-size/2,z-size/2,size)
-  }
-  plot.addEventListener('focus',()=>{if(plot.matches(':focus-visible'))follow()})
-  plot.addEventListener('keydown',e=>{if(e.code.startsWith('Arrow'))follow()})
+  })
 
   // Keep the point under the wheel or the midpoint of a pinch stationary.
   function move(from,to,ratio){
@@ -400,7 +410,7 @@ function enableAtlas(svg,p){
   const release=e=>pointers.delete(e.pointerId)
   for(const type of ['pointerup','pointercancel','lostpointercapture'])plot.addEventListener(type,release)
   plot.addEventListener('click',e=>{
-    if(dragged&&e.detail){
+    if(dragged&&(e.detail||e.pointerType)){
       e.preventDefault()
       e.stopImmediatePropagation()
     }

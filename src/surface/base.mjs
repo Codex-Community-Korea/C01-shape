@@ -1,7 +1,12 @@
 import {BoxGeometry, InstancedMesh, MeshBasicMaterial, Object3D, ConeGeometry, MeshStandardMaterial, Color} from 'three'
 import {build, costs, labels, resources, tickBase} from './economy.mjs'
 import {affordable} from './work.mjs'
-import {button, dialog} from '../interface/ui.mjs'
+import {baseMenu,createGardenHud} from '../interface/terraform.mjs'
+import {breathable,cultivate,gardenAction,gardenMenu,gardenState,lifeLevel,restoreGarden} from './terraform.mjs'
+import {createTerraformView,treeCount,treeOffsets} from '../art/terraform.mjs'
+import {createFirstBreath} from '../art/first-breath.mjs'
+import {createBiosphere} from '../art/biosphere.mjs'
+import {createSettlers,settlementSites} from '../art/settlers.mjs'
 import {distance, random} from '../planet/terrain.mjs'
 
 export const plots = Object.freeze({
@@ -12,13 +17,17 @@ const descriptions=['발전 6 kW · 축전지 충전','주민 2명 · 전력 2 k
 const loads=[0,0,2,5]
 const capacity=150 // kJ, 30 s of essential loads with both buildings at night
 const daylight=h=>h>=6&&h<18
-const percent=v=>Math.floor((v??0)*100)
 const residents=e=>[0,0,2,3][e.buildings.length]
 
-function placementError(ground,site,{player,park,posts=[]}){
-  if(player&&distance(site,player)<1.95)return '추천 부지에서 두 걸음 물러나세요.'
-  if(park&&distance(site,park)<3.2)return '추천 부지의 로버를 옮겨 주세요.'
-  if(posts.some(post=>distance(site,post)<2.1))return '추천 부지의 보급소를 먼저 회수하세요.'
+function occupied(site,{player,park,posts=[]},radius=1.5){
+  if(player&&distance(site,player)<radius+.45)return '추천 부지에서 두 걸음 물러나세요.'
+  if(park&&distance(site,park)<radius+1.7)return '추천 부지의 로버를 옮겨 주세요.'
+  const post=posts.find(post=>distance(site,post)<radius+.6)
+  if(post)return 'connected' in post?'X로 추천 부지의 산소 중계기를 회수하세요.':'U로 추천 부지의 보급소를 먼저 회수하세요.'
+}
+function placementError(ground,site,occupants){
+  const blocked=occupied(site,occupants)
+  if(blocked)return blocked
   let low=Infinity,high=-Infinity
   for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
     const h=ground.height(site.x+i*.5,site.z+j*.5)
@@ -112,55 +121,169 @@ function infrastructure(scene,ground){
   return {reset,render}
 }
 
-export function createBase(scene,ground){
-  const {reset,render}=infrastructure(scene,ground)
+export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
+  const grid=infrastructure(scene,ground)
+  const hud=createGardenHud()
+  const views=[createTerraformView(scene,ground),createBiosphere(scene,ground),
+    createSettlers(scene,ground),createFirstBreath(scene,ground,{pilot,camera})]
+  const obstacles=[]
+  let current,stage,night=false,trees=[],layout,treeTotal=0,cut=0
+  let firstBreath=0,canBreathe=false
   // Adjacent seeds can put the eastern cliff across the habitat pad.
   // Choose the backup before checking occupancy so a parked rover cannot move a blueprint.
   const sites={...plots}
   if(placementError(ground,sites.hab,{}))sites.hab={x:149,z:140}
+
+  function syncSites(e){
+    const s=e.terra
+    if(!s)return
+    const lots=settlementSites(s),total=treeCount(lifeLevel(s))
+    if(layout===lots&&treeTotal===total&&cut===s.cut.length)return
+    layout=lots
+    treeTotal=total
+    cut=s.cut.length
+    const dome=e.buildings[2]
+    trees=[]
+    for(let id=0;id<total;id++){
+      if(s.cut.includes(id))continue
+      const [dx,dz]=treeOffsets[id]
+      trees.push({kind:'tree',id,x:dome.x+dx,z:dome.z+dz,radius:.22})
+    }
+    obstacles.length=0
+    obstacles.push(...lots,...trees)
+  }
+
+  function reset(testId,e){
+    stage=testId
+    current=e
+    layout=null
+    night=canBreathe=false
+    trees=[]
+    obstacles.length=0
+    firstBreath=treeTotal=cut=0
+    grid.reset()
+    hud.reset()
+    for(const view of views)view.reset()
+    if(e){
+      restoreGarden(e,stage)
+      syncSites(e)
+    }
+  }
+  function ensure(e){
+    if(current!==e)reset(stage,e)
+    else if(!e.terra&&e.buildings[2]?.kind==='greenhouse'){
+      restoreGarden(e,stage)
+      syncSites(e)
+    }
+  }
   function step(e,dt,hour){
     const count=e.buildings.length
-    if(!count||!Number.isFinite(dt)||dt<=0)return
+    if(!Number.isFinite(dt)||dt<=0||!count)return
+    ensure(e)
     const load=loads[count]
     const stored=Number.isFinite(e.reserve)?Math.min(capacity,Math.max(e.reserve,0)):capacity
     const sun=daylight(hour)
+    night=!sun
     // The final partial second on backup must never advance crops past exhaustion.
     const active=sun?dt:load?Math.min(dt,stored/load):0
     e.reserve=sun?Math.min(capacity,stored+(6-load)*dt):Math.max(0,stored-load*dt)
+    if(e.reserve<1e-9)e.reserve=0
+    if(capacity-e.reserve<1e-9)e.reserve=capacity
     e.power=6-load
-    if(active>0)tickBase(e,active)
+    if(active>0){
+      tickBase(e,active)
+      if(Math.abs(e.water-.25)<1e-10)e.water=.25
+      if(e.water>1-1e-10)e.water=1
+      if(e.green>1-1e-10)e.green=1
+    }
     if(!sun&&(!load||e.reserve===0))e.power=0
+    if(!e.terra)return
+    cultivate(e,dt,active,sun,toast)
+    syncSites(e)
+    if(firstBreath>0)firstBreath=canBreathe?Math.max(0,firstBreath-dt):0
+    else if(breathable(e)&&!e.terra.seen&&canBreathe){
+      e.terra.seen=true
+      if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)firstBreath=6.5
+    }
+  }
+
+  function render(e,time,hour,low=false,context={}){
+    ensure(e)
+    night=!daylight(hour)
+    grid.render(e,time,hour)
+    if(!e.terra)return
+    const p=context.pilot
+    canBreathe=!!p&&context.phase==='walking'&&p.grounded&&p.speed<=.1&&
+      !context.riding&&!context.director&&!context.busy
+    if(!canBreathe)firstBreath=0
+    const t=gardenState(e,stage,night)
+    t.firstBreath=firstBreath
+    if(context.shot==='rain'&&context.director)t.rain=0
+    const info={camera,test:stage,obstacles,...context}
+    hud.update(e.terra.checkpoint,t,info)
+    for(const view of views)view.render(e,t,time,hour,low,info)
+  }
+
+  function population(e){
+    return residents(e)+(e.terra?.settlers??0)
   }
   function menu(work){
     const e=work.economy,n=e.buildings.length,id=order[n]
-    const row=(a,b)=>'<div class="row"><span>'+a+'</span><strong>'+b+'</strong></div>'
-    const charge=n?percent((e.reserve??capacity)/capacity):0
-    let content=row('잔여 전력 · 축전지',(e.power??0)+' kW · '+charge+'%')
-      +row('주민 · 관개 · 녹화',residents(e)+'명 · '+percent(e.water)+'% · '+percent(e.green)+'%')
-    let choices=''
-    if(!e.repaired)content+='<p>기체를 수리하면 루미가 착륙장 동쪽에 기지 건설을 시작합니다.</p>'
-    else if(id){
-      const site=sites[id], canBuild=affordable(e,id)
-      content+='<p>'+labels[id]+'　'+descriptions[n]+'<br>추천 부지　'+site.x+' E / '+site.z+' S</p>'
-      for(const [key,amount] of Object.entries(costs[id]))content+=row(labels[key],e.bag[key]+' / '+amount)
-      choices=canBuild?button('base-build-'+id,labels[id]+' 건설','자재 사용','primary'):
-        button('base-track-'+id,'부족한 재료 추적','Q 목표 보기','primary')
-    }else{
-      const seconds=Math.ceil(Math.max(0,.25-e.water)*8+(1-e.green)*20)
-      content+='<p>'+(e.green>=1?'녹화 완료 · 온실에서 자란 식물이 주변 모래밭까지 퍼졌습니다.':
-        e.power>0?'얼음이 녹고 있습니다. 관개 25%부터 식물이 퍼집니다. 녹화까지 약 '+seconds+'초 남았습니다.':
-        '축전지가 소진됐습니다. 해가 뜨면 온실이 다시 작동합니다. T로 낮으로 전환하세요.')+'</p>'
+    ensure(e)
+    const terra=gardenState(e,stage,night)
+    const vm={n,terra,night,unlimited:e.unlimited===true,repaired:e.repaired,power:e.power??0,
+      reserve:n?(e.reserve??capacity)/capacity:0,residents:population(e)+(stage==='escape'?1:0),
+      green:e.green??0,water:e.water??0,actions:[],materials:[],admin:!!stage,checkpoint:e.terra?.checkpoint??0}
+    if(!e.repaired){
+      vm.stage='착륙지 복구'
+      vm.headline='기체를 먼저 수리하세요'
+      vm.hint='고철 2개와 레골리스 1개를 모아 주황색 발판 옆에서 F로 수리하세요.'
+    }else if(id){
+      const site=sites[id],canBuild=affordable(e,id)
+      vm.stage='기지 건설　0'+(n+1)+' / 03'
+      vm.headline=labels[id]+' 건설'
+      vm.hint=descriptions[n]+'　추천 부지 '+site.x+' E / '+site.z+' S'
+      vm.materials=Object.entries(costs[id]).map(([key,need])=>({label:labels[key],have:e.bag[key]??0,need}))
+      vm.actions.push(canBuild?
+        {id:'base-build-'+id,label:labels[id]+' 건설',detail:vm.unlimited?'비용 없음':'자재 사용',primary:true}:
+        {id:'base-track-'+id,label:'부족한 재료 추적',detail:'Q 목표 보기',primary:true})
+    }else if(terra){
+      Object.assign(vm,gardenMenu(e,terra,trees))
     }
-    if(order.includes(work.tracking))choices+=button('base-stop','건설 재료 추적 해제')
-    dialog('OUTPOST   /   '+n+' OF 3','기지 건설',content,choices+button('close','돌아가기','Esc'))
+    if(order.includes(work.tracking))vm.actions.push({id:'base-stop',label:'건설 재료 추적 해제'})
+    if(night&&n)vm.actions.push({id:'base-day',label:'아침까지 대기',detail:'08시',primary:e.power===0})
+    baseMenu(vm)
   }
+
   function act(action,work,occupants={}){
     const e=work.economy,id=order[e.buildings.length]
     const fail=message=>({ok:false,changed:false,message})
+    ensure(e)
     if(!e.repaired)return fail('먼저 기체를 수리하세요.')
     if(action==='base-stop'){
       work.track(null)
       return {ok:true,changed:false,message:'추적을 해제했습니다.'}
+    }
+    if(action==='base-day'&&night&&e.buildings.length){
+      night=false
+      e.power=6-loads[e.buildings.length]
+      return {ok:true,changed:true,day:true,message:'아침 8시 · 태양광 발전을 재개했습니다.'}
+    }
+    if(!id&&e.terra){
+      const t=gardenState(e,stage,night)
+      const candidates=occupants.player&&action==='base-lumber'?
+        [...trees].sort((a,b)=>distance(a,occupants.player)-distance(b,occupants.player)):trees
+      const result=gardenAction(e,t,candidates,action,next=>{
+        const old=settlementSites(t)
+        for(const site of settlementSites(next)){
+          if(!old.includes(site)){
+            const error=occupied(site,occupants,site.radius)
+            if(error)return error
+          }
+        }
+      })
+      if(result.ok)syncSites(e)
+      return result
     }
     if(!id)return fail('기지 건설이 완료됐습니다.')
     if(action==='base-track-'+id){
@@ -175,11 +298,29 @@ export function createBase(scene,ground){
     if(result.ok){
       e.reserve??=capacity
       work.track(null)
+      ensure(e)
+      if(id==='greenhouse')result.message='온실 완공 · 첫 수확 뒤 B로 기지 정원을 확인하세요.'
     }
     return {...result,changed:result.ok}
   }
+
   function snapshot(e){
-    return {buildings:e.buildings.length,residents:residents(e),green:e.green,water:e.water??0,power:e.power??0,reserve:e.reserve??0}
+    ensure(e)
+    const terra=gardenState(e,stage,night)
+    if(terra){
+      terra.cut=[...terra.cut]
+      terra.firstBreath=firstBreath
+      terra.trees=trees.length
+    }
+    return {buildings:e.buildings.length,residents:population(e),green:e.green,water:e.water??0,
+      power:e.power??0,reserve:e.reserve??0,terra}
   }
-  return {reset,step,render,menu,act,snapshot,plots:sites}
+  function stamp(e){
+    const s=e.terra
+    if(!s)return ''
+    return [s.food,s.seeded,s.comet===null?0:s.comet<18?1:2,s.wood,s.glass,s.stockWater,s.cut.length,
+      s.station,s.lab,s.factory,s.homes,s.incoming,s.settlers,breathable(e),s.seen].join(':')
+  }
+  return {reset,step,render,menu,act,snapshot,stamp,breathable,plots:sites,sites:obstacles,
+    get firstBreath(){return firstBreath}}
 }

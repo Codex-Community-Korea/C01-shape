@@ -5,6 +5,20 @@ export function createFlightAudio() {
   let gates, shots, hits, kills, boosting, aligning, ended
   let lastWarning = -Infinity
   const voices = new Set()
+  const page = globalThis.document
+
+  // A hidden tab can stop receiving animation frames while Web Audio keeps running.
+  function hide() {
+    if (race && !paused) {
+      paused = true
+      level()
+    }
+  }
+  function visibility() {
+    if (page?.hidden) hide()
+  }
+  page?.addEventListener?.('visibilitychange', visibility)
+  globalThis.addEventListener?.('pagehide', hide)
 
   function outlet(source, level = 0) {
     const gain = ctx.createGain()
@@ -111,6 +125,7 @@ export function createFlightAudio() {
 
   function update(next, frozen = false, align = false) {
     if (disposed) return
+    frozen ||= !!page?.hidden
     const launch = next !== race
     if (launch && ctx) silenceCues()
     race = next
@@ -187,6 +202,8 @@ export function createFlightAudio() {
 
   function dispose() {
     disposed = true
+    page?.removeEventListener?.('visibilitychange', visibility)
+    globalThis.removeEventListener?.('pagehide', hide)
     race = null
     if (!ctx) return
     level()

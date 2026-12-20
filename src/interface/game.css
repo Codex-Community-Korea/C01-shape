@@ -10,19 +10,24 @@ button:focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
 kbd{font:600 .87em var(--mono);padding:.15em .45em;border-radius:4px;border:1px solid #d6e8fa66;background:#09141d57}
 .mono,.kicker,.title-foot,.craft-display,.eyebrow{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .title-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,10,20,.76),rgba(4,10,20,.52) 27%,transparent 58%),linear-gradient(0deg,#030914a6,transparent 25%)}
-.title-info{position:absolute;left:var(--gutter);top:48%;transform:translateY(-50%);width:min(40vw,696px)}
-.kicker{display:flex;align-items:center;gap:12px;letter-spacing:.26em;font-size:clamp(10px,.88vw,15px);font-weight:600;color:#b2cadd}
+.title-info{position:absolute;left:max(var(--gutter),env(safe-area-inset-left));top:48%;transform:translateY(-50%);width:min(40vw,696px)}
+.kicker{display:flex;align-items:center;width:max-content;gap:12px;letter-spacing:.26em;font-size:clamp(10px,.88vw,15px);font-weight:600;color:#b2cadd}
 .kicker i,.craft-display i{width:8px;height:8px;background:var(--orange);box-shadow:0 0 14px #ff6d3099;transform:skewX(-16deg)}
 .kicker span{width:48px;height:1px;background:#a9c7e086}
 h1{margin:clamp(15px,2.6vh,36px) 0 0;line-height:1;color:#fffaf2}
 h1 svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 5px 24px #0006)}
 .subtitle{letter-spacing:.6em;font-size:clamp(15px,1.38vw,26px);font-weight:750;margin-top:clamp(9px,1.9vh,23px);padding-left:4px}
-#menu{margin-top:clamp(32px,8vh,110px);display:grid;gap:clamp(6px,1.2vh,14px);width:clamp(216px,20.2vw,365px)}
-#menu button{position:relative;text-align:left;font-weight:650;letter-spacing:.035em;font-size:clamp(16px,1.25vw,24px);padding:0 22px 0 28px;height:clamp(44px,6.9vh,72px);background:linear-gradient(90deg,#1c2c3fca,#10192580);border-left:2px solid #b7d3f470;clip-path:polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%)}
-#menu button.selected,#menu button:focus-visible{background:#ff753d;border-color:#ffc998;color:#150e0a;transform:translateX(6px);font-weight:850}
-#menu button.selected:after{content:'';position:absolute;top:50%;right:23px;border-right:2px solid;border-top:2px solid;transform:translateY(-50%) rotate(45deg);width:8px;height:8px}
+#menu{margin-top:clamp(24px,6.8vh,94px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(6px,1.1vh,13px);width:clamp(316px,36vw,605px)}
+/* Keep a full-width first row when a save or an optional mode is unavailable. */
+#menu button:nth-child(1 of :not([hidden])):nth-last-child(odd of :not([hidden])){grid-column:1/-1}
+#menu button{position:relative;display:flex;align-items:center;gap:clamp(8px,.9vw,16px);font-weight:650;letter-spacing:.02em;font-size:clamp(15px,1.24vw,22px);padding:0 clamp(12px,1.45vw,24px);height:clamp(44px,6.9vh,72px);background:linear-gradient(100deg,#1c3046e6,#0f1e31bd);border-left:2px solid #b7d3f470;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);white-space:nowrap}
+#menu button svg{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#aad4e6;pointer-events:none}
+#menu button.selected,#menu button:focus-visible{background:var(--orange);border-color:#ffc998;color:#150e0a;font-weight:850}
+#menu button:is(.selected,:focus-visible) svg{color:inherit}
+#menu button:is(.selected,:focus-visible):after{content:'';position:absolute;top:50%;right:clamp(12px,1.35vw,22px);border-right:2px solid;border-top:2px solid;transform:translateY(-50%) rotate(45deg);width:.42em;height:.42em}
 .title-foot{position:absolute;left:var(--gutter);right:4.2vw;bottom:max(5.4vh,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;color:#cedcec;font-size:clamp(11px,.9vw,15px);text-shadow:0 1px 7px black}
-.serial{font-size:.9em;letter-spacing:.16em;color:#f1e7dfca}
+.serial{font-weight:600;letter-spacing:.16em;color:#f1e7dfda}
+.title-foot>span:last-child{font-size:.9em;letter-spacing:.16em;color:#f1e7dfca}
 .craft-display{position:absolute;right:7vw;bottom:17%;display:flex;gap:15px;align-items:center;text-shadow:0 2px 8px #0009}
 .craft-display i{height:40px;width:4px;background:#fff;box-shadow:none}
 .craft-display small{font-size:10px;letter-spacing:.19em}
@@ -58,11 +63,12 @@ h1 svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 5px 24px #
 }
 @media(max-aspect-ratio:1/1){
  .title-shade{background:linear-gradient(#0309144d,transparent 30%,#03091420 46%,#030914db 87%)}
- .title-info{top:max(9vh,65px);bottom:9%;width:min(76vw,490px);transform:none}
- #menu{position:absolute;bottom:0;width:min(67vw,300px);margin:0}
- #menu button{height:clamp(42px,6vh,55px)}
+ .title-info{top:max(7vh,55px,env(safe-area-inset-top));bottom:max(8%,calc(env(safe-area-inset-bottom) + 20px));width:calc(100% - var(--gutter)*2);transform:none}
+ .title-info h1{width:min(76vw,490px)}
+ #menu{position:absolute;bottom:0;width:min(100%,470px);margin:0}
+ #menu button{height:clamp(44px,6vh,55px)}
  .craft-display{display:none}
- .title-foot{bottom:max(3vh,env(safe-area-inset-bottom))}
+ .title-foot{bottom:max(3vh,env(safe-area-inset-bottom));justify-content:flex-end;right:var(--gutter)}
  #selection{display:none}
  #toast{bottom:31%}
 }
@@ -70,11 +76,27 @@ h1 svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 5px 24px #
  .title-info{top:50%;width:min(37vw,51vh)}
  .subtitle{font-size:13px;margin-top:6px}
  h1{margin-top:8px}
- #menu{margin-top:5vh;gap:5px;width:min(35vw,212px)}
- #menu button{font-size:14px;height:clamp(31px,9.7vh,44px);padding-left:18px}
+ #menu{margin-top:4vh;gap:5px;width:clamp(250px,40vw,360px)}
+ #menu button{font-size:14px;height:clamp(33px,11.4vh,44px);padding:0 9px;gap:6px}
  .title-foot,.craft-display{display:none}
  .dialog{padding:18px 24px}
  .dialog h2{margin-bottom:10px}
+}
+@media(max-width:710px) and (orientation:landscape),(max-width:390px){
+ #menu button{font-size:13px;gap:6px;padding:0 8px}
+ #menu button:is(.selected,:focus-visible):after{right:10px}
+ .kicker{gap:8px;font-size:10px}
+ .kicker span{width:26px}
+}
+@media(max-width:760px) and (orientation:landscape){
+ #intro{--gutter:4.5vw}
+ #menu{width:clamp(238px,41vw,308px)}
+}
+@media(max-width:375px) and (orientation:portrait){
+ #intro{--gutter:18px}
+ .title-info{top:max(33px,env(safe-area-inset-top))}
+ .title-info h1{margin-top:12px}
+ .subtitle{margin-top:6px;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){button,#fade{transition:none}}
 .chart-layout{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:center;font-size:14px}

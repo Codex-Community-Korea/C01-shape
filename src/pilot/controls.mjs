@@ -78,6 +78,7 @@ export function chase(camera) {
   let heading = 0, tilt = 0, ready = false
   return {
     reset(){ ready = false; tilt = 0 },
+    face(angle){heading=angle;tilt=.18;ready=true},
     get heading(){return heading},
     update(target, bearing, input, dt, response, flight = false, floor) {
       const gain = 1 - Math.exp(-response*dt)

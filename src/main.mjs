@@ -4,6 +4,7 @@ import {createRadio} from './art/radio.mjs'
 import {createWorld} from './surface/world.mjs'
 import {createTitle} from './art/title.mjs'
 import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
+import {maintenance} from './interface/maintenance.mjs'
 import {createTouch} from './interface/touch.mjs'
 import './interface/game.css'
 import './interface/hud.css'
@@ -60,16 +61,25 @@ function rows(items){
 }
 function open(name){
   modal=name
+  show('toast',false)
   controls.pause(true)
   touch.clear()
   const back=button('close','돌아가기','Esc')
-  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='maintenance')maintenance(world.work,world.nearShip())
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['이동 · 달리기','W A S D · Shift'],['시점 회전','마우스 드래그'],['점프 · 승하선','Space · F'],['목표 보기 · 채취와 수리','Q · E'],['기체 정비','M'],['낮과 밤 전환','T'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
   if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
 }
 function act(action){
   radio.unlock()
   radio.play('select')
+  if(action.startsWith('install-')||action.startsWith('find-')){
+    const [kind,id]=action.split('-')
+    close()
+    if(kind==='install'&&world.nearShip())world.work.install(id)
+    else {world.work.track(id);toast('루미가 필요한 재료를 표시합니다.')}
+    return
+  }
   switch(action){
     case 'settings':case 'guide':case 'pause':open(action);break
     case 'close':close();break
@@ -81,7 +91,7 @@ function act(action){
       if(modal==='settings')open('settings')
       break
     case 'start':case 'quick':
-      world??=createWorld({radio,tune})
+      world??=createWorld({radio,tune,open})
       world.reset()
       if(action==='quick'){act('skip');break}
       change('descent',title)

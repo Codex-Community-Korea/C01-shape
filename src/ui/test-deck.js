@@ -430,6 +430,10 @@ export function installTestDeck(initial, placeWreck) {
     if (!dialog) {
       dialog = picker();
       bind(dialog);
+      dialog.addEventListener('focusin', ({target}) => {
+        if (target.matches(':focus-visible') && !target.closest('header'))
+          target.scrollIntoView({block:'nearest'});
+      });
       dialog.oncancel = e => { e.preventDefault(); close(); };
       dialog.onclick = e => { if (e.target === dialog && !dialog.matches(':hover')) close(); };
     }
@@ -455,8 +459,9 @@ export function installTestDeck(initial, placeWreck) {
     G.input.endFrame();
     G.input.unlock();
     const selectedStage = dialog.querySelector('[data-current]') || dialog.querySelector('[data-stage]');
+    dialog.scrollTop = 0;
     selectedStage.focus({ preventScroll: true });
-    if (current?.stage.terra) selectedStage.scrollIntoView({block:'nearest'});
+    selectedStage.scrollIntoView({block:'nearest'});
   }
   // Capture before both the keyboard handler and the flight controls. The
   // Korean Mac keyboard labels the physical Backquote key with a won sign.

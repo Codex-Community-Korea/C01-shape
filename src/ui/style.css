@@ -212,7 +212,6 @@ button { font-family: var(--font); }
 .tab.on { border-color: rgba(95,243,255,0.6); }
 .col { min-width:0 }
 .helpWindow .pb, .craftWindow .pb, .mapWindow .pb { display:block; overflow:auto }
-.helpWindow .pb>.col { width:100% }
 .mapBody { display:flex; gap:24px; align-items:flex-start }
 .mapwrap canvas { max-width:100%; height:auto }
 .invgrid { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: 8px; }
@@ -665,8 +664,30 @@ body { word-break:keep-all; overflow-wrap:break-word }
 #hud.racing .selname { bottom:85px }
 #hud.driving .hotbar { display:none }
 .clicktoplay { top:auto; bottom:24%; animation:none; font-size:15px; max-width:84vw }
-.controls { display:grid; grid-template-columns:repeat(3,1fr); gap:30px }
-.controls h3 { color:var(--k-amber); margin:4px 0 16px }
+.helpWindow .guideNav {
+  flex:none; display:flex; gap:4px; padding:6px 14px; border-bottom:1px solid var(--k-seam);
+}
+.helpWindow .guideNav button {
+  flex:1; min-width:0; min-height:38px; border-radius:var(--action-corner); background:transparent;
+  border:1px solid transparent; color:var(--k-mute); font:650 14px var(--font); cursor:pointer;
+}
+.helpWindow .guideNav button:hover { color:var(--k-bone); border-color:var(--k-amber-d) }
+.helpWindow .guideNav button[aria-pressed=true] { background:var(--k-amber); color:#261705 }
+.helpWindow .guideNav button:focus-visible { outline:2px solid var(--k-bone); outline-offset:1px }
+.helpWindow .controls { display:block; word-break:keep-all }
+.helpWindow .controls [hidden] { display:none }
+.helpWindow .controls dl>div { break-inside:avoid }
+.helpWindow .controls dt { flex-shrink:0; max-width:43% }
+.helpWindow .controlNote { color:var(--k-mute); margin:12px 0 2px }
+@media(min-width:760px) {
+  .helpWindow .controls dl { columns:2; column-gap:36px }
+}
+@media(max-height:480px),(max-width:460px) {
+  .helpWindow .guideNav { padding:3px 8px; gap:2px }
+  .helpWindow .guideNav button { min-height:34px; padding:4px 0; font-size:13px }
+  .panel.helpWindow .pb { padding:6px 14px 13px }
+  .helpWindow .controls dl>div { padding:6px 0 }
+}
 .controls dl, .finish dl { margin:0; font-size:14px; line-height:1.5 }
 .controls dl div, .finish dl div { display:flex; justify-content:space-between; gap:10px; border-top:1px solid var(--k-seam2); padding:8px 0 }
 .controls dt, .finish dt { color:var(--k-mute) }
@@ -682,7 +703,6 @@ body { word-break:keep-all; overflow-wrap:break-word }
 .finish dl div { border-color:#ffffff42 }
 .finish .btns { margin-top:4vh; flex-wrap:wrap }
 @media(max-width:900px){
-  .controls { grid-template-columns:1fr; gap:18px }
   #chsel { grid-template-columns:1fr 1fr }
   #hud .objective { padding:7px 10px; top:12px; width:30vw }
   #hud .objective { right:12px }

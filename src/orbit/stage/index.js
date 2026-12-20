@@ -3,6 +3,7 @@ import { createRun } from './run.js';
 import { createStageEnemy } from './roster.js';
 import { createView } from './view.js';
 import { createHUD } from './hud.js';
+import { attachTouch } from './touch.js';
 
 const controls = new Set([
   'KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight',
@@ -22,12 +23,18 @@ export async function startStage(options) {
   document.body.append(root);
   const listeners = new AbortController();
   const keys = new Set();
-  let run, view, hud, frame, disposed = false;
+  let run, view, hud, frame, touch, mouseId, disposed = false;
+  function clearInput() {
+    keys.clear();
+    mouseId = null;
+    touch?.clear();
+  }
   function dispose() {
     if (disposed) return;
     disposed = true;
     cancelAnimationFrame(frame);
     listeners.abort();
+    clearInput();
     if (options.test) delete window.__stage;
     run?.dispose();
     hud?.dispose();
@@ -54,8 +61,19 @@ export async function startStage(options) {
     g.burst = view.burst;
     g.resetFX = view.resetFX;
     hud = createHUD(root, g, view);
+    let lastIdleDraw = -Infinity, phase = g.phase;
+    function syncControls() {
+      const next = g.paused ? 'paused' : g.phase;
+      if (next !== phase) {
+        clearInput();
+        phase = next;
+        lastIdleDraw = -Infinity;
+      }
+      touch?.update();
+    }
     function draw(dt = 0) {
       if (disposed) return;
+      syncControls();
       view.render(dt);
       hud.render();
     }
@@ -71,35 +89,52 @@ export async function startStage(options) {
     function bind(target, type, fn) {
       target.addEventListener(type, fn, { capture: true, signal: listeners.signal });
     }
+    function press(code) {
+      if (code === 'Escape' || (code === 'Enter' && g.phase === 'complete')) return finish();
+      G.audio?.init();
+      G.audio?.resume();
+      run.press(code);
+      syncControls();
+    }
     function input(e) {
       if (!controls.has(e.code)) return;
       // Releasing W while holding a shortcut modifier still ends thrust.
       if (e.type === 'keyup') keys.delete(e.code);
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest?.('[data-stage-touch] button') && ['Enter', 'Space'].includes(e.code)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.type === 'keyup' || e.repeat || disposed) return;
-      if (e.code === 'Escape' || (e.code === 'Enter' && g.phase === 'complete')) return finish();
-      keys.add(e.code);
-      G.audio?.init();
-      G.audio?.resume();
-      run.press(e.code);
+      if (!g.paused && g.phase === 'play') keys.add(e.code);
+      press(e.code);
     }
     handleKey = input;
     bind(window, 'keyup', input);
+    if (!manual) touch = attachTouch(root, g, bind, press);
+    const held = { has: code => keys.has(code) || touch?.has(code) };
     bind(root, 'pointerdown', e => {
-      if (!e.button) {
+      if (!e.button && !g.paused && g.phase === 'play') {
+        mouseId = e.pointerId;
         keys.add('Mouse0');
         G.audio?.init();
         G.audio?.resume();
       }
     });
-    bind(window, 'pointerup', () => keys.delete('Mouse0'));
-    bind(window, 'pointercancel', () => keys.delete('Mouse0'));
-    bind(window, 'blur', () => {
-      keys.clear();
+    function releaseMouse(e) {
+      if (mouseId === e.pointerId) {
+        keys.delete('Mouse0');
+        mouseId = null;
+      }
+    }
+    bind(window, 'pointerup', releaseMouse);
+    bind(window, 'pointercancel', releaseMouse);
+    function suspend() {
+      clearInput();
       if (!manual && g.phase === 'play') g.paused = true;
-    });
+      syncControls();
+    }
+    bind(window, 'blur', e => { if (e.target === window) suspend(); });
+    bind(document, 'visibilitychange', () => { if (document.hidden) suspend(); });
     if (options.test) {
       window.__stage = {
         g, draw, seek: run.seek,
@@ -111,7 +146,6 @@ export async function startStage(options) {
     }
     draw();
     let last = performance.now(), accumulator = 0;
-    let lastIdleDraw = -Infinity;
     bind(window, 'resize', () => { lastIdleDraw = -Infinity; });
     function loop(now) {
       if (disposed) return;
@@ -120,7 +154,8 @@ export async function startStage(options) {
       if (!document.hidden) {
         accumulator += dt;
         while (accumulator >= step) {
-          run.tick(step, keys);
+          run.tick(step, held);
+          touch?.afterTick();
           accumulator -= step;
         }
         // Keep the simulation clock intact. Refresh still frames occasionally

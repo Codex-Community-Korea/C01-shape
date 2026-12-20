@@ -5,6 +5,12 @@ import { stage2 } from './stage2.js'
 const cyan='#61fff1', white='#f5fdff', dim='#adc4d2', amber='#ffce78', pink='#ff779b'
 const glass='rgba(5,16,29,.83)', track='rgba(196,234,255,.20)'
 const routes=[null,stage1.sections,stage2.sections]
+const touchTips=[null,
+  ['화면 드래그로 이동 · 발사를 길게 눌러 연사',
+   '기울어진 기둥을 피하세요 · 무기 버튼으로 확산탄 선택',
+   '중장 개체를 조준하세요 · 무기 버튼으로 유도 미사일 선택'],
+  ['큰 암석은 두 번 갈라집니다 · 초록 고리 통과 시 배율 상승']
+]
 const names=['','화성 탈출','소행성대']
 const weapons=['기본 연사','확산탄','유도 미사일']
 const {min,max,PI,ceil,floor,sin}=Math
@@ -19,7 +25,7 @@ export function createHUD(root,g,view) {
   root.append(canvas)
   const c=canvas.getContext('2d')
   const p=new Vector3(), aim=new Vector3()
-  let w,h,mid,margin,compact,short
+  let w,h,sceneH,mid,margin,compact,short,touch
   function resize(){
     const width=root.clientWidth||innerWidth, height=root.clientHeight||innerHeight
     const ratio=min(devicePixelRatio,2)
@@ -29,13 +35,18 @@ export function createHUD(root,g,view) {
       canvas.height=Math.round(height*ratio)
     }
     w=width/scale
-    h=height/scale
+    // The camera projects onto the whole canvas, including the area behind
+    // the touch bar. Only the instrument and dialog layout has an inset.
+    sceneH=height/scale
+    touch=g.touchControls===true||g.touchHeight>0
+    const inset=touch ? clamp(g.touchHeight??50,0,height) : 0
+    h=(height-inset)/scale
     mid=w/2
     compact=w<760
     short=h<530
     margin=compact||short ? 13 : 28
-    c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0)
-    c.clearRect(0,0,w,h)
+    c.setTransform(canvas.width/w,0,0,canvas.height/sceneH,0,0)
+    c.clearRect(0,0,w,sceneH)
     c.textBaseline='middle'
     c.lineJoin='round'
   }
@@ -128,7 +139,7 @@ export function createHUD(root,g,view) {
     const low=hull<=.3, right=w-margin
     const small=compact||short
     const len=min(219,mid-margin-11)
-    const y=h-(small?73:82)
+    const y=h-(touch?52:small?73:82)
     const x=right-len
     rect(0,y-61,w,h-y+61,fade(0,h,0,y-61,.97))
     text('선체',margin,y,14,dim)
@@ -139,7 +150,8 @@ export function createHUD(root,g,view) {
     text('대시  '+dash,margin+len,y+35,13,dash==='준비'?white:amber,'right')
 
     const ammo=g.weapon===2?' ×'+g.ammo:g.weapon===1?(g.pod?' · 3발':' · 5발'):''
-    text((g.weapon+1)+'  '+weapons[g.weapon]+ammo,right,y,small?15:18,
+    const slot=touch?'':(g.weapon+1)+'  '
+    text(slot+weapons[g.weapon]+ammo,right,y,small?15:18,
       g.weapon===2&&!g.ammo?pink:white,'right',len)
     bar(x,y+13,len,6,g.energy/100,amber,10)
     text('에너지  '+floor(g.energy),x,y+35,14,amber)
@@ -149,6 +161,10 @@ export function createHUD(root,g,view) {
     if (g.damage.engine>=.75) loss.push('엔진 고장')
     if (g.pod) loss.push('포드 파손')
     if(loss.length) text(loss.join('  ·  '),margin,y-24,13,pink,'left',len)
+    if(touch){
+      if(x-mid>=70&&!g.warning?.edge)text('드래그로 이동',mid,y+29,14,dim,'center',126)
+      return
+    }
     const controls=compact ? 'WASD 이동   Space 발사   Q/E 무기   Shift 대시   P 정지   Esc 나가기'
       : 'WASD / 방향키  이동      Space / 클릭  발사      Q E / 1 2 3  무기      Shift  대시      P  일시정지      Esc  나가기'
     text(controls,mid,h-(small?14:20),small?12:13,dim,'center',w-2*margin,600)
@@ -156,7 +172,7 @@ export function createHUD(root,g,view) {
   function alertEdge(edge) {
     c.save()
     if(edge==='bottom') {
-      c.translate(0,h)
+      c.translate(0,touch&&w<570?h-56:h)
       c.rotate(-PI/2)
     } else if(edge==='right') {
       c.translate(w,0)
@@ -179,7 +195,8 @@ export function createHUD(root,g,view) {
     const warning=g.warning?.left>0 ? g.warning : null
     if (warning?.edge) alertEdge(warning.edge)
     const intro=g.section && g.t-g.section.at<5 && !g.boss
-    const title=warning?.text||(intro?g.section.hint:'')
+    const tip=intro&&touch&&touchTips[g.stage]?.[routes[g.stage].indexOf(g.section)]
+    const title=warning?.text||tip||(intro?g.section.hint:'')
     if (!title) return
     c.font='700 15px Arial, "Malgun Gothic", sans-serif'
     const len=min(w-2*margin,c.measureText(title).width+42)
@@ -208,8 +225,10 @@ export function createHUD(root,g,view) {
       p.project(view.camera)
       if(Math.abs(p.x)>1 || Math.abs(p.z)>1) continue
       const x=clamp((1+p.x)*mid,64,w-64)
-      let y=clamp((1-p.y)*h*.5-17,top+29,h-125)
+      const limit=h-(touch?98:125)
+      let y=clamp((1-p.y)*sceneH*.5-17,top+29,limit)
       for(const [x0,y0] of labels) if(Math.abs(x-x0)<122 && Math.abs(y-y0)<24) y=y0+25
+      if(touch&&(y>limit||y<top+29))continue
       labels.push([x,y])
       rect(x-56,y-10,112,20,glass)
       text(label,x,y,12,white,'center',105)
@@ -218,7 +237,7 @@ export function createHUD(root,g,view) {
     aim.copy(g.p)
     aim.z-=40
     aim.project(view.camera)
-    const x=(1+aim.x)*mid, y=(1-aim.y)*h/2
+    const x=(1+aim.x)*mid, y=(1-aim.y)*sceneH/2
     const tone=aligned?amber:cyan, r=aligned?14:18
     c.save()
     c.translate(x,y)
@@ -254,7 +273,8 @@ export function createHUD(root,g,view) {
       return
     }
     const service=phase==='service', lost=phase==='lost', paused=phase==='paused'
-    const size=service?246:207, y=(h-size)/2
+    const size=touch ? min(h-12,service?206:162) : service?246:207
+    const y=(h-size)/2
     const len=min(w-2*margin,536), x=mid-len/2, accent=lost?pink:cyan
     rect(0,0,w,h,'rgba(2,9,19,.37)')
     rect(x,y,len,size,glass)
@@ -263,6 +283,14 @@ export function createHUD(root,g,view) {
     text(title,mid,y+45,29,accent,'center',len-32)
     const detail=lost?(g.reason||'선체 파손'):paused?names[g.stage]+'  /  '+g.section.name:summary
     text(detail,mid,y+92,17,white,'center',len-32)
+    if(touch){
+      const tip=service?'수리는 기체 복구 · 강화는 무기 공격력 증가':
+        paused?'드래그로 이동 · 발사를 길게 눌러 연사':
+        lost?'재도전하면 현재 구간부터 다시 시작합니다':'복귀를 눌러 비행을 마치세요'
+      text(tip,mid,y+130,15,cyan,'center',len-32)
+      if(service)text(g.score>=300?'하나 선택 · 300점 사용':'정비에 300점이 필요합니다',mid,y+168,15,amber,'center',len-32)
+      return
+    }
     if (service) {
       text('1  선체 수리       2  무기 강화',mid,y+139,18,g.score>=300?white:dim,'center',len-24)
       text(g.score>=300?'한 가지 선택 · 300점 사용':'정비에 300점이 필요합니다',mid,y+170,14,amber,'center',len-24)
@@ -273,7 +301,7 @@ export function createHUD(root,g,view) {
   }
   function render(){
     resize()
-    if(g.phase==='play') {
+    if(g.phase==='play'&&!(touch&&g.paused)) {
       const top=header()
       resources()
       aimAndLabels(top)

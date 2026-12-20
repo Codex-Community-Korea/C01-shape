@@ -1,27 +1,36 @@
+@import './title-screen.css';
 /* Still from the flight sky. No WebGL context or second scene during boot. */
 #loading {
   position:fixed; inset:0; z-index:10000; overflow:hidden;
-  display:flex; align-items:center; padding:5vh 8vw;
+  display:flex; align-items:center; padding:5vh 6.8vw;
   background:#050608; color:var(--k-bone); transition:opacity .25s ease-out;
 }
 #loading .approach {
   position:absolute; inset:0;
-  background:linear-gradient(90deg, #090c11a8, #0b0d130f 56%, transparent),
+  background:radial-gradient(ellipse at 84% 47%,#ff631014,transparent 63%),
+    linear-gradient(90deg, #060d19f2, #0d172428 56%, transparent),
     linear-gradient(0deg,#080a0d54,transparent 35%),
     url('./approach.webp') center / cover no-repeat;
 }
 #loading .loadPanel { position:relative; width:fit-content; max-width:100% }
-#loading .insignia {
-  display:flex; align-items:center; gap:.65em; margin-left:.2em;
-  font:italic 800 clamp(16px,1.4vw,23px)/1 var(--disp); letter-spacing:.14em;
-}
 #loading .insignia svg { height:1.05em; fill:#ff8346 }
-#loading .logo {
-  font:italic 900 min(11.5vw,20vh)/.96 var(--disp); letter-spacing:-.02em;
-  margin:.1em 0 .42em -.035em; width:max-content;
+body #loading .logo { margin-bottom:.38em; width:max-content }
+#loading .approach::before, #loading .approach::after {
+  content:""; position:absolute; width:66%; height:26%; top:37%; left:50%;
+  border-radius:50%; transform:rotate(-35deg);
 }
+#loading .approach::before {
+  border:1px solid #ffe7d158;
+  box-shadow:0 0 28px #ff8f4212,inset 0 0 28px #ff8f420a;
+}
+#loading .approach::after {
+  background:radial-gradient(circle at 0 50%,white 0 2px,#ffac70 3px 4px,#ff752e52 6px,transparent 21px);
+  animation:beacon 2.4s ease-in-out infinite alternate;
+}
+@keyframes beacon { to { opacity:.45 } }
 #loading .bar {
-  position:relative; width:100%; height:5px; overflow:hidden; transform:skewX(-22deg);
+  position:relative; width:100%; height:8px;
+  mask-image:repeating-linear-gradient(90deg,black 0 calc(5% - 2px),transparent calc(5% - 2px) 5%); overflow:hidden; transform:skewX(-22deg);
   background:rgba(248,238,221,.22);
 }
 #loading .bar i {
@@ -50,18 +59,20 @@
 #loadretry:focus-visible { outline:3px solid white; outline-offset:4px }
 @media (max-aspect-ratio: 11/10) {
   #loading { align-items:flex-end; padding-block:12vh }
-  #loading .logo { font-size:21vw }
+  body #loading .logo { font-size:min(21vw,15vh) }
+  #loading .approach::before, #loading .approach::after { width:113%; height:19%; top:18%; left:24% }
   #loading .loadPanel { width:100% }
   #loading .approach {
-    background-position:center,center,59% top;
+    background-position:center,center,center,70% top;
     mask-image:linear-gradient(#000 30%,#0003 75%,transparent);
   }
 }
 @media (max-height:420px) and (min-aspect-ratio:11/10) {
-  #loading .logo { margin-block:.09em .24em; font-size:min(12vw,29vh) }
+  body #loading .logo { margin-block:.09em .24em; font-size:min(12vw,29vh) }
   #loading .loadStatus { margin-top:8px; font-size:15px }
 }
 @media (prefers-reduced-motion:reduce) {
   #loading, #loading .bar i { transition:none }
+  #loading .approach::after { animation:none }
   #loading .bar:after { animation:none; display:none }
 }

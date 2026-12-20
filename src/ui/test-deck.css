@@ -243,3 +243,23 @@ body.testFilm:has(#testBar) #ui .overlay { padding:8px 0 }
   #testDeck .showcase small { display:inline; margin-left:6px }
   #testDeck .destinations button { min-height:40px; font-size:13px }
 }
+@media (max-width:720px), (max-height:760px) {
+  #testDeck[aria-labelledby=testHeading][open] {
+    padding-top:0;
+    scroll-padding-block:58px 6px;
+    overscroll-behavior:contain;
+  }
+  #testDeck[aria-labelledby=testHeading] header {
+    position:sticky;
+    top:0;
+    z-index:1;
+    margin-inline:-5px;
+    padding:6px 5px;
+    background:var(--window-skin),#17212b;
+  }
+  #testDeck[aria-labelledby=testHeading] [data-close] { min-height:40px }
+}
+@media (min-width:550px) and (max-width:720px) and (max-height:440px) {
+  #testDeck .testShips { grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px }
+  #testDeck .testShips span { font-size:14px; padding-block:4px; letter-spacing:.02em }
+}

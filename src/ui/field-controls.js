@@ -134,7 +134,7 @@ export function fieldControls(ui) {
     if (!input.touchMode) input.setTouchMode(true);
     return true;
   };
-  const release = bindFieldGestures({input, stick, pad, canvas:input.canvas, active:activate});
+  const release = bindFieldGestures({input, stick, pad, bar, canvas:input.canvas, active:activate});
   function hide() {
     if (!showing) return;
     showing = false;
@@ -191,6 +191,8 @@ export function fieldControls(ui) {
       kind === 'block' ? '설치' : '사용';
     if (G.routeAtlas && !G.testMode) survey ??= hud.querySelector('#surveyJob');
     const job = survey && !survey.hidden && survey.surveyKey;
+    // A seabed measurement requires holding both Dive and Survey to stay grounded.
+    const diveJob = job && p.swimming && !building && !braking;
     action(jump,'Space',braking ? '제동' : p.swimming ? '상승' : '점프');
     if (farming) {
       const b = farm.target;
@@ -200,12 +202,13 @@ export function fieldControls(ui) {
       action(use,'Slash','작물 변경');
     } else {
       action(fire,riding ? 'KeyQ' : '0',riding ? '시추' : building ? '건설' : primary);
-      action(use,building || braking ? 'KeyR' : 'KeyF',building ? '회전' : braking ? '하차' : '이용');
+      if (diveJob) action(use,'KeyL','조사');
+      else action(use,building || braking ? 'KeyR' : 'KeyF',building ? '회전' : braking ? '하차' : '이용');
     }
     action(menu,building ? 'KeyB' : riding ? 'KeyT' : 'KeyE',
       building ? '취소' : riding ? '탐사' : ui.quickCraft ? '가방' : '루미');
     if (farming) action(aux, 'Comma', '농사 종료');
-    else if (job && !building) action(aux, 'KeyL', '조사');
+    else if (job && !building && !diveJob) action(aux, 'KeyL', '조사');
     else if (building) action(aux, 'ShiftLeft', '연속');
     else if (riding || board) action(aux, 'KeyM', '지도');
     else if (p.swimming) action(aux, 'KeyZ', '잠수');
@@ -220,5 +223,5 @@ export function fieldControls(ui) {
       ui.slots[lastSlot]?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
   }
-  return {update,hide};
+  return {update,hide,get diveJob(){ return use.dataset.key === 'KeyL'; }};
 }

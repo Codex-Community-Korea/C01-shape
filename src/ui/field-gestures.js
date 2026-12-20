@@ -1,7 +1,7 @@
 const control = '[data-key],[data-mouse]';
 const direct = e => e.pointerType === 'touch' || e.pointerType === 'pen';
 
-export function bindFieldGestures({ input, stick, pad, canvas, active }) {
+export function bindFieldGestures({ input, stick, pad, bar, canvas, active }) {
   const knob = stick.querySelector('.knob');
   const aux = pad.querySelector('.fieldAux');
   const pointers = new Map();
@@ -44,7 +44,12 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     // it acts like a finger, including on hybrid laptops and tablets.
     if (e.currentTarget === canvas && !direct(e)) return;
     if (e.button !== 0 || pointers.has(e.pointerId)) return;
-    const el = e.currentTarget === pad ? e.target.closest(control) : e.currentTarget;
+    // Browsers may skip click for a second finger while the first holds the stick or dives.
+    const secondary = e.pointerType === 'touch' && !e.isPrimary;
+    const tap = secondary && (e.currentTarget === bar ? e.target.closest('.slot') :
+      e.currentTarget === pad && e.target.closest('.fieldMore,.fieldPause'));
+    const el = e.currentTarget === pad ? tap || e.target.closest(control) :
+      e.currentTarget === bar ? tap : e.currentTarget;
     if (!el || el.disabled || !active()) return;
     e.preventDefault();
     if (el === stick) {
@@ -55,7 +60,8 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     el.setPointerCapture(e.pointerId);
     if (el === canvas) return;
     el.classList.add('held');
-    if (el === stick) {
+    if (tap) p.tap = true;
+    else if (el === stick) {
       const rect = stick.getBoundingClientRect();
       p.x = rect.left + rect.width / 2;
       p.y = rect.top + rect.height / 2;
@@ -73,6 +79,7 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     if (!p) return;
     if (!active()) return release();
     e.preventDefault();
+    if (p.tap && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) p.tap = false;
     if (p.el === stick) steer(p, e);
     if (p.el === canvas) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -102,7 +109,13 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     reset(p.el, id);
     sync();
   }
-  function end(e) { finish(e.pointerId); }
+  function end(e) {
+    const p = pointers.get(e.pointerId);
+    finish(e.pointerId);
+    if (p?.tap && e.type === 'pointerup' && p.el.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+      p.el.click();
+    }
+  }
 
   function release() {
     const previous = [...pointers];
@@ -148,6 +161,8 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     finish('click');
   });
 
+  // Native taps and horizontal scrolling still own primary belt gestures.
+  bar.addEventListener('pointerdown', start);
   for (const el of [stick, pad, canvas]) {
     el.addEventListener('pointerdown', start);
     el.addEventListener('click', e => {

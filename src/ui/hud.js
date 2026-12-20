@@ -577,19 +577,22 @@ export class UI {
     if((miningGoal || prog>0) && !crate)ptxt=null;
     if(G.rally && !pin.hidden && !P.lookBuilding && interactive && wp?.key && !crate)ptxt=null;
     if (interactive && !ptxt && !P.swimming && !miningGoal && !prog) ptxt = G.wildlife?.hint;
-    if (P.swimming && interactive) {
-      if (P.submerged && P.lowO2) ptxt = '<b>Space</b>수면으로' + (G.inv.available('o2can') ? '　<b>E</b>산소통' : '');
-      else if (!ptxt && !prog && (!P.submerged || P.diveTime < 4)) {
-        ptxt = needsDive(P,this.trackedDeposit) ? '<b>Z</b>길게 눌러 잠수' : '<b>Space</b>수면으로　<b>Z</b>잠수';
-      }
-    }
-    if (interactive && rover && !prog) {
-      if (P.boarding) ptxt = '수상 보드 · '+Math.round(P.speed*3.6)+' km/h　<b>Shift</b>가속　<b>Space</b>제동　<b>R</b>내리기';
-      else if (!rover.nearby && canLaunchBoard(P,G.water.level) && (!ptxt || P.swimming))
-        ptxt = '<b>R</b>수상 보드　<b>Space</b>수면으로　<b>Z</b>잠수';
+    if (interactive && rover && !prog && P.boarding) {
+      ptxt = '수상 보드 · '+Math.round(P.speed*3.6)+' km/h　<b>Shift</b>가속　<b>Space</b>제동　<b>R</b>내리기';
+    } else if (interactive && P.swimming && P.submerged && P.lowO2) {
+      ptxt = '<b>Space</b>수면으로' + (G.inv.available('o2can') ? '　<b>E</b>산소통' : '');
+    } else if (interactive && !ptxt && !prog) {
+      // Keep the drill or interaction cue at the surface. Wading has no dive input.
+      const swim = '<b>Space</b>수면으로　<b>Z</b>잠수';
+      if (P.swimming && needsDive(P,this.trackedDeposit)) ptxt = '<b>Z</b>길게 눌러 잠수';
+      else if (rover && !rover.nearby && canLaunchBoard(P,G.water.level))
+        ptxt = '<b>R</b>수상 보드' + (P.swimming ? '　'+swim : '');
+      else if (P.swimming && (!P.submerged || P.diveTime < 4)) ptxt = swim;
     }
     if(interactive && walkingFarm()?.enabled) ptxt=G.buildings.farm.prompt;
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
+    if (P.swimming && G.input.touchMode && this.field?.diveJob && ptxt?.startsWith('<b>F</b>'))
+      ptxt = ptxt.replace('<b>F</b>', '<b>더보기 → 이용</b>');
     pr.classList.toggle('hidden', !ptxt);
     if (ptxt && (pr.dataset.hint !== ptxt || this.promptTouch !== G.input.touchMode ||
         (G.input.touchMode && this.promptSwim !== P.swimming))) {
@@ -753,9 +756,10 @@ export class UI {
       this.closeAll(false);this.hud(false);G.input.unlock();
       const secs=Math.floor(G.stats.playTime);
       const demo=G.testDeck?.demo;
-      this.deathEl=h('div','death missionLost',`<div id="lostTitle" class="t">${demo?'데모 종료':'원정 종료'}</div>
-        <div id="lostReason" class="s">${G.player.o2<=0?'산소 고갈':'슈트 파손'}　·　${G.rally?G.rally.objective().title:'CH '+(G.quests.ci+1)}　·　${Math.floor(secs/60)}분 ${secs%60}초</div>
-        <div id="lostSave" class="s">${demo?'데모는 저장되지 않습니다.':G.testMode?'테스트가 끝났습니다. 일반 원정 기록은 그대로 유지됩니다.':G.save.has()?'마지막 저장 기록에서 다시 도전할 수 있습니다.':'저장된 기록이 없습니다.'}</div>
+      const preview=!demo && !G.testMode && G.noSave && G.showcase;
+      this.deathEl=h('div','death missionLost',`<div id="lostTitle" class="t">${demo?'데모 종료':preview?'챕터 시연 종료':'원정 종료'}</div>
+        <div id="lostReason" class="s">${G.player.o2<=0?'산소 고갈':'슈트 파손'}　·　${G.rally?G.rally.objective().title:'CH '+(preview || G.quests.ci+1)}　·　${Math.floor(secs/60)}분 ${secs%60}초</div>
+        <div id="lostSave" class="s">${demo?'데모는 저장되지 않습니다.':G.testMode?'테스트가 끝났습니다. 일반 원정 기록은 그대로 유지됩니다.':preview?'시연 진행은 저장되지 않습니다. 타이틀에서 ‘챕터 선택’으로 다시 시작하세요.':G.save.has()?'마지막 저장 기록에서 다시 도전할 수 있습니다.':'저장된 기록이 없습니다.'}</div>
         <button class="btn gold big">${demo?'이 구간 다시 시작':G.testMode?'이 지점에서 다시 테스트':'타이틀로 돌아가기'}</button>`);
       this.deathEl.setAttribute('role','dialog');
       this.deathEl.setAttribute('aria-labelledby','lostTitle');

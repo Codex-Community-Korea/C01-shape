@@ -188,13 +188,30 @@ button { font-family: var(--font); }
 .chapter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; animation: chap 3.8s ease-in-out forwards; }
 .chapter .n { font-family: var(--disp); letter-spacing: 1px; font-size: 16px; }
 .chapter .name { margin-top: 10px; }
-.chapter .sub { font-size: 18px; letter-spacing: 1px; margin-top: 12px; opacity: .85; }
-.chapter .line { width: 0; height: 2px; margin-top: 18px; background: var(--k-amber); animation: line 3.8s ease-out forwards; }
+.chapter .sub { text-align: center; font-size: min(18px, 4.5vw); letter-spacing: 1px; margin-top: 12px; opacity: .85; }
+.chapter .line { width: 0; max-width: 90vw; height: 2px; margin-top: 18px; background: var(--k-amber); animation: line 3.8s ease-out forwards; }
 @keyframes chap { 0% { opacity: 0; transform: scale(1.04); } 15% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes line { 30% { width: 520px; } 100% { width: 620px; } }
-.chapdone { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; animation: chap 4.5s ease-in-out forwards; }
-.chapdone .t { font-family: var(--disp); font-size: 42px; font-weight: 900; letter-spacing: 1px; color: var(--k-bone); }
+/* Centre with the inset so the chap scale animation cannot move the title sideways. */
+.chapdone { position: absolute; inset: 30% 0 auto; text-align: center; animation: chap 4.5s ease-in-out forwards; }
+.chapdone .t { font-family: var(--disp); font-size: min(42px, 5.5vw); font-weight: 900; letter-spacing: 1px; color: var(--k-bone); }
 .chapdone .s { margin-top: 8px; font-size: 16px; letter-spacing: 1px; }
+#ui:has(> .overlay, > .death) > :is(.chapter,.chapdone) { visibility:hidden }
+
+/* Use the empty objective slot between steps, clear of the controls and dialogue. */
+@media (width < 920px), (height < 540px) {
+  #hud.touchField:not(.driving):has(#obj.hidden) ~ :is(.chapter,.chapdone) {
+    inset:8px 8px auto auto; width:min(270px,50vw - 34px);
+    flex-flow:row wrap; gap:2px 6px; padding:5px 7px; text-align:center;
+    background:#0c171fed; border-top:2px solid var(--k-amber); border-radius:10px;
+    & :is(.n,.t) { font-size:11px; line-height:14px; letter-spacing:.3px; color:var(--k-amber) }
+    & :is(.name,.s) { font-size:16px; line-height:20px; letter-spacing:0; margin:0 }
+    & .line { display:none }
+    & .sub { width:100%; margin:0; font-size:12px; line-height:15px; letter-spacing:0; word-break:keep-all }
+    @media (width < 500px) and (height >= 460px) { top:93px; width:calc(100vw - 16px) }
+    @media (width < 408px) and (height < 460px) { body:has(#testBar) & { top:54px } }
+  }
+}
 
 .ghost {
   position:absolute; bottom:100px; left:50%; transform:translateX(-50%);
@@ -304,7 +321,7 @@ body.freecursor #game { cursor: crosshair; }
 .compass { border-radius: var(--action-corner); background: linear-gradient(90deg,transparent,#090909b3 20%,#090909b3 80%,transparent); border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
 .compass .tick { font-size: 13px; font-style: italic; }
 .chapter .n, .cinetext .t, .alert .t, .bossbar .name { font-family: var(--disp); font-style: italic; font-weight: 800; }
-.chapter .name { font-family: var(--disp); font-style: italic; font-weight: 800; letter-spacing: 1px; font-size: 76px; }
+.chapter .name { font-family: var(--disp); font-style: italic; font-weight: 800; letter-spacing: 1px; font-size: min(76px, 15vw, 16vh); }
 .crosshair::before, .crosshair::after { background: rgba(255, 255, 255, 0.85); }
 
 /* journey preview */

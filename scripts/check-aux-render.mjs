@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { makeEarthCrew } from '../src/orbit/earth-crew.js';
 import { orbitSize } from '../src/orbit/render-budget.mjs';
-import { previewRatio } from '../src/ui/kite-preview.js';
+import { kitePreview, previewRatio } from '../src/ui/kite-preview.js';
 
 test('귀환 승무원은 화면 밖이나 정지 중에 행렬을 다시 쓰지 않고 되감기를 지원한다', () => {
   const root=new T.Group(), update=makeEarthCrew(root);
@@ -42,6 +42,55 @@ test('KITE scales only the 3D preview and keeps regular screens sharp', () => {
   assert.equal(previewRatio(480,320,2,false),2);
   assert.equal(previewRatio(480,320,1,false),1.5);
   assert.equal(previewRatio(4096,256,3,false,2048),.5);
+});
+
+test('정비창 복귀 시 남아 있는 기체를 재사용하고 메모리가 회수되면 다시 조립한다', async t => {
+  class Observer { observe(){} disconnect(){} }
+  let frame,loads=0,releases=0,losses=0;
+  const mocks={
+    window:{matchMedia:()=>({matches:true})},
+    MutationObserver:Observer,ResizeObserver:Observer,IntersectionObserver:Observer,
+    requestAnimationFrame(fn){frame=fn;return 1;},cancelAnimationFrame(){}
+  };
+  for(const [key,value] of Object.entries(mocks)){
+    const prior=Object.getOwnPropertyDescriptor(globalThis,key);
+    t.after(()=>{if(prior)Object.defineProperty(globalThis,key,prior);else delete globalThis[key];});
+    globalThis[key]=value;
+  }
+  const paint=new T.Texture();
+  const loadHull=async()=>{
+    loads++;
+    const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial({map:paint}));
+    mesh.geometry.addEventListener('dispose',()=>releases++);
+    return mesh;
+  };
+  const studioLight=()=>new T.CompressedCubeTexture([{width:1,height:1}]);
+  async function visit(view){
+    const canvas=Object.assign(new EventTarget(),{clientWidth:320,clientHeight:180});
+    const host={isConnected:true,dataset:{},closest:()=>({}),querySelectorAll:()=>[],
+      querySelector:key=>key==='canvas'?canvas:null};
+    const createRenderer=()=>({setSize(){},render(){},dispose(){},forceContextLoss(){losses++;}});
+    frame=null;
+    const update=kitePreview(host,{levels:{}},{loadHull,studioLight,createRenderer,view});
+    await Promise.resolve();
+    frame(100);
+    assert.equal(host.dataset.ready,'true');
+    return update.suspend();
+  }
+  const pose={yaw:-.87,pitch:.44,spinning:false,manual:true};
+  const first=await visit(pose);
+  assert.ok(first.hullRef instanceof WeakRef);
+  const hull=first.hullRef.deref();
+  assert.equal(hull.parent,null);
+  assert.notEqual(hull.material.map,paint);
+  const second=await visit(first);
+  assert.equal(second.hullRef.deref(),hull);
+  assert.deepEqual([loads,releases,losses],[1,2,2]);
+  const rebuilt=await visit({...second,hullRef:{deref:()=>undefined}});
+  for (const view of [first,second,rebuilt]) {
+    for (const [key,value] of Object.entries(pose)) assert.equal(view[key],value,key);
+  }
+  assert.deepEqual([loads,releases,losses],[2,3,3]);
 });
 
 test('cockpit flight scales its render buffers independently of the aiming HUD', () => {

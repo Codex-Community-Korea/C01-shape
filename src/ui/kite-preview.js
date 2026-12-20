@@ -240,7 +240,7 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
     }catch{fallback();}
   }
   async function mount(){
-    const hull=await loadHull(0);
+    const hull=await (view.hullRef?.deref() ?? loadHull(0));
     isolatePaint(hull);
     if(stopped||!host.isConnected){release(hull);dispose();return;}
     scene.add(rig);
@@ -258,11 +258,15 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
     scene.add(new T.HemisphereLight(0xbcdcff,0x554455,.66));
     resize.observe(canvas);visibility.observe(canvas);update(highlight);
   }
-  // The guide can restore this workshop. Keep only the camera state while it is open.
+  // Release GPU resources as usual. A quick return can reuse the private CPU
+  // mesh without keeping it alive under memory pressure or retaining the rig.
   update.suspend=()=>{
     if(stopped)return;
     dispose();
-    return {yaw,pitch,spinning,manual};
+    const hull=rig.children[0];
+    hull?.removeFromParent();
+    const hullRef=hull && typeof WeakRef==='function' ? new WeakRef(hull) : undefined;
+    return {yaw,pitch,spinning,manual,hullRef};
   };
   watch.observe(host.closest('.overlay').parentNode,{childList:true});
   mount().catch(fallback);

@@ -626,6 +626,13 @@
 .facilityDetails .statline { gap:5px 10px; flex-wrap:wrap }
 .facilityDetails .btn { min-height:40px; max-width:100%; white-space:normal }
 .facilityDetails .parts { overflow:visible; padding:0 }
+.launchReady h3 { margin-bottom:5px }
+.launchReady .launchSummary { color:var(--k-lumi); font-size:14px }
+.launchReady .parts { margin-top:16px }
+.launchReady > .btn { min-height:44px }
+@media (max-width:539px) {
+  .launchWindow .launchReady { grid-row:1 }
+}
 .facilityDetails .part {
   display:grid; align-items:center; grid-template-columns:minmax(0,1fr) auto;
   gap:4px 10px; scroll-margin:5px;

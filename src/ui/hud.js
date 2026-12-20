@@ -760,6 +760,8 @@ export class UI {
   ghostHint(type) {
     const g = this.q('#ghost');
     if (!type) { g.classList.add('hidden'); return; }
+    // A preview can also start outside the build menu.
+    this.buildCat = BUILDINGS[type].cat;
     g.classList.remove('hidden');
     g.innerHTML = `<div class="planning"><b>${BUILDINGS[type].name}</b><span class="st"></span></div>
       <div class="buildKeys"><span><kbd>클릭</kbd> 건설</span><span><kbd>R</kbd> 회전</span><span><kbd>B</kbd> 취소</span><span><kbd>Shift</kbd> 연속 건설</span></div>`;
@@ -1134,6 +1136,7 @@ export class UI {
       effTxt = Math.floor(supply * 1000) / 10 + '%';
     }
     let status = b.status, description = d.prod ? '기본 성능 · ' + d.desc : d.desc;
+    if (b.type === 'launchpad') description = '기체의 부품과 연료를 점검하고 발사를 준비합니다.';
     const beacon = b.type === 'comet' && !b.used && !G.events?.comet;
     if (b.fateOff) status = '일시 정지';
     else if (b.damaged) {
@@ -1244,7 +1247,9 @@ export class UI {
     if (b.type === 'launchpad') body.appendChild(this.shipPanel(b));
     if (b.type === 'lab') body.appendChild(h('div', 'col', `<h3 style="margin-top:0">연구 해금</h3><div class="hint" style="font-size:14px;opacity:.85">${G.input.touchMode?(this.quickCraft?'가방':'루미 → 제작과 가방'):'제작(E)'} → 장비 탭에서 고급 장비를 만들 수 있어요.<br><br>· 드릴 Mk.III — 3×3 범위 채굴<br>· 블래스터 Mk.II — 3연발 확산탄<br>· 강화 슈트 — 최대 체력 160<br>· 제트팩 부스터 — 연료 효율 ×2</div>`));
     const windowClass=single?'facilityWindow':b.type==='lab'?'labWindow':'launchWindow';
-    this.open('building', this.panel(single ? '시설 점검' : d.name, body, windowClass));
+    const panel = this.panel(single ? '시설 점검' : d.name, body, windowClass);
+    panel.reopenBuilding = () => this.openBuilding(b, selectedPart);
+    this.open('building', panel);
     if (selectedPart) {
       // Restoring a different repair or ending would spend the next Enter
       // on an action the player hasn't chosen.
@@ -1296,7 +1301,9 @@ export class UI {
       };
       pane.querySelector('.repair-action').appendChild(repair);
     }
-    this.open('building',this.panel(callsign()+'　/　기체 점검',pane,'repair-window'));
+    const panel=this.panel(callsign()+'　/　기체 점검',pane,'repair-window');
+    panel.reopenBuilding=()=>this.repairPanel(returning);
+    this.open('building',panel);
     if (returning) {
       const repair = pane.querySelector('.repair-action .gold:enabled');
       repair?.focus({preventScroll:true});
@@ -1329,9 +1336,15 @@ export class UI {
     const fb = h('button', 'btn', '주입'); fb.disabled = s.fuel >= SHIP_FUEL || !G.inv.available('fuel');
     fb.onclick = () => { const n = Math.min(SHIP_FUEL - s.fuel, G.inv.available('fuel')); if (!n || !G.inv.remove('fuel', n)) return; s.fuel += n; G.audio.play('craft'); this.openBuilding(b,'fuel'); };
     frow.appendChild(fb); parts.appendChild(frow);
-    col.appendChild(parts);
     const go = h('button', 'btn gold big', IC.rocket + ' 탑승 및 발사');
     const ready = allParts && s.fuel >= SHIP_FUEL && has('siege_done') && !b.damaged;
+    // Once the ship can depart, put both choices before the completed repair log.
+    // Keep all rows for inspection and for focus after the final repair or refuel.
+    if (ready) {
+      col.classList.add('launchReady');
+      col.firstElementChild.textContent = callsign() + '　/　발사 준비 완료';
+      col.appendChild(h('div', 'launchSummary', `부품 ${SHIP_PARTS.length}개 복구 · 연료 ${s.fuel} / ${SHIP_FUEL}`));
+    } else col.appendChild(parts);
     go.disabled = !ready; go.style.marginTop = '14px';
     go.title = ready ? '' : '모든 부품 + 연료 + 발사 카운트다운 방어가 필요해요';
     go.onclick = () => { this.closeAll(false); G.cine.ending(); };
@@ -1341,7 +1354,8 @@ export class UI {
     stay.title = '기체를 두고, 이 별의 첫 주민이 됩니다 (다른 결말)';
     stay.onclick = () => { this.closeAll(false); G.fate.finish(G.fate.peaceful() ? 'peace' : 'stay'); };
     col.appendChild(stay);
-    if (!ready) col.appendChild(h('div', 'hint', allParts && s.fuel >= SHIP_FUEL ? '발사 카운트다운을 버텨내면 탑승할 수 있어요.' : '다섯 부위를 수리하고 연료를 채우세요.'));
+    if (ready) col.appendChild(parts);
+    else col.appendChild(h('div', 'hint', allParts && s.fuel >= SHIP_FUEL ? '발사 카운트다운을 버텨내면 탑승할 수 있어요.' : '다섯 부위를 수리하고 연료를 채우세요.'));
     return col;
   }
   earthCall() {
@@ -1724,17 +1738,21 @@ export class UI {
     const name=this.overlayName;
     const fieldPages=['craft','map','build','journey','expedition','fieldActions','lumi'];
     const workshop=name==='building' && G.rally && this.navigation.panel?.matches('.raceWindow');
-    if (G.mode==='play' && !G.paused && (fieldPages.includes(name) || workshop)) {
+    const reopen=name==='building' && this.navigation.panel?.reopenBuilding;
+    if (G.mode==='play' && !G.paused && (fieldPages.includes(name) || workshop || reopen)) {
       const previous=this.navigation.panel, focus=document.activeElement, free=G.inv.unlimited;
       const scroll=[...previous.querySelectorAll('.pb,.scroll,.routeList,.bcards,.jstrip')].map(el=>[el,el.scrollLeft,el.scrollTop]);
       const resume=previous.suspendPreview?.();
+      // Never restore a pending demolition, including a tap without focus.
+      const confirming=!!previous.querySelector('.warn[data-sure]');
       panel.returnFromHelp=()=>{
+        if (reopen && (confirming || free!==G.inv.unlimited)) return reopen();
         if (workshop && free!==G.inv.unlimited) return this.openRally();
         G.menu=this.overlayName=name;
         previous.style.animation='none';
         panel.replaceWith(previous);
-        // A finished upgrade card drops its temporary tab stop on blur.
-        if (workshop && focus?.matches('.refit article')) focus.tabIndex=0;
+        // Completed repair and upgrade rows drop their temporary tab stop on blur.
+        if ((workshop || reopen) && focus?.matches('.refit article,.part')) focus.tabIndex=0;
         this.navigation.open(previous,null,resume ? resume(focus) : focus);
         for (const [el,x,y] of scroll) el.scrollTo(x,y);
         // TEST can change the available resources while the guide is open.

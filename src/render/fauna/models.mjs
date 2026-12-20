@@ -17,9 +17,9 @@ const builders={
 const reflection=new T.Matrix4().makeScale(-1,1,1)
 const temp=new T.Matrix4()
 
-export function makeAnimal(id,low=false){
+export function makeAnimal(id,low=false,shapes){
   if(!Object.hasOwn(builders,id))throw new RangeError('Unknown species '+id)
-  const rig=builders[id](low)
+  const rig=builders[id](low,shapes)
   const root=new T.Group(), parts=new Map(), singles=[], batches=[]
   root.name=id
   rig.root.updateMatrixWorld(true)

@@ -6,6 +6,9 @@ import { BLOCKS, B } from '../data/blocks.js';
 import { ITEMS } from '../data/content.js';
 import { repairReserveWarning } from './placement-cost.js';
 import { TERRAIN } from '../world/smooth.js';
+import { foldBoard, rideBoard } from './water-board.js';
+import { poseBoard } from '../render/water-board.js';
+import { fieldAt } from './regions.js';
 import { moveSuit } from './movement.js';
 import { EYE_HEIGHT, waterDepth, underWater, isSwimming, suitAir } from './immersion.js';
 import { collides, support, sweepCamera, cameraPlane } from './physics.js';
@@ -86,7 +89,9 @@ export class Player {
   get eye() { return new THREE.Vector3(this.p.x, this.p.y + EYE_HEIGHT, this.p.z); }
   forward() { const cp = Math.cos(this.pitch); return new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp); }
 
-  spawnAt(x, y, z) { this.p.set(x, y, z); this.v.set(0, 0, 0); this.pivotY = y;
+  spawnAt(x, y, z) {
+    if (this.boarding) foldBoard(this);
+    this.p.set(x, y, z); this.v.set(0, 0, 0); this.pivotY = y;
     this.body.grounded=false;
     this.coyote=this.jumpBuf=this.jumpT=this.camRise=this.camDip=this.footOff=this.squash=0;
     this.camD=this.jetCeiling=null; this.jumpHeld=this.jetting=false;
@@ -202,6 +207,7 @@ export class Player {
     if (this.hp <= 0) this.die();
   }
   die() {
+    if (this.boarding) foldBoard(this);
     if(G.expedition?.riding) G.expedition.park();
     this.hp = 0; this.dead = true; G.stats.deaths++;
     G.audio.play('death');
@@ -260,7 +266,11 @@ export class Player {
       this.pitch -= inp.mouse.dy * s * (G.settings.invertY ? -1 : 1);
       this.pitch = clamp(this.pitch, -1.35, 1.25);
     }
-    const res = moveSuit(this, G.world, inp, canAct, dt, G.water?.level ?? -Infinity);
+    if (this.boarding && (G.mode !== 'play' || G.buildings.ghost)) foldBoard(this);
+    const level = G.water?.level ?? -Infinity;
+    const gliding = this.boarding && rideBoard(this, G.world, inp, canAct, dt, level);
+    if (gliding) this.region = fieldAt(this.p);
+    const res = gliding ? { swim:false } : moveSuit(this, G.world, inp, canAct, dt, level);
     if (res.jumped) { G.audio.play('jump', { volume: 0.5 }); this.squash = -0.12; }
     const swim = res.swim;
     if (res.landed && !swim) {
@@ -323,10 +333,11 @@ export class Player {
     const carrying = ITEMS[held]?.kind === 'block' || ITEMS[held]?.kind === 'use';
     this.carried?.update(carrying ? held : null);
     this.model.anim(dt, {
-      t: G.t, speed: this.speed, grounded: this.body.grounded, mining: this.mine.key != null && inp.mouse.left && canAct,
+      t: G.t, speed: this.boarding ? 0 : this.speed, grounded: this.boarding || this.body.grounded, mining: this.mine.key != null && inp.mouse.left && canAct,
       aiming: sel === 'blaster' && inp.mouse.left && canAct, aimPitch: this.pitch, tool: held, carrying,
       jet: this.jetting, swimming: this.swimming, helmetOff: !!this.helmetPopped && !this.swimming, lamp: G.sky.night > 0.3,
     });
+    if (this.boarding) poseBoard(this, G.t);
     if(this.contactFX?.decal.visible){
       const stroke=this.mine.prog*(.048+.021*Math.sin(61*G.t));
       this.model.parts.drill.position.z-=stroke;

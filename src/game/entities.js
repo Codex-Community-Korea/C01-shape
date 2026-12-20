@@ -125,6 +125,14 @@ function bodyEntry(centre, p, v, end, r, height, scale) {
   return dot > 0 && disc > 0 ? (dot - Math.sqrt(disc)) / vv : Infinity;
 }
 
+// Passive wildlife reacts only inside the final, unobstructed bolt segment.
+// A tie with the stopping point still belongs to cover or the combat target.
+function wildlifeEntry(b, end, centre, radius, height) {
+  const half = height * .5;
+  const t = bodyEntry(centre,b.p,b.d,end,radius,half,half/radius);
+  return t < end && exposed(b.p,b.d,t,centre,half,b.ownerId) ? t : Infinity;
+}
+
 // Use the same moving, squashable gel body for the reticle and the muzzle.
 export function jellyHit(p, v, end, ownerId) {
   let hit = null;
@@ -481,6 +489,8 @@ export class Entities {
       const jelly = b.from === 'player' && jellyHit(b.p, b.d, travel, b.ownerId);
       const popped = jelly && (jelly.t < travel || (!target && !cover));
       if (popped) travel = jelly.t;
+      if (b.from === 'player' && !b.startled && G.wildlife?.startleAlong?.(b,travel,wildlifeEntry))
+        b.startled = true;
       b.p.addScaledVector(b.d, travel);
       const hit = popped || target || cover;
       if (popped) G.critters.pop(jelly.c, b.p);

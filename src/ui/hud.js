@@ -2,6 +2,7 @@ import { hasSlot } from '../campaign/slots.mjs';
 import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
 import { brief } from '../game/fieldwork.js';
+import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
 import { topography, localSurvey, mapReading, targetLabel, wildlifeMarks, wildlifeLegend } from './cartography.js';
 import { openLumi,attachLumi,portrait } from './lumi.js';
@@ -496,6 +497,11 @@ export class UI {
         ptxt = needsDive(P,this.trackedDeposit) ? '<b>Z</b>길게 눌러 잠수' : '<b>Space</b>수면으로　<b>Z</b>잠수';
       }
     }
+    if (interactive && rover && !prog) {
+      if (P.boarding) ptxt = '수상 보드 · '+Math.round(P.speed*3.6)+' km/h　<b>Shift</b>가속　<b>Space</b>제동　<b>R</b>내리기';
+      else if (!rover.nearby && canLaunchBoard(P,G.water.level) && (!ptxt || P.swimming))
+        ptxt = '<b>R</b>수상 보드　<b>Space</b>수면으로　<b>Z</b>잠수';
+    }
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
     if (ptxt && pr.dataset.hint !== ptxt) { pr.dataset.hint = ptxt; pr.innerHTML = ptxt; }
@@ -732,6 +738,7 @@ export class UI {
   openLumi(){ openLumi(this); }
   open(name, panel) {
     const restore = this.navigation.remember(name);
+    const fromPause = this.overlayName === 'pause' && (name === 'help' || name === 'journey');
     this.relockOnEscUp = false;
     attachLumi(this,name,panel);
     // Refresh recipes in place so fast batches do not replay the opening
@@ -744,11 +751,16 @@ export class UI {
     }
     this.closeAll(false);
     G.menu = name; this.overlayName = name;
+    if (fromPause) G.paused = true;
     const ov = h('div', 'overlay'); ov.appendChild(panel);
     // over the title screen, panels go to the body above it (the HUD layer sits under the title)
     (G.mode === 'title' ? document.body : this.root).appendChild(ov);
     if (G.mode === 'title') {ov.style.zIndex = 60;this.titleEl.inert=true;}
-    ov.addEventListener('mousedown', (e) => { if (e.target === ov && e.button === 0) this.navigation.back(); });
+    ov.addEventListener('mousedown', (e) => {
+      if (e.target !== ov || e.button !== 0) return;
+      if (this.navigation.pausePage) e.preventDefault(); // Keep focus on the restored pause button.
+      this.navigation.back();
+    });
     this.overlay = ov;
     this.navigation.open(panel, restore);
     G.input.unlock({menu:true});
@@ -1419,23 +1431,80 @@ export class UI {
   }
 
   helpHTML() {
-    const section=(name,rows)=>`<section><h3>${name}</h3><dl>${rows.map(([key,action])=>
-      `<div><dt>${key}</dt><dd>${action}</dd></div>`).join('')}</dl></section>`;
-    return `<div class="controls">${section('비행',[
+    const section=(name,rows,note)=>'<section aria-label="'+name+'"><dl>'+
+      rows.map(([key,action])=>'<div><dt>'+key+'</dt><dd>'+action+'</dd></div>').join('')+
+      '</dl><p class="controlNote">'+note+'</p></section>';
+    const labKey=globalThis.__sfLab?.v?.weapons && G.mode==='play' && G.player?.labWeaponKey;
+    return '<div class="controls">'+section('비행',[
       ['W / S','가속 / 제동'],['A / D','선회 · 자동 높이 보정'],['드래그','기수 직접 조종'],['Space / Z','상승 / 하강'],
-      ['Q / E','기체 회전'],['Shift','부스트'],['G 길게','게이트로 기수 정렬'],['K','유도 미사일 발사'],['C','조종석 전환']
-    ])}${section('화성',[
-      ['WASD','이동'],['Shift','달리기'],['Space','점프 · 길게 눌러 비행'],['물속 Space / Z','수면으로 / 잠수'],['왼쪽 버튼','선택한 도구 사용'],['좌클릭 또는 우클릭','블록 설치 · 소모품 사용'],
-      ['1–9 / 휠','장비 선택'],['F','수리 · 장착 · 시설 이용'],['J',G.rally?'광물 추적 / 개조':'기체 개조 / 캠페인 사진'],['Q / M','광물 스캔 / 지도'],['C','드릴 Mk.III · 한 칸 / 3×3'],['V','시점 전환']
-    ])}${section('로버',[
+      ['Q / E','기체 회전'],['Shift','부스트'],['G 길게','게이트로 기수 정렬'],['K','탈출 비행에서 장착 무기 발사'],
+      ['C / V','조종석 전환 / 외부 시점 변경'],['U','관측 임무 조종석에서 루미 호출'],
+      ['B 1.5초','예비 부품으로 응급 수리'],['T 길게','도킹 저속 조작'],['M','추력 보정 전환'],
+      ['Backspace','게이트 레이스 구간 연습 · 기록 제외'],['R','훈련 비행 다시 시작'],['P / Esc','비행 일시정지']
+    ],'일시정지 중 P 또는 계속 비행을 누르면 재개합니다. Esc를 다시 누르면 현재 비행을 종료합니다.')+
+    section('화성',[
+      ['WASD / Shift','이동 / 달리기'],['Space','점프 · 길게 눌러 비행'],['물속 Space / Z','수면으로 / 잠수'],['왼쪽 버튼','선택한 도구 사용'],
+      ['좌클릭 또는 우클릭','블록 설치 · 소모품 사용'],['1–9 / 휠','장비 선택'],
+      ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),
+      ['F','수리 · 장착 · 시설 이용'],['E','루미 · 제작과 가방'],['B','건설 / 배치 취소'],['R / 우클릭','건물 회전 / 배치 취소'],
+      ['J',G.mode==='title'?'기체 개조 또는 캠페인 사진':G.rally?'광물 추적 / 개조':'캠페인 사진'],['Q / M','광물 스캔 / 지도'],['C','드릴 Mk.III · 한 칸 / 3×3'],['V','시점 전환'],
+      ['H / F1','조작법'],['Esc','일시정지 / 이전 화면']
+    ],'파란 돔 안에서 산소를 채울 수 있습니다. 간헐천 위에서 점프하면 높이 솟아오릅니다.')+
+    section('로버',[
       ['R','탑승 / 하차'],['W / S','전진 / 후진'],['A / D','조향'],['Shift','가속'],['Space','제동'],['Q','정차 후 시추'],
       ['T','탐사 경로 / 회수'],['X','산소 중계기 설치 / 회수'],
       ...(planet.pioneer?[['N','원정 지도 · 핀 지정'],['Y','탐사로 기록 / 중지'],['U','보급소 설치 / 회수'],['L','현장 조사']]:[])
-    ])}</div>
-    <p class="controlNote">E　루미 · 제작과 가방　　 B　건설　　 R　건물 회전　　 우클릭　배치 취소　　 Esc　일시정지</p>
-    <p class="hint">파란 돔 안에서 산소를 채울 수 있습니다. 간헐천 위에서 점프하면 높이 솟아오릅니다.</p>`;
+    ],'로버를 멈추고 R로 내리면 도보로 주변을 조사할 수 있습니다.')+
+    section('수상 보드',[
+      ['수면에서 R','보드 타기 / 내리기'],['WASD','이동'],['Shift','가속'],['Space','제동']
+    ],'머리 위가 트인 수면에서 보드를 펼치세요. 로버 옆에서는 R로 로버에 탑승합니다. 물가에 닿으면 보드가 자동으로 접힙니다.')+
+    section('생물',[
+      ['G','관찰 또는 인사'],['G · 얼음 안내가 뜰 때','얼음 1개 건네기 · 35초 안심'],
+      ['P','관찰한 친화 생물과 동행 / 교체'],['Shift + P','동행 해제'],['M','지도에서 발자국과 펫 위치 확인']
+    ],'로버에서 내려 생물과 1.65~5.5 m 거리를 두고 잠시 멈추세요. 먼저 관찰한 뒤 화면에 뜨는 안내에 따라 인사하거나 얼음을 건넬 수 있습니다.')+
+    section('귀환전',[
+      ['WASD / 방향키','상하좌우 이동'],['Space / 클릭','길게 눌러 연사'],['Q / E','이전 / 다음 무기'],['1 / 2 / 3','무기 선택'],
+      ['Shift','대시'],['P','일시정지 / 재개'],['Esc','나가기'],['정비 중 1 / 2','수리 / 강화 · 300점 사용'],
+      ['Enter','정비 건너뛰기 · 실패 시 재도전 · 완료 후 복귀']
+    ],'화성 탈출과 지구 귀환 구간의 조작입니다. 터치 화면에서는 드래그로 이동하고 아래쪽의 발사 버튼을 길게 누르세요.')+'</div>';
   }
-  openHelp() { const b = h('div', 'col'); b.innerHTML = this.helpHTML(); this.open('help', this.panel('조작법', b, 'helpWindow')); }
+  openHelp() {
+    const panel=this.panel('조작법',this.helpHTML(),'helpWindow');
+    const body=panel.querySelector('.pb'), sections=[...body.querySelectorAll('.controls>section')];
+    const nav=h('div','guideNav');
+    nav.setAttribute('role','group'); nav.setAttribute('aria-label','조작법 분류');
+    body.before(nav);
+    const buttons=sections.map((section,i)=>{
+      const b=h('button','','');
+      const name=section.getAttribute('aria-label');
+      b.textContent=name==='수상 보드'?'보드':name;
+      b.setAttribute('aria-label',name);
+      b.onclick=()=>select(i);
+      nav.append(b);
+      return b;
+    });
+    function select(i) {
+      buttons.forEach((b,k)=>{
+        b.setAttribute('aria-pressed',String(k===i)); b.tabIndex=k===i?0:-1;
+        sections[k].hidden=k!==i;
+      });
+      body.scrollTop=0;
+    }
+    // Keep the text pane focusable for native page scrolling. A category
+    // change leaves the reader in that pane unless a tab had focus.
+    panel.addEventListener('keydown',e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
+      const step=({ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1})[e.code];
+      if(!step)return;
+      e.preventDefault();
+      if(e.repeat)return;
+      const i=(sections.findIndex(s=>!s.hidden)+step+sections.length)%sections.length;
+      select(i);
+      if(nav.contains(document.activeElement))buttons[i].focus({preventScroll:true});
+    });
+    select(G.mode==='play'?(G.expedition?.riding?2:G.player?.boarding?3:1):0);
+    this.open('help',panel);
+  }
   // journey preview: what the planet becomes, from real in-game captures
   journeyStages() {
     return [
@@ -1510,9 +1579,9 @@ export class UI {
       this.closeAll(false);this.hud(false);
       G.returnToMars=true;G.mode='orbit';G.input.enabled=false;
       G.orbit.open(false,G.flight?.shipIndex);
-    });
-    btn(G.rally?'정착 캠페인 사진':'여정 미리보기', icon('M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 8h1'), () => this.openJourney());
-    btn('조작법', icon('M2 5h20v14H2zM6 9h.5M10 9h.5M14 9h.5M18 9h.5M6 12h.5M10 12h.5M14 12h.5M18 12h.5M8 15h8'), () => this.openHelp());
+    }).id = 'pause-training';
+    btn(G.rally?'정착 캠페인 사진':'여정 미리보기', icon('M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 8h1'), () => this.openJourney()).id = 'pause-journey';
+    btn('조작법', icon('M2 5h20v14H2zM6 9h.5M10 9h.5M14 9h.5M18 9h.5M6 12h.5M10 12h.5M14 12h.5M18 12h.5M8 15h8'), () => this.openHelp()).id = 'pause-help';
     btn('설정', icon('M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z'), () => this.openSettings()).id = 'pause-settings';
     const save = () => {
       if (G.save.save()) return true;

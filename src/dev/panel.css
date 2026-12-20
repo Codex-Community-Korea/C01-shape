@@ -117,3 +117,11 @@ header>div{margin-right:auto}
  :host(.scene) .views{margin-inline:-9px;padding-inline:6px}
  :host(.scene) #dock:has(#body[hidden]) header{font-size:12px;gap:5px}
 }
+
+/* Leave the side and fold buttons available without covering menu actions. */
+:host(.menuTab){left:var(--menu-x,8px);right:auto;top:var(--menu-y,8px)}
+:host(.menuTab) :is(header>div,#profile){display:none}
+:host(.menuTab) #dock:has(#body[hidden]) header{padding:3px;gap:4px}
+@media(pointer:coarse){
+ :host(.menuTab) header button,#dock:not(:has(#body[hidden])) #fold{min-width:38px;min-height:36px;touch-action:manipulation}
+}

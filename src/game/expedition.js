@@ -1,5 +1,6 @@
 // A recoverable survey rover and a chain of portable oxygen stations.
 import { OuterSurvey, outerEnabled, reading } from './outer-survey.js';
+import { toggleBoard } from './water-board.js';
 import { fieldAt } from './regions.js';
 import { waterDepth } from './immersion.js';
 import { Group, SpotLight, Vector3 } from 'three';
@@ -351,8 +352,12 @@ export class Expedition {
     const act=I.fieldKeys && !P.dead && !G.buildings.ghost;
     if(act && I.hit('KeyR')){
       if(this.riding) this.exit();
-      else if(this.nearby) this.board();
-      else warn('로버까지 '+Math.round(dist(P.p,this.p))+'m · T로 차량 회수');
+      else if(!P.boarding && this.nearby) this.board();
+      else {
+        const message = toggleBoard(P, G.world, G.water?.level);
+        if (message) G.ui.toast(message);
+        else warn('로버까지 '+Math.round(dist(P.p,this.p))+'m · T로 차량 회수');
+      }
     }
     const area=fieldAt(this.p);
     this.body.gravity=area?.gravity??1;

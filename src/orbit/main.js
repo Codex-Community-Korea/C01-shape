@@ -22,7 +22,7 @@ import {routes,order,line,environment,resetConditions,makeHazards,moveHazard,rew
 import {skyline,cloudBanks} from './atmosphere.js'
 import {landscape,city,geysers} from './land.js'
 import {traffic,solarFlares} from './traffic.js'
-import {initPilot,flip,dragStick,flightCode,pilotInput,pilot as simulatePilot,rocks,dock,crossGate,spin,axis} from './flight.mjs'
+import {initPilot,flip,dragStick,flightCode,pilotInput,pilot as simulatePilot,rocks,dock,crossGate,spin as portSpin,axis} from './flight.mjs'
 import {port,jets3D} from './port.js'
 import {celestial} from './sky.js'
 import {drawNav,drawRoute} from './navigation.js'
@@ -701,9 +701,11 @@ function reset(){
  status('ready')
 }
 const record=()=>'forge-'+game.route+'-'+ix
+flight.tabIndex=-1
 function status(s){
  const p=el('prompt'),g=game
  g.state=s;g.joystick=null;if(s!=='run')releaseAll();p.hidden=s==='run'||((g.free||g.minimal)&&s==='done');el('pause').textContent=s==='run'?'Ⅱ　일시정지':'▶　비행'
+ el('touch').hidden=s!=='run'
  el('lesson').hidden=!g.lesson||s!=='run'
  const combat=g.mission==='escape'&&s==='run'
  el('escapeControls').hidden=!combat
@@ -711,7 +713,9 @@ function status(s){
  if(gain&&s!=='run')gain.gain.setTargetAtTime(0,audio.currentTime,.04)
  if(s!=='run')g.motion?.mute()
  if(s==='pause'||s==='done')downKeys.clear()
+ if(!flight.hidden)flight.focus({preventScroll:true})
  if(s==='run'){restoreMovement();beep(800);if(!g.lesson&&(g.story||g.trial))G.audio.setMusic('danger');return}
+ p.scrollTop=0
  if(g.story||g.trial){
   p.innerHTML=g.trial?raceBrief(g,nameOf(ix)):g.mission==='survey'&&s==='ready'
    ?missionBrief(g,nameOf(ix),trained):flightPlan(g,nameOf(ix),trained)
@@ -774,18 +778,47 @@ function leave(){
  renderer?.domElement.remove();dispose();scene=null;ship=null
 }
 function toggle(){if(game?.impact||game?.result)return;if(game?.state==='run')status('pause');else go()}
-function abort(){if(game?.impact||game?.result)return;if(trial)finish(null);else{leave();show(ix,0)}}
+function abort(){
+ if(game?.impact||game?.result)return
+ if(trial)return finish(null)
+ leave();show(ix,0)
+ el('drive').focus({preventScroll:true})
+}
 el('exit').onclick=abort;el('cam').onclick=()=>{if(game&&!game.wreck){game.cockpit=!game.cockpit;game.shot=0}};el('pause').onclick=toggle
 el('drive').onclick=()=>enter(true)
 addEventListener('keydown',e=>{
- if(!active()||dialog.open||el('circuits').open)return
+ if(!active()||dialog.open||el('circuits').open||e.defaultPrevented||G.testDeck?.paused)return
+ if(e.metaKey||e.ctrlKey||e.altKey)return
  const loading=!el('launching').hidden
- const c=live||loading?flightCode(e):e.code
+ const c=e.code==='NumpadEnter'?'Enter':live||loading?flightCode(e):e.code
+ if(e.repeat&&(c==='Enter'||c==='Space')){e.preventDefault();return}
  if(live||loading){
-  if(e.metaKey||e.ctrlKey||e.altKey)return
-  if(game?.mission==='escape'&&['ready','pause'].includes(game.state)&&
-     (c==='Tab'||((c==='Enter'||c==='Space')&&root.activeElement?.matches('[data-lumi-guide]'))))return
-  if(game?.state==='ready'&&(c==='Tab'||((c==='Enter'||c==='Space')&&root.activeElement?.id==='practice')))return
+  if(!loading&&game&&game.state!=='run'){
+   const actions='#tools button:enabled,#prompt button:enabled,#prompt summary[data-lumi-guide]'
+   const prompt=el('prompt')
+   if(!prompt.hidden&&['PageDown','PageUp','Home','End','ArrowDown','ArrowUp'].includes(c)){
+    const body=prompt.querySelector(':scope > div:not(.launchButtons)')
+    const scroll=body?.scrollHeight>body?.clientHeight?body:prompt
+    const step=c.startsWith('Arrow')?44:scroll.clientHeight*.85
+    e.preventDefault()
+    if(c==='Home'||c==='End')scroll.scrollTop=c==='Home'?0:scroll.scrollHeight
+    else scroll.scrollTop+=c.endsWith('Up')?-step:step
+    return
+   }
+   // Let the focused action handle Enter or Space, including Space on keyup.
+   if((c==='Enter'||c==='Space')&&root.activeElement?.matches(actions))return
+   if(c==='Tab'){
+    e.preventDefault()
+    const buttons=[...flight.querySelectorAll(actions)].filter(b=>b.getClientRects().length)
+    if(e.shiftKey){
+     buttons.reverse()
+     releaseAll() // Shift used for navigation must not queue a boost.
+    }
+    const next=buttons[buttons.indexOf(root.activeElement)+1]??buttons[0]
+    next?.focus({preventScroll:!el('prompt').contains(next)})
+    return
+   }
+  }
   e.preventDefault()
   const drive=movementKeys.has(c)
   if(drive&&(loading||game?.state==='ready'||game?.state==='run'))downKeys.add(c)
@@ -824,8 +857,14 @@ addEventListener('keydown',e=>{
   else if((c==='Enter'||c==='Space')&&game.state!=='run')go()
   else if(c==='KeyW'&&game.state==='ready'){go();press(c)}
   else if(game.state==='run'||game.state==='ready')press(c)
- }else if(c==='Escape'&&deck.classList.contains('zoom'))zoom()
- else if(!e.composedPath().some(n=>n.tagName==='SELECT')){
+ }else if(c==='Escape'){
+  const field=root.activeElement
+  if(e.isComposing||field?.matches('select')&&(!globalThis.CSS?.supports('selector(select:open)')||field.matches(':open')))return
+  e.preventDefault()
+  if(e.repeat)return
+  if(deck.classList.contains('zoom'))zoom()
+  else el('back').click()
+ }else if(!e.composedPath().some(n=>n.tagName==='SELECT')){
   if(c==='KeyA'||c==='ArrowLeft')select(ix-1)
   if(c==='KeyD'||c==='ArrowRight')select(ix+1)
   if(/^Digit[1-4]$/.test(c))setView(+c.at(-1)-1)
@@ -833,14 +872,20 @@ addEventListener('keydown',e=>{
 })
 addEventListener('keyup',e=>releaseKey(flightCode(e)))
 addEventListener('blur',()=>{suspend();if(live&&game?.state==='run'&&!game.impact&&!game.result)status('pause')})
+// Browsers only synthesize a click for the primary touch. Allow a second
+// finger to operate the camera and pause while the first is steering.
+el('tools').addEventListener('pointerup',e=>{
+ if(e.pointerType!=='touch'||e.isPrimary||!e.target.matches('button:enabled'))return
+ if(root.elementFromPoint(e.clientX,e.clientY)===e.target)e.target.click()
+})
 for(let b of root.querySelectorAll('#touch button')){
  b.onpointerdown=e=>{
+  if(game?.state!=='run'||game.impact||game.result||e.button!==0)return
   const code=b.dataset.code
   if(code==='Space'&&game?.sortie?.active&&game.state==='run'){game.sortie.skip();return}
   b.setPointerCapture(e.pointerId)
   if(weaponKeys.has(code))return holdWeapon(code,e.pointerId)
   if(movementKeys.has(code))downKeys.add(code)
-  if(code==='KeyW'&&game?.state==='ready')go()
   press(code)
  }
  if(!weaponKeys.has(b.dataset.code))b.onlostpointercapture=()=>releaseKey(b.dataset.code)
@@ -966,7 +1011,7 @@ function view(dt,t){
  if(g.docked&&g.outro<2.6){
   g.outro=Math.min(2.6,g.outro+dt)
   const k=T.MathUtils.smoothstep(g.outro,0,1.25)
-  const angle=spin(g.time+g.outro)
+  const angle=portSpin(g.time+g.outro)
   const aligned=new T.Quaternion().setFromAxisAngle(V(0,0,1),angle)
   if(axis(g,1,0,0).dot(V(cos(angle),sin(angle),0))<0)aligned.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,1),Math.PI))
   g.attitude.copy(g.capturePose).slerp(aligned,k)
@@ -992,7 +1037,7 @@ function view(dt,t){
   if(launch)launch.wasActive=launch.active
  }
  const cp=g.cockpit
- if(g.free)g.port.rotation.z=spin(g.time+g.outro)
+ if(g.free)g.port.rotation.z=portSpin(g.time+g.outro)
  if(run)for(const {inst,i,obj,rate} of g.drifters){
   if(obj.position.distanceToSquared(g.p)>850*850)continue
   obj.rotateX(rate*min(dt,.15));obj.rotateY(.6*rate*min(dt,.15));obj.updateMatrix()
@@ -1151,8 +1196,10 @@ function loop(ms){
  if(!directOutput){renderer.setRenderTarget(null);renderer.render(edges,pc)}
  if(live&&!el('launching').hidden){
   flight.prepend(renderer.domElement);flight.hidden=false
+  flight.focus({preventScroll:true})
   deck.classList.add('flying');deck.classList.remove('groundLaunch')
   el('launching').hidden=true
+  flight.focus({preventScroll:true})
  }
  if(game)game.textureRefresh=false
  // A slow saved-world reset must not clear the visible shared canvas.
@@ -1181,7 +1228,10 @@ function finish(report){
  document.body.prepend(r.domElement)
  G.input.keys.clear();G.input.endFrame()
  trial=null;el('exit').textContent='격납고'
+ const training=G.returnToMars
  onReturn(report,hull)
+ if(!report&&G.mode==='title')G.ui.titleEl?.querySelector('.menu button.current')?.focus({preventScroll:true})
+ if(!report&&training&&G.menu==='pause')G.ui.overlay?.querySelector('#pause-training')?.focus()
 }
 el('back').onclick=()=>finish(null)
 function launch(index,setup){

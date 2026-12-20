@@ -96,10 +96,15 @@ export class MenuNavigation {
     advance(items, document.activeElement, code === 'ArrowLeft' || code === 'ArrowUp' ? -1 : 1)?.focus();
   }
 
+  get pausePage() {
+    const name = this.ui.overlayName;
+    return G.mode === 'play' && G.paused && (name === 'help' || name === 'journey' || name === 'settings');
+  }
+
   remember(name) {
     const active = document.activeElement;
     if (G.mode === 'title' && this.ui.titleEl?.contains(active)) this.opener = active;
-    if (name === 'pause' && this.ui.overlayName === 'settings') return 'pause-settings';
+    if (name === 'pause' && this.pausePage) return 'pause-' + this.ui.overlayName;
     if (name === this.ui.overlayName && this.ui.overlay?.contains(active)) return actionKey(active);
   }
 
@@ -126,7 +131,7 @@ export class MenuNavigation {
     if (!first && body) body.tabIndex = 0; // keyboard scrolling in help and credits
     const selected = items.find(el => el.matches('[data-pick][aria-pressed="true"], .tab.on'));
     const prior = restore && items.find(el => actionKey(el) === restore);
-    (prior || selected || first || body || items[0])?.focus({preventScroll:true});
+    (prior || selected || first || body || items[0])?.focus({preventScroll:!prior || this.ui.overlayName !== 'pause'});
   }
 
   close() {
@@ -137,7 +142,7 @@ export class MenuNavigation {
   }
 
   back(escape = false) {
-    if (this.ui.overlayName === 'settings' && G.mode === 'play') this.ui.openPause();
+    if (this.pausePage) this.ui.openPause();
     else this.ui.closeAll(G.mode === 'play', escape);
   }
 
@@ -198,6 +203,13 @@ export class MenuNavigation {
       return false;
     }
     if (code === 'F1') e.preventDefault();
+    if (this.pausePage && this.ui.overlayName !== 'settings') {
+      // J normally opens the workshop in rally mode. While viewing photos
+      // from pause it closes the gallery without dispatching a field action.
+      const close = this.ui.overlayName === 'journey' ? code === 'KeyJ' : code === 'KeyH' || code === 'F1';
+      if (!e.repeat && (close || code === 'KeyE')) this.back();
+      return false;
+    }
     return G.mode === 'play' && !['pause', 'settings'].includes(this.ui.overlayName) && shortcuts.has(code);
   }
 }

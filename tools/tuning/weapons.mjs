@@ -83,6 +83,10 @@ export default function weapons(file, code) {
     edit('export class Player {', `const labWeapons = ${JSON.stringify(modes)};
 export class Player {
   labWeaponIndex = -1;
+  get labWeaponKey() {
+    // Reserve Y for Pioneer on survey maps, even while the panel has focus.
+    return G.routeAtlas?.survey && (!G.testMode || G.noSave === true) ? 'KeyO' : 'KeyY';
+  }
   get labCanEquip() {
     return globalThis.__sfLab?.v?.weapons === true && G.mode === 'play' && !this.dead &&
       !G.expedition?.riding && !G.buildings?.ghost;
@@ -106,7 +110,7 @@ export class Player {
     if (globalThis.__sfLab?.v?.weapons !== true) {
       if (this.labWeaponIndex >= 0) this.labWeaponIndex = -1;
     } else if (!G.buildings.ghost) {
-      if (inp.hit('KeyY')) {
+      if (inp.hit(this.labWeaponKey)) {
         this.labEquip(((this.labWeaponIndex ?? -1) + 1) % labWeapons.length);
       } else if (inp.mouse.wheel || inv.hotbar.some((_, i) => inp.hit('Digit' + (i + 1)))) {
         this.labWeaponIndex = -1;
@@ -176,11 +180,12 @@ export class Player {
   if (file === 'src/ui/hud.js') {
     edit('const inv = G.inv;', `const inv = G.inv;
     const labGun = P.labWeapon;
+    const labKey = P.labWeaponKey.slice(3);
     const labHint = globalThis.__sfLab?.v?.weapons === true && G.mode === 'play' &&
       !G.menu && !P.dead && !rover?.riding && !G.buildings.ghost;
     const labLabel = !labHint ? '' : labGun
-      ? labGun.name + ' · ' + labGun.range + ' m · Y 전환'
-      : (ITEMS[inv.selected()]?.name || '장비') + ' · Y 무기 장착';`);
+      ? labGun.name + ' · ' + labGun.range + ' m · ' + labKey + ' 전환'
+      : (ITEMS[inv.selected()]?.name || '장비') + ' · ' + labKey + ' 무기 장착';`);
     edit("s.classList.toggle('sel', i === inv.sel);", "s.classList.toggle('sel', !labGun && i === inv.sel);");
     edit('this.lastSelK !== inv.selected()) { this.lastSel = inv.sel;',
       "this.lastSelK !== inv.selected() || (this.labLabel ?? '') !== labLabel) { this.labLabel = labLabel; this.lastSel = inv.sel;");

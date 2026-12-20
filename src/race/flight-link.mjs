@@ -13,10 +13,10 @@ export function createFlightLink(storage,key) {
     receipt=null
     return race
   }
-  function launch(economy,{index=0,practice=false,escape=false,startGate=0,distance=5160,radius=18,phase='escape',seed=1220,progress}={}) {
+  function launch(economy,{index=0,practice=false,escape=false,startGate=0,distance=5160,track,radius=18,phase='escape',seed=1220,progress}={}) {
     if(!economy || (!practice && economy.repaired!==true)) throw new Error('Repair the ship before launch')
     if(!Number.isFinite(radius)||radius<=0) throw new RangeError('Invalid gate radius')
-    const options={index,modules:economy.upgrades,repaired:economy.repaired,practice,escape,startGate,distance,radius,phase,seed,
+    const options={index,modules:economy.upgrades,repaired:economy.repaired,practice,escape,startGate,distance,track,radius,phase,seed,
       progress:progress??economy}
     return load(ledger.begin(options))
   }

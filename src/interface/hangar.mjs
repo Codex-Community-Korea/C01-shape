@@ -1,6 +1,7 @@
 import {button,dialog,el} from './ui.mjs'
 import {ships} from '../pilot/flight.mjs'
 import {createRace} from '../race/race.mjs'
+import {tracks,createTrack} from '../race/tracks.mjs'
 import './hangar.css'
 
 // Small plan views keep the six craft visible without six additional WebGL views.
@@ -38,6 +39,26 @@ function profile(i){
     </g></svg>`
 }
 
+function trainingRoute(id,distance,startGate){
+  const i=Math.max(0,tracks.findIndex(t=>t.id===id))
+  const route=tracks[i]
+  const {gates}=createTrack(route.id,distance)
+  const offset=Math.max(1,...gates.map(g=>Math.abs(g.x)))
+  const points=gates.map(g=>[4-116*g.z/distance,18+13*g.x/offset])
+  const [cx,cy]=points[startGate]
+  return `<div class="track-step" role="group" aria-label="훈련 항로">
+    <button data-act="track-prev" aria-label="이전 항로">‹</button>
+    <div aria-live="polite"><strong>${route.name}</strong><small>${i+1} / ${tracks.length}</small>
+      <span>${route.detail}</span></div>
+    <svg viewBox="0 0 124 36" aria-hidden="true">
+      <path d="M4 18H120" stroke="#b3daed44" stroke-dasharray="3 4"/>
+      <polyline points="4,18 ${points.map(pt=>pt.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="2"/>
+      <circle cx="${cx}" cy="${cy}" r="3.6" fill="var(--orange)"/>
+    </svg>
+    <button data-act="track-next" aria-label="다음 항로">›</button>
+  </div>`
+}
+
 export function hangar(index=0,modules={},practice=false,startGate=0,options={}){
   const {ship:active,gates,limit,distance}=createRace({
     index,modules,practice,escape:!practice,startGate:practice?startGate:0,
@@ -53,6 +74,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
     ? `게이트 ${gates.length}개 · 제한 시간 ${limit}초<span>기록 저장 안 함</span>`
     : `${distance.toLocaleString('ko-KR')} m · 표식 ${gates.length}개 · 시간 제한 없음<span>중심 통과 +100 PT</span>`
   const training=practice?`<div class="training">
+    ${trainingRoute(options.track,distance,startGate)}
     <div class="gate-step">
       <button data-act="gate-prev" aria-label="이전 게이트">−</button>
       <span>출발 게이트 <b>${String(startGate+1).padStart(2,'0')}</b> / ${gates.length}</span>
@@ -75,7 +97,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
   const scroll=el('sheet').querySelector('.hangar')?.scrollTop??0
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
     button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
-    (practice?button('freeflight','자유비행'):'')+button('close','취소','Esc'),true)
+    (practice?button('lessons','조종 교습')+button('freeflight','자유비행'):'')+button('close','취소','Esc'),true)
   el('sheet').querySelector('.hangar').scrollTop=scroll
   el('sheet').querySelector('[data-act="launch"]').focus({preventScroll:true})
 }

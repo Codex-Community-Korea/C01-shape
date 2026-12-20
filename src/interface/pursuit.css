@@ -104,3 +104,15 @@
  .touch .pu-guide{bottom:calc(var(--bottom) + 94px)}
  .touch #pursuitHud.is-chasing .pu-guide{bottom:calc(var(--bottom) + 50px)}
 }
+#pursuitHud.is-learning{--signal:var(--aqua)}
+#pursuitHud.is-learning [data-chase=challenge]{display:none}
+#pursuitHud [data-act=skip-lessons]{position:absolute;top:calc(var(--top) + 60px);right:var(--right);min-height:40px;padding:6px 12px;font-size:13px}
+#pursuitHud [data-act=skip-lessons]:hover{background:#205a6a}
+@media(max-width:590px) and (orientation:portrait){
+ #pursuitHud [data-act=skip-lessons]{top:calc(var(--top) + 43px);min-height:38px}
+ .touch #pursuitHud.is-learning .pu-guide{bottom:calc(var(--bottom) + 2 * var(--btn) + 26px)}
+}
+@media(orientation:landscape) and (max-height:470px){
+ #pursuitHud [data-act=skip-lessons]{top:calc(var(--top) + 48px);font-size:12px}
+ .touch #pursuitHud.is-learning .pu-guide{bottom:calc(var(--bottom) + 49px)}
+}

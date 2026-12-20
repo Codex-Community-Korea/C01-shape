@@ -1,5 +1,6 @@
 import { launch, stepFlight, flightTick, hitFlight, chargeBoost, finishFlight } from '../pilot/flight.mjs'
 import { createCourse } from './course.mjs'
+import { createTrack, tracks } from './tracks.mjs'
 import { moveCrossings, nextThreat } from './threat.mjs'
 import { lockTarget, launchMissile, stepMissiles } from './intercept.mjs'
 import { updateCorridor, escapeCrossing } from './escape.mjs'
@@ -9,10 +10,11 @@ export { lockTarget }
 const EPS=1e-9
 const lerp=(a,b,t) => a+(b-a)*t
 
-export function createRace({index=1,modules={},radius=18,escape=false,distance=escape?5160:2000,startGate=0,practice=false}={}) {
+export function createRace({index=1,modules={},radius=18,escape=false,distance=escape?5160:2000,startGate=0,practice=false,track=tracks[0].id}={}) {
   if (typeof escape!=='boolean'||(escape && (practice||distance!==5160||radius!==18)))
     throw new RangeError('Escape requires the full course and standard markers')
-  const {gates,rocks}=createCourse(distance)
+  if (!practice) track=tracks[0].id
+  const {gates,rocks}=practice ? createTrack(track,distance) : createCourse(distance)
   if (!Number.isInteger(startGate) || startGate<0 || startGate>=gates.length || (startGate && !practice))
     throw new RangeError('Only practice can start at a later gate')
   if (!Number.isFinite(radius) || radius<=0) throw new RangeError('Invalid gate radius')
@@ -23,7 +25,7 @@ export function createRace({index=1,modules={},radius=18,escape=false,distance=e
   const bearing=Math.atan2(target.x-origin.x,origin.z-target.z)
   const ship=launch({index,modules,phase:'escape',x:origin.x,y:origin.y,z:origin.z,bearing})
   return {
-    ship,gates,rocks,next:startGate,startGate,practice,radius,distance,elapsed:0,limit:escape?Infinity:36,penalty:0,
+    ship,gates,rocks,next:startGate,startGate,practice,track,radius,distance,elapsed:0,limit:escape?Infinity:36,penalty:0,
     escape,offCourse:false,deviation:0,routeX:origin.x,routeY:origin.y,sector:0,centered:0,
     crossingOffset,missiles:[],lastImpact:null,threat:null,
     roll:0,score:0,hits:0,kills:0,perfect:0,lastGate:null,lastShot:null,remainder:0,result:null
@@ -37,7 +39,7 @@ function finish(r,outcome,reason) {
     r.ship.elapsed=r.elapsed
     const {index,modules,shots}=finishFlight(r.ship,outcome)
     const {elapsed,penalty,score,hits,kills,perfect,practice,startGate}=r
-    r.result={outcome,reason,distance:r.distance,passed:r.next,elapsed,penalty,score,hits,kills,perfect,practice,startGate,index,modules,shots}
+    r.result={outcome,reason,distance:r.distance,track:r.track,passed:r.next,elapsed,penalty,score,hits,kills,perfect,practice,startGate,index,modules,shots}
     if (r.escape) Object.assign(r.result,{escape:true,centered:r.centered})
   }
   return r

@@ -53,7 +53,8 @@ export function createPursuit({index=0,modules={},seed=1220}={}) {
     const rise = axis(input.rise)
     if (target) target = lead(ticks*flightTick,phase)
     // G helps turn and match altitude, never controls throttle or overrides a climb.
-    const goal = target && input.align ? (rise ? {x:target.x,z:target.z} : target) : null
+    const reference = target ?? input.guide
+    const goal = reference && input.align ? (rise ? {x:reference.x,z:reference.z} : reference) : null
     stepFlight(ship,input,flightTick,goal)
     ship.elapsed = ticks*flightTick
     ship.y += rise*80*flightTick

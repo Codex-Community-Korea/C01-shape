@@ -89,3 +89,34 @@
  .hangar .specs{padding:8px 0;margin-bottom:8px}
  .hangar .bay{padding:6px}
 }
+.hangar .track-step{display:flex;grid-column:1/-1;align-items:center;gap:14px;background:#0714208a;color:#c6d9ed}
+.hangar .track-step button{align-self:stretch;flex:0 0 52px;font:600 26px var(--mono)}
+.hangar .track-step>div{flex:1;padding-block:6px;font-size:15px}
+.hangar .track-step strong{color:var(--aqua)}
+.hangar .track-step small{margin-left:9px;font:600 12px var(--mono)}
+.hangar .track-step span{display:block;font-size:12px;line-height:1.4;margin-top:2px}
+.hangar .track-step svg{width:19%;color:var(--aqua)}
+.dialog:has(.training) .actions{grid-template-columns:1.8fr 1fr 1fr .9fr}
+.dialog:has(.training) .actions [data-act=lessons]{justify-content:center;background:#254762}
+.dialog:has(.training) .actions [data-act=lessons]:is(:hover,:focus-visible){color:var(--ink);background:var(--aqua)}
+@media(max-width:680px),(max-height:500px){
+ .hangar .track-step{gap:8px}
+ .hangar .track-step button{flex-basis:42px}
+ .hangar .track-step>div{font-size:14px}
+ .dialog:has(.training) .actions button{padding-inline:4px;justify-content:center;gap:4px}
+ .dialog:has(.training) .actions small{display:none}
+ .dialog:has(.training) .actions{grid-template-columns:1.2fr 1fr 1fr .7fr}
+}
+@media(max-width:535px){
+ .hangar .track-step svg{display:none}
+ .hangar .track-step span{font-size:11px}
+ .dialog:has(.training) .actions button{font-size:13px}
+}
+@media(max-width:350px){
+ .dialog:has(.training) .actions{grid-template-columns:1fr 1fr}
+}
+@media(max-height:440px) and (min-width:540px){
+ .hangar .training{gap:4px}
+ .hangar .track-step>div{padding-block:3px}
+ .hangar .track-step span{font-size:11px}
+}

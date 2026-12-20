@@ -12,7 +12,7 @@ function pursuitInput(hud){
   const held=new Map(),edges=new Set()
   hud.addEventListener('pointerdown',e=>{
     const node=e.target.closest('button[data-chase]')
-    if(!node||hud.hidden||e.button!==0)return
+    if(!node||node.disabled||hud.hidden||e.button!==0)return
     e.preventDefault()
     node.setPointerCapture(e.pointerId)
     const press={node,key:node.dataset.chase}
@@ -46,7 +46,7 @@ function pursuitInput(hud){
     const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
     return {x:axis('right','left'),z:axis('go','stop'),rise:axis('up','down'),
       align:keys.has('align'),boost:keys.has('boost')&&!keys.has('stop'),
-      challenge:keys.has('challenge'),restart:keys.has('restart'),abort:keys.has('abort')}
+      challenge:keys.has('challenge')&&!hud.classList.contains('is-learning'),restart:keys.has('restart'),abort:keys.has('abort')}
   }
   return {read,clear}
 }
@@ -68,6 +68,7 @@ export function createPursuitHud(){
     <div class="pu-meter"><i data-pu="meter"></i></div>
     <div class="pu-rule" data-pu="rule"></div>
    </div>
+   <button type="button" data-act="skip-lessons" hidden>교습 건너뛰기</button>
    <div class="pu-guide">
      <div data-pu="hint"></div>
      <div class="pu-help"><kbd>W S</kbd> 가감속　<kbd>A D</kbd> 선회　<kbd>↑ ↓</kbd> 고도　<kbd>G</kbd> 정렬　<kbd>Shift</kbd> 부스트　<kbd>R</kbd> 재시작　<kbd>C</kbd> 중단</div>
@@ -78,25 +79,53 @@ export function createPursuitHud(){
   el('game').insertBefore(hud,el('system'))
   const ui=Object.fromEntries([...hud.querySelectorAll('[data-pu]')].map(node=>[node.dataset.pu,node]))
   const {read,clear}=pursuitInput(hud)
+  const skip=hud.querySelector('[data-act=skip-lessons]')
+  const challenge=hud.querySelector('[data-chase=challenge]')
+  const touchSteps=[
+    '가속을 길게 누르세요.',
+    '◁ 또는 ▷를 길게 누르세요.',
+    '가속을 놓고 감속을 길게 누르세요.',
+    '선회를 멈추고 정렬을 길게 누르세요.',
+    '감속을 놓고 부스트를 길게 누르세요.'
+  ]
   function text(key,value){if(ui[key].textContent!==value)ui[key].textContent=value}
   function show(visible){
     hud.hidden=!visible
     if(!visible)clear()
   }
-  function update(p){
+  function update(p,lesson){
     const {ship,target:t}=p
     const touch=document.body.classList.contains('touch')
     const required=t?.required??5
     const range=t?.distance??0
+    const learning=!!lesson&&!lesson.done&&!t
+    hud.classList.toggle('is-learning',learning)
+    if(skip.hidden===learning)skip.hidden=!learning
+    if(challenge.disabled!==learning)challenge.disabled=learning
     hud.classList.toggle('is-chasing',!!t)
     hud.classList.toggle('is-tracking',!!t?.inRange)
     hud.classList.toggle('is-losing',range>500)
-    text('mode',t?'추격 훈련':'자유비행')
+    text('mode',learning?'조종 교습':t?'추격 훈련':'자유비행')
     text('time',seconds(p.elapsed))
     text('speed',String(Math.round(ship.speed)))
     text('alt','고도 '+metres(ship.y))
     ui.boost.style.transform='scaleX('+clamp(ship.boost/100)+')'
     text('score',t?'최고 '+p.score+' PT':'')
+    if(learning){
+      const {title,index,progress}=lesson
+      text('range',title)
+      text('hold',(index+1)+' / '+touchSteps.length+' 단계')
+      text('rule','입력 유지　'+Math.floor(clamp(progress)*100)+'%')
+      ui.meter.style.transform='scaleX('+clamp(progress)+')'
+      let hint=lesson.hint
+      if(touch){
+        hint=touchSteps[index]
+        if(index===2&&!progress&&ship.speed===0)hint='먼저 가속한 뒤 감속을 누르세요.'
+        if(index===4&&!ship.boost)hint='부스트 소진　·　재시작 또는 교습 건너뛰기'
+      }
+      text('hint',hint)
+      return
+    }
     text('range',t?'거리 '+metres(range):'추격 훈련')
     // Floor the displayed timer so 4.95s is never advertised as a win.
     text('hold',t?seconds(Math.floor(t.held*10)/10)+' / '+required+'초':'40 ~ 130 m')

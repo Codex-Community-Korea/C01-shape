@@ -1,18 +1,23 @@
+import {tracks} from './tracks.mjs'
+
 const gateCount = 20
+const base = tracks[0].id
 const validDistance = distance => distance === 2000 || distance === 5160
 const totalTime = receipt => receipt.elapsed + (receipt.penalty ?? 0)
 
 // One training session. Only the host ledger can persist results or unlock the ending.
 export function createTraining() {
-  let startGate = 0, selected = 0, distance = null, rehearsing = false
+  let startGate = 0, selected = 0, distance = null, track = base, rehearsing = false
   const bests = new Map()
   const seen = new Set()
-  const bestKey = () => (distance ?? 5160) + ':' + startGate
+  const bestKey = () => JSON.stringify([track,distance ?? 5160,startGate])
 
-  function prepare(length) {
+  function prepare(length,route = base) {
     if (!validDistance(length)) throw new RangeError('Invalid training distance')
-    if (length !== distance) {
+    if (!tracks.some(entry => entry.id === route)) throw new RangeError('Unknown training track')
+    if (length !== distance || route !== track) {
       distance = length
+      track = route
       restart()
     }
     return distance
@@ -35,7 +40,7 @@ export function createTraining() {
   // Repeated segment attempts must not move the user's original start.
   function rewind(race) {
     const length = race?.distance ?? distance ?? 5160
-    if (race?.practice !== true || race.escape || race.result ||
+    if (race?.practice !== true || race.escape || race.result || (race.track ?? base) !== track ||
         !validDistance(length) || (distance !== null && distance !== length) ||
         race.startGate !== startGate || !Number.isInteger(race.next) ||
         race.next < startGate || race.next >= gateCount)
@@ -56,7 +61,7 @@ export function createTraining() {
 
   function record(receipt) {
     const length = receipt?.distance ?? distance ?? 5160
-    if (receipt?.practice !== true || receipt.escape || receipt.startGate !== startGate ||
+    if (receipt?.practice !== true || receipt.escape || (receipt.track ?? base) !== track || receipt.startGate !== startGate ||
         !validDistance(length) || (distance !== null && distance !== length) ||
         receipt.outcome !== 'success' || receipt.passed !== gateCount) return false
     const {id,score,elapsed,penalty=0} = receipt
@@ -79,6 +84,7 @@ export function createTraining() {
     select,move,prepare,rewind,restart,record,
     get startGate(){ return startGate },
     get distance(){ return distance ?? 5160 },
+    get track(){ return track },
     get rehearsing(){ return rehearsing },
     get best(){ return structuredClone(bests.get(bestKey()) ?? null) }
   }

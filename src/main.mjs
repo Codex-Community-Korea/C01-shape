@@ -13,6 +13,9 @@ import {createReturn} from './campaign/return.mjs'
 import {createPursuit} from './race/pursuit.mjs'
 import {createPursuitView} from './art/pursuit.mjs'
 import {createPursuitHud,pursuitDebrief} from './interface/pursuit.mjs'
+import {tracks} from './race/tracks.mjs'
+import {createLessons} from './race/lessons.mjs'
+import {createRace} from './race/race.mjs'
 import {createTraining} from './race/training.mjs'
 import {createFlightAudio} from './race/audio.mjs'
 import {createOrbit} from './art/earth.mjs'
@@ -37,7 +40,7 @@ const journey=createJourney(storage)
 const hud=createFlightHud(), training=createTraining()
 const cockpit=createFlightAudio()
 let aligned=false
-let approach,signals=0,pursuit,pursuitView,pursuitHud
+let approach,signals=0,pursuit,pursuitView,pursuitHud,lessons,splash
 let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromResult=false
 const loadout=()=>practice?{engine:0,gyro:0,shield:0,missile:1}:world.work.economy.upgrades
 let lastSave=-Infinity,lastStamp='',saveWarning=''
@@ -83,7 +86,16 @@ function enter(mode){
     }
     if(voyage.hasFlight&&saved.stage==='return'){
       // The result remains pending until the player chooses to return to Mars.
-      change('summary',world)
+      const last=voyage.link.summary().last
+      if(last?.outcome==='success'){
+        // Reconstruct only the view. Never settle a restored ticket again.
+        orbit??=createOrbit()
+        const race=createRace({index:last.index,modules:last.modules,distance:last.distance})
+        Object.assign(race,{next:race.gates.length,elapsed:last.elapsed,rocks:[],result:last})
+        Object.assign(race.ship,{z:-last.distance,x:0,y:0,speed:0})
+        splash={race}
+        change('summary',orbit)
+      }else change('summary',world)
       render()
       open('result')
       return
@@ -113,6 +125,7 @@ function fit(){
   document.body.classList.toggle('touch',navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)
 }
 function change(next,target){
+  if(next!=='summary')splash=null
   if(stage==='descent')title.reset()
   if(stage==='liftoff')world.endLiftoff()
   if(stage==='pursuit')pursuitView.reset()
@@ -168,7 +181,7 @@ function open(name){
   pursuitHud?.clear()
   approach?.clear()
   const back=button('close','돌아가기','Esc')
-  if(name==='hangar')hangar(selected,loadout(),practice,training.startGate,{distance:training.distance})
+  if(name==='hangar')hangar(selected,loadout(),practice,training.startGate,{distance:training.distance,track:training.track})
   if(name==='pursuit-result')pursuitDebrief(pursuit)
   if(name==='result'){
     const summary=voyage.link.summary()
@@ -196,13 +209,15 @@ function flightPractice(rewind=false){
   const startGate=rewind?training.rewind(voyage.link.race):training.restart()
   voyage=createReturn()
   voyage.link.launch({repaired:false,upgrades:loadout()},{
-    index:selected,practice:true,startGate,distance:training.distance,progress:{seed:1220}
+    index:selected,practice:true,startGate,distance:training.distance,track:training.track,progress:{seed:1220}
   })
   fly()
   if(rewind)toast('게이트 '+(startGate+1)+'부터 연습 · 기록 제외 · R 처음부터')
 }
-function freeFlight(retry=false){
+function freeFlight(retry=false,teach=false){
   close()
+  if(!retry)lessons=teach?createLessons():null
+  else if(!lessons?.state.done)lessons?.reset()
   if(retry)pursuit.restart()
   else pursuit=createPursuit({index:selected,modules:loadout(),seed:1220})
   pursuitView??=createPursuitView()
@@ -245,7 +260,14 @@ function act(action){
   radio.play('select')
   if(action.startsWith('route-')){close();world.route(action.slice(6));checkpoint();return}
   if(action.startsWith('ship-')){selected=Number(action.slice(-1));open('hangar');return}
-  if(action.startsWith('distance-')){training.prepare(Number(action.slice(9)));open('hangar');return}
+  if(action.startsWith('track-')){
+    const i=tracks.findIndex(t=>t.id===training.track)
+    const next=(i+(action==='track-prev'?-1:1)+tracks.length)%tracks.length
+    training.prepare(training.distance,tracks[next].id)
+    open('hangar')
+    return
+  }
+  if(action.startsWith('distance-')){training.prepare(Number(action.slice(9)),training.track);open('hangar');return}
   if(action.startsWith('gate-')){training.move(action==='gate-prev'?-1:1);open('hangar');return}
   if(action.startsWith('fresh-')||action.startsWith('load-')){enter(action.split('-')[1]);return}
   if(action.startsWith('base-')){close();world.buildAction(action);return}
@@ -257,6 +279,8 @@ function act(action){
     return
   }
   switch(action){
+    case 'lessons':if(practice)freeFlight(false,true);break
+    case 'skip-lessons':lessons?.skip();break
     case 'freeflight':if(practice)freeFlight();break
     case 'pursuit-retry':freeFlight(true);break
     case 'end-pursuit':pursuit.abort();open('pursuit-result');break
@@ -381,8 +405,17 @@ function tick(dt){
   }else if(stage==='pursuit'){
     if(f.pressed.has('KeyC')){pursuit.abort();open('pursuit-result');return}
     if(f.pressed.has('KeyR')){freeFlight(true);return}
-    if(f.pressed.has('KeyJ')&&pursuit.mode==='free'){pursuit.challenge();pursuitView.reset();radio.play('scan')}
+    const learning=lessons&&!lessons.state.done
+    if(learning){
+      if(f.pressed.has('Space'))lessons.skip()
+      if(f.align&&!f.x)f.guide={x:pursuit.ship.x,y:0,z:pursuit.ship.z-210}
+    }
+    if(!learning&&f.pressed.has('KeyJ')&&pursuit.mode==='free'){pursuit.challenge();pursuitView.reset();radio.play('scan')}
     if(pursuit.step(f,dt))open('pursuit-result')
+    else if(learning&&lessons.step(f,pursuit.ship,dt).done){
+      radio.play('scan')
+      toast('조종 훈련 종료 · 자유비행 · J 추격')
+    }
   }else if(stage==='surface'){
     f.story=journey.mode!=='explore'
     world.step(f,dt)
@@ -411,9 +444,10 @@ function render(){
   }else if(stage==='liftoff')world.liftoff(elapsed/3,time,selected,low)
   else if(stage==='pursuit'){
     pursuitView.render(pursuit,time,low)
-    pursuitHud.update(pursuit)
+    pursuitHud.update(pursuit,lessons?.state)
   }
   else if(screen===approach)approach.render(time,low)
+  else if(screen===orbit&&splash)orbit.render(splash,time,low,1)
   else if(screen===orbit){
     orbit.render(voyage.link,time,low,arrival/3)
     hud.update(voyage.link,practice,arrival)
@@ -443,8 +477,9 @@ function snapshot(){
   const r=voyage.link.race
   return {ready,stage,modal,low,mode:journey.mode,saveStatus:journey.status(),paused:!!modal,response:tune.response,...world?.snapshot(),
     practice,selected,arrival,rehearsing:practice&&training.rehearsing,
+    splashdown:!!splash,lesson:stage==='pursuit'?lessons?.state:null,
     pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,
-    flight:r&&{distance:r.distance,escape:r.escape,centered:r.centered,offCourse:r.offCourse,gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},
+    flight:r&&{track:r.track,distance:r.distance,escape:r.escape,centered:r.centered,offCourse:r.offCourse,gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},
     signals,approach:stage==='approach'?approach.snapshot():null,wins:voyage.link.summary().wins}
 }
 window.addEventListener('pagehide',()=>checkpoint())

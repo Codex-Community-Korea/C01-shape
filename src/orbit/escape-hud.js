@@ -1,11 +1,12 @@
 import {Vector3,MathUtils} from 'three'
+import {lockDepth} from './escape-salvo.js'
 
 const view=new Vector3()
 const {clamp}=MathUtils
 const {abs,min,max,PI}=Math
 const ink='#08121d',danger='#ff9073',gold='#ffdb74',lock='#86f6ef',ivory='#fff5df'
-const attacks={dart:'속사',mantis:'낫 교차',sky:'부채꼴',space:'십자탄'}
-const salvo={dart:'#ff4522',mantis:'#36ff83',sky:'#379bff',space:'#ee52ff'}
+const attacks={dart:'속사',mantis:'낫 교차',sky:'부채꼴',space:'십자탄',bell:'부유탄',ray:'가로 파동'}
+const salvo={dart:'#ff4522',mantis:'#36ff83',sky:'#379bff',space:'#ee52ff',bell:'#ffbc38',ray:'#34e9ff'}
 const rounds=[
  {id:'pulse',name:'펄스',tone:lock},
  {id:'scatter',name:'산탄',tone:'#ffc068'},
@@ -31,7 +32,8 @@ function evade(g,enemy,camera){
  if(abs(view.x)+abs(view.y)<1)view.copy(enemy.pos).sub(g.p)
  // The fan alternates its open side. The X salvo leaves the four cardinal
  // lanes open, so choose a world axis before applying the camera roll.
- if(enemy.kind==='sky')view.set(0,enemy.attacks%2?-1:1,0)
+ if(enemy.kind==='ray')view.set(0,enemy.lockY>g.p.y?1:-1,0)
+ else if(enemy.kind==='sky')view.set(0,enemy.attacks%2?-1:1,0)
  else if(abs(view.x)>abs(view.y))view.set(Math.sign(view.x),0,0)
  else view.set(0,Math.sign(view.y)||1,0)
  view.transformDirection(camera.matrixWorldInverse)
@@ -78,9 +80,11 @@ function markEnemy(c,m,camera,W,H,special){
 
 function sight(c,g,camera,W,H,color){
  const gun=g.gun
- const target=gun.target?.active&&!gun.target.destroyed&&project(gun.lead,camera,W,H)
- // With no assisted lead, surround the existing flight nose mark.
- if(!target){
+ const manual=g.pointer
+ const target=gun.target?.active&&!gun.target.destroyed
+ if(manual){
+  view.set(W*.5*(1+manual.x),H*.5*(1-manual.y),0)
+ }else{
   view.set(0,0,-1).applyQuaternion(g.attitude).transformDirection(camera.matrixWorldInverse)
   if(view.z>=0)return
   view.applyMatrix4(camera.projectionMatrix)
@@ -89,13 +93,13 @@ function sight(c,g,camera,W,H,color){
  }
  const {x,y}=view
  const ready=gun.counter>0,flash=gun.counterFlash
- const tone=ready||flash>0?gold:gun.locked?danger:target||gun.firing?color:ivory
+ const tone=ready||flash>0?gold:gun.locked?danger:target?lock:gun.firing?color:ivory
  const r=gun.firing?10:12
  c.beginPath()
  for(let i=0;i<4;i++){
   const a=i*PI*.5
-  c.moveTo(x+r*Math.cos(a-.49),y+r*Math.sin(a-.49))
-  c.arc(x,y,r,a-.49,a+.49)
+  c.moveTo(x+4*Math.cos(a),y+4*Math.sin(a))
+  c.lineTo(x+r*Math.cos(a),y+r*Math.sin(a))
  }
  stroke(c,tone,target?2:1.2)
  if(target){
@@ -142,6 +146,65 @@ function meter(c,x,y,w,value,tone){
  c.fillStyle=tone;c.fillRect(x,y,w*clamp(value,0,1),4)
 }
 
+// Put the hull and its current velocity on the same world XY slice as the
+// incoming salvo. The centre dot is the point used by clearance().
+function footprint(c,g,m,camera,W,H){
+ const inside=m.salvo.clearance()<=0
+ const tone=inside?'#ff674b':lock
+ c.save()
+ c.fillStyle=inside?'#ff452220':'#ff9e3510'
+ c.strokeStyle=inside?'#ff7158da':'#ffc169aa'
+ c.lineWidth=inside?2:1.4
+ m.salvo.shade(c,camera,W,H)
+ view.set(g.p.x,g.p.y,g.p.z-lockDepth)
+ if(project(view,camera,W,H)){
+  const {x,y}=view
+  const dt=min(.35,m.windup*(1-m.warning))
+  view.set(g.p.x+g.v.x*dt,g.p.y+g.v.y*dt,g.p.z-lockDepth)
+  if(project(view,camera,W,H)&&Math.hypot(view.x-x,view.y-y)>12){
+   c.beginPath()
+   c.moveTo(x,y);c.lineTo(view.x,view.y)
+   stroke(c,tone,1.4)
+   c.fillStyle=tone
+   c.beginPath();c.arc(view.x,view.y,2,0,2*PI);c.fill()
+  }
+  c.beginPath()
+  c.moveTo(x,y-8);c.lineTo(x-9,y+6);c.lineTo(x,y+3);c.lineTo(x+9,y+6);c.closePath()
+  c.fillStyle=ink;c.fill();stroke(c,tone,1.8)
+  c.fillStyle=ivory;c.fillRect(x-1.5,y-1.5,3,3)
+ }
+ c.restore()
+}
+
+function feedback(c,g,camera,W,H){
+ const event=g.gun.hitEvent,age=event?g.time-event.at:Infinity
+ const hit=age>=0&&age<1
+ const near=g.gun.counter>1.7
+ if(!hit&&!near)return
+ const tone=hit?(event.shield?lock:'#ff6a50'):gold
+ c.save()
+ if(hit&&age<.46){
+  view.set(event.x-g.p.x,event.y-g.p.y,0).transformDirection(camera.matrixWorldInverse)
+  const angle=abs(view.x)+abs(view.y)<.01?-PI/2:Math.atan2(-view.y,view.x)
+  const a=1-age/.46
+  c.globalAlpha=a*.68
+  c.strokeStyle=tone
+  c.lineWidth=4+8*a
+  c.strokeRect(0,0,W,H)
+  c.beginPath()
+  c.arc(W*.5,H*.5,min(W,H)*(.25-.045*a),angle-.52,angle+.52)
+  stroke(c,tone,2+a*4)
+ }
+ c.globalAlpha=hit?clamp((1-age)*4,0,1):clamp((g.gun.counter-1.7)*4,0,1)
+ const w=min(W-28,178),y=H*.66
+ panel(c,(W-w)*.5,y,w,25)
+ c.fillStyle=tone
+ const label=!hit?'근접 회피 성공':event.shield?'방패로 방어':
+  event.loss>0?'피격   선체 −'+Math.ceil(event.loss*100)+'%':'피격   선체 손실 없음'
+ c.fillText(label,W*.5,y+12,w-12)
+ c.restore()
+}
+
 function magazine(c,gun,x,y,w,color){
  const stack=w<196
  const cell=stack?w-12:(w-12)/3
@@ -149,7 +212,7 @@ function magazine(c,gun,x,y,w,color){
  const tone=gun.locked?danger:gun.heat>.75?gold:color
  const reward=gun.reward>0
  const note=gun.locked?'과열 · 냉각 중':gun.interrupt>0?'공격 차단!':critical?'약점 명중':
-  reward?'편대 격파 · 탄약 보급':stack?'J 연사 · R 교체':'우클릭 / J 연사   R 교체'
+  gun.pickup>0?'산탄 +3 · 레이저 +2'+(gun.level?' · K +2':''):reward?'편대 격파 · 탄약 보급':stack?'J 연사 · R 교체':'우클릭 / J 연사   R 교체'
  panel(c,x,y,w,stack?105:61)
  rounds.forEach(({id,name,tone},i)=>{
   const selected=id===gun.mode
@@ -186,7 +249,7 @@ function magazine(c,gun,x,y,w,color){
 function encounter(c,g,camera,boss,threat,x,y,w){
  const compact=w<196
  const mid=x+w/2
- panel(c,x,y,w,(boss?31:0)+(threat?24:0))
+ panel(c,x,y,w,(boss?31:0)+(threat?48:0))
  if(boss){
   const hp=clamp(boss.hp/boss.maxHp,0,1)
   const stun=boss.stagger>0
@@ -202,11 +265,18 @@ function encounter(c,g,camera,boss,threat,x,y,w){
   const name=!boss&&!weak&&!compact?threat.name+' ':''
   const pattern=compact&&weak?'':name+attacks[threat.kind]+'   '
   c.fillStyle=salvo[threat.kind]
-  c.fillText(pattern+evade(g,threat,camera),x+split/2,y+12,split-10)
+  const gap=threat.salvo.clearance()
+  const time=threat.windup*(1-threat.warning)
+  c.fillText(pattern+(gap<=0?evade(g,threat,camera):'범위 밖'),x+split/2,y+12,split-10)
   if(weak){
    c.fillStyle=gold
    c.fillText((compact?'◇ ':'◇ 약점 ')+threat.guard+'발',x+(w+split)/2,y+12,w-split-8)
   }
+  const tone=gap<=0?danger:lock
+  c.fillStyle=tone
+  const status=gap<=0?'▲ 기체 · 위험 안쪽 ':'▲ 기체 · 벗어남 '
+  c.fillText(status+abs(gap).toFixed(1)+'m   '+(Math.ceil(time*10)/10).toFixed(1)+'초',mid,y+31,w-14)
+  meter(c,x+8,y+40,w-16,1-threat.warning,tone)
  }
 }
 
@@ -220,7 +290,7 @@ export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
   if(!m.active||m.destroyed)continue
   active=true
   if(m.kind==='sky'||m.kind==='space')boss=m
-  if(m.warning>0&&(!threat||m.warning>threat.warning))threat=m
+  if(m.warning>0&&(!threat||m.windup*(1-m.warning)<threat.windup*(1-threat.warning)))threat=m
   markEnemy(c,m,camera,W,H,m===g.escapeTarget)
  }
  const gun=g.gun
@@ -234,9 +304,10 @@ export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
  const alert=g.zoneWarning?.text||g.threat?.m||(g.scar&&g.time-g.lastStrike<.9)
  const row=max(sectorBottom,barBottom,alert&&W<1024?sectorBottom+36:0)
  c.font='bold '+(small?12:13)+'px Pretendard, sans-serif'
+ if(threat)footprint(c,g,threat,camera,W,H)
+ const color=gun?'#'+gun.color.toString(16).padStart(6,'0'):ivory
  if(gun){
-  const color='#'+gun.color.toString(16).padStart(6,'0')
-  if(active||gun.firing||gun.confirm>0||gun.counter>0||gun.counterFlash>0)sight(c,g,camera,W,H,color)
+  feedback(c,g,camera,W,H)
   magazine(c,gun,edge,row,min(264,W*.5-edge-5),color)
  }
  if(boss||threat){
@@ -253,6 +324,9 @@ export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
   const x=center?(W-w)/2:max(edge,W-w-edge-inset)
   const y=center?(testBar?55:7):max(row,below)
   encounter(c,g,camera,boss,threat,x,y,w)
+ }
+ if(gun&&(g.pointer||active||gun.firing||gun.confirm>0||gun.counter>0||gun.counterFlash>0)){
+  sight(c,g,camera,W,H,color)
  }
  c.restore()
 }

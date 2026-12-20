@@ -3,19 +3,24 @@ import * as T from 'three';
 const {PI, sin, cos, max, min} = Math;
 const bead = new T.IcosahedronGeometry(1, 1);
 const white = new T.Color(0xfff4d5);
-const palette = {dart:0xff4522, mantis:0x36ff83, sky:0x379bff, space:0xee52ff};
+const palette = {dart:0xff4522, mantis:0x36ff83, sky:0x379bff, space:0xee52ff,
+  bell:0xffbc38, ray:0x34e9ff};
 const forward = new T.Vector3(0, 0, 1);
 const ringSteps = 32, pathSteps = 16, orbitSteps = 16;
+export const lockDepth = 85;
 
 // The three darts close on a single lock. Every other projectile has its
 // own footprint. The same endpoints drive steering cues, flight and damage.
 export function createSalvo(scene, g, m) {
   const dart = m.kind === 'dart', scythe = m.kind === 'mantis', nova = m.kind === 'space';
-  const shots = nova ? 5 : scythe ? 2 : 3;
+  const bell = m.kind === 'bell', ray = m.kind === 'ray';
+  const shots = bell || ray ? 1 : nova ? 5 : scythe ? 2 : 3;
+  const span = ray ? 2.5 * m.radius : 0;
   const end = new T.Vector3();
   function target(i, volley) {
     const r = m.radius, side = i === 1 ? -1 : 1;
     end.set(m.lockX, m.lockY, g.p.z);
+    if (ray) return .58 * r;
     if (scythe) {
       end.x += side * .38 * r;
       end.y += side * m.side * .19 * r;
@@ -39,7 +44,8 @@ export function createSalvo(scene, g, m) {
     let gap = Infinity;
     for (let i = 0; i < (dart ? 1 : shots); i++) {
       const radius = target(i, m.attacks);
-      const dx = g.p.x - end.x, dy = g.p.y - end.y;
+      // A horizontal wave hits within a capsule around its central segment.
+      const dx = max(0, Math.abs(g.p.x - end.x) - span), dy = g.p.y - end.y;
       gap = min(gap, Math.hypot(dx, dy) - radius);
     }
     return gap;
@@ -56,6 +62,27 @@ export function createSalvo(scene, g, m) {
   const lines = new T.BufferGeometry();
   const segments = shots * (ringSteps + pathSteps + (nova ? orbitSteps : 0));
   const positions = new T.BufferAttribute(new Float32Array(6 * segments), 3);
+  const outlines = new Uint16Array(dart ? 1 : shots);
+  const projected = new T.Vector3();
+  // Reuse the exact vertices that outline the lock in 3D, including the
+  // capsule ends and every outer lobe. Only the imminent attack is shaded.
+  function shade(c, camera, width, height) {
+    if (!guides.visible || !m.warning) return;
+    c.beginPath();
+    for (const first of outlines) {
+      for (let j = 0; j < ringSteps; j++) {
+        projected.fromBufferAttribute(positions, first + 2 * j).applyMatrix4(camera.matrixWorldInverse);
+        if (projected.z >= -camera.near) return;
+        projected.applyMatrix4(camera.projectionMatrix);
+        const x = width * .5 * (1 + projected.x), y = height * .5 * (1 - projected.y);
+        if (j) c.lineTo(x, y);
+        else c.moveTo(x, y);
+      }
+      c.closePath();
+    }
+    c.fill();
+    c.stroke();
+  }
   lines.setAttribute('position', positions.setUsage(T.DynamicDrawUsage));
   const guides = new T.LineSegments(lines, new T.LineBasicMaterial({...options, color:tint}));
   guides.frustumCulled = sparks.frustumCulled = false;
@@ -90,7 +117,9 @@ export function createSalvo(scene, g, m) {
   function path(out, i, u) {
     out.lerpVectors(m.core, end, u);
     const bend = sin(PI * u) * m.radius;
-    if (scythe) {
+    if (bell) {
+      out.y += bend * .64;
+    } else if (scythe) {
       const wing = i ? 1 : -1;
       out.x -= wing * bend * 1.55;
       out.y += wing * bend * (1 - 2 * u) * m.side;
@@ -123,7 +152,20 @@ export function createSalvo(scene, g, m) {
   }
 
   function projectile(i, u, size) {
-    if (dart) {
+    if (bell) {
+      size *= 1.85;
+    } else if (ray) {
+      // Six links leave room for the charge, two core beads and four tails.
+      // The crest flattens onto the warned segment at impact.
+      const width = span * (.25 + .75 * u);
+      for (let j = -3; j <= 3; j++) {
+        b.set(head.x + width * j / 3,
+          head.y + m.radius * .34 * (1 - u) * sin(j * 1.45 - u * 7),
+          head.z - Math.abs(j) * (1 - u) * size * 1.4);
+        if (j > -3) spark(a, size * .74, tint, b);
+        a.copy(b);
+      }
+    } else if (dart) {
       // A white-hot needle with two swept scarlet barbs.
       path(a, i, max(0, u - .085));
       spark(head, .44 * size, white, a);
@@ -178,9 +220,23 @@ export function createSalvo(scene, g, m) {
     if (!flash) spark(m.core, m.radius * (.04 + .14 * charge) * (1.1 - .8 * t), tint);
     for (let i = 0; i < shots; i++) {
       const radius = target(i, volley);
-      if (!dart || i === 0) {
+      if (!dart || i === 0) outlines[i] = points;
+      if (ray) {
+        // Two straight sides and two semicircles share the usual 32 segments.
+        const steps = ringSteps / 2 - 1;
+        a.set(end.x - span, end.y - radius, end.z - lockDepth);
+        for (let side = 1; side >= -1; side -= 2) {
+          for (let j = 0; j <= steps; j++) {
+            const angle = PI * j / steps;
+            b.set(end.x + side * (span + sin(angle) * radius),
+              end.y - side * cos(angle) * radius, a.z);
+            line(a, b);
+            a.copy(b);
+          }
+        }
+      } else if (!dart || i === 0) {
         // Project the exact XY damage footprint onto the HUD lock plane.
-        a.set(end.x + radius, end.y, end.z - 85);
+        a.set(end.x + radius, end.y, end.z - lockDepth);
         for (let j = 1; j <= ringSteps; j++) {
           const angle = j * 2 * PI / ringSteps;
           b.set(end.x + cos(angle) * radius, end.y + sin(angle) * radius, a.z);
@@ -213,5 +269,5 @@ export function createSalvo(scene, g, m) {
     lines.setDrawRange(0, points);
     positions.needsUpdate = sparks.instanceMatrix.needsUpdate = sparks.instanceColor.needsUpdate = true;
   }
-  return {render, clearance, clear};
+  return {render, clearance, clear, shade};
 }

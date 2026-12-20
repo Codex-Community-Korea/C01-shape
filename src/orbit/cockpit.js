@@ -26,6 +26,42 @@ function batch(root){
  }
  return {put,box,oval,finish}
 }
+// Twin rails sit outside the LCD glass. Their inner lip catches the cabin
+// light while the dark reveal between them stays readable in sunlight.
+function bezel(set,trim,steel,y,z,w,h){
+ for(const s of [-1,1]){
+  set.box(trim,0,y+s*(h+.007),z,w*2+.011,.009,.009)
+  set.box(trim,s*(w+.007),y,z,.009,h*2+.01,.009)
+  set.box(steel,0,y+s*(h+.003),z+.004,w*2-.012,.0014,.002)
+  set.box(steel,s*(w+.003),y,z+.004,.0014,h*2-.012,.002)
+  for(const k of [-1,1]){
+   set.box(steel,s*(w+.006),y+k*(h+.006),z+.005,.009,.002,.002,s*k*PI/4)
+  }
+ }
+}
+// Five indexed bars share one draw. Only the range and colour change.
+function annunciator(pilot,x){
+ const parts=[]
+ for(let i=0;i<5;i++){
+  parts.push(new T.BoxGeometry(.023,.009,.003).translate(0,.027*i,0))
+ }
+ const geometry=mergeGeometries(parts)
+ parts.forEach(part=>part.dispose())
+ const display=at(pilot,new T.Mesh(geometry,led(0x6dfaff)),x,-.42,-.794)
+ let bars=-1,tint=-1
+ return (level,warning,active)=>{
+  const count=warning?5:Math.ceil(T.MathUtils.clamp(level,0,1)*5)
+  const shade=warning?0xff4931:active?0xffa136:0x60e7ff
+  if(bars!==count){
+   geometry.setDrawRange(0,count*geometry.index.count/5)
+   bars=count
+  }
+  if(tint!==shade){
+   display.material.color.set(shade).multiplyScalar(1.34)
+   tint=shade
+  }
+ }
+}
 function glass(pilot,g,raster){
  // Three impact sites printed in independent channels. Keep the optical axis clear.
  const mask=raster(2048,1024,c=>{
@@ -101,9 +137,11 @@ export function cockpitFit(g,pilot,raster,ix){
  // and emits no light in the external views.
  const lamp=at(pilot.parent,new T.PointLight(0x96cfff,0,1.44,1.8),0,.09,-.39)
  const visor=glass(pilot,g,raster)
+ const engineLamps=annunciator(pilot,-.277),boostLamps=annunciator(pilot,.277)
  for(const pod of pods){
   pod.position.y+=.033
   const set=batch(pod),s=Math.sign(pod.position.x)
+  bezel(set,trim,steel,0,.091,.145,.0885)
   set.box(carbon,0,.123,.081,.486,.03,.012)
   for(let k=0;k<32;k++)set.box(trim,-.231+.0149*k,.123,.088,.007,.024,.005,.28)
   for(let j=0;j<4;j++){
@@ -119,6 +157,7 @@ export function cockpitFit(g,pilot,raster,ix){
  for(const o of pilot.children){
   if(o.isMesh&&o.position.x===0&&o.position.z<-.77&&o.position.y<-.38)o.position.y+=.062
  }
+ bezel(frame,trim,steel,-.383,-.782,.235,.0845)
  for(const side of [-1,1]){
   const curve=new T.CatmullRomCurve3([[.91,-.52,-.91],[.92,.04,-1.03],[.69,.44,-1.05],[.37,.745,-1.05]].map(([x,y,z])=>V(side*x,y,z)))
   for(let j=0;j<39;j++){
@@ -134,7 +173,12 @@ export function cockpitFit(g,pilot,raster,ix){
    frame.box(trim,x,-.245,-.915,.012,.002,.055)
   }
   frame.box(carbon,side*.277,-.367,-.808,.042,.141,.022)
-  for(let k=0;k<5;k++)frame.box(k<2?gold:cyan,side*.277,-.312-k*.027,-.795,.016,.006,.004)
+  for(let k=0;k<5;k++){
+   const y=-.312-k*.027
+   frame.box(rubber,side*.277,y,-.796,.031,.015,.004)
+   frame.box(trim,side*.277,y-.006,-.793,.026,.0015,.001)
+   frame.box(steel,side*.295,y,-.795,.003,.002,.002)
+  }
   const hand=at(g.wheel,new T.Group(),.24*side,.04,.018)
   hand.scale.x=side
   const palm=batch(hand)
@@ -202,7 +246,7 @@ export function cockpitFit(g,pilot,raster,ix){
  g.wheel.position.y=-.355
  g.animate.push(()=>{if(!g.cockpit)lamp.intensity=0})
  const dialFace=pilot.children.find(o=>o.material?.map===g.dial)
- g.panel={hands,visor,lamp,ix,dialFace}
+ g.panel={hands,visor,lamp,ix,dialFace,engineLamps,boostLamps}
 }
 
 const cyan='#70e3ff',amber='#ffaa51',red='#ff5537',white='#f1f9ff'
@@ -216,16 +260,29 @@ function canvas(texture,force,...readings){
     previous.readings.length===readings.length&&readings.every((v,i)=>v===previous.readings[i]))return null
  const c=texture.image.getContext('2d')
  function box(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
- function text(str,x,y,sz,col=white,align='left',type='grid'){
-  c.fillStyle=col;c.font=(type==='grid'?'':'bold ')+sz+'px '+type;c.textAlign=align;c.fillText(str,x,y)
+ function text(str,x,y,sz,col=white,align='left',type='grid',maxWidth=texture.image.width){
+  c.fillStyle=col;c.font=(type==='grid'?'':'bold ')+sz+'px '+type;c.textAlign=align;c.fillText(str,x,y,maxWidth)
  }
  function gauge(x,y,w,h,value,col,n=15){
-  for(let i=0;i<n;i++)box(x+w*i/n,y,w/n-1.8,h,i/n<value?col:'#1c3348')
+  const on=Math.ceil(n*value)
+  box(x-2,y-2,w+3,h+4,'#020a12')
+  for(let i=0;i<n;i++){
+   const left=x+round(w*i/n),width=x+round(w*(i+1)/n)-left-2
+   box(left,y,width,h,i<on?col:'#203b50')
+   if(i<on){
+    box(left,y,width,2,'#ffffff75')
+    box(left,y+h-3,width,3,'#0310204f')
+   }
+  }
  }
- box(0,0,texture.image.width,192,'#040e19')
- box(0,0,texture.image.width,36,'#153047')
- for(let i=0;i<texture.image.width;i+=16)box(i,38,1,154,'#102030')
- for(let i=41;i<192;i+=16)box(0,i,texture.image.width,1,'#102030')
+ const width=texture.image.width
+ box(0,0,width,192,'#040d18')
+ box(0,0,width,36,'#12324a')
+ box(0,0,width,2,'#43677a')
+ box(0,35,width,2,'#327491')
+ for(let i=0;i<width;i+=24)box(i,38,1,154,'#0c1c29')
+ for(let i=48;i<192;i+=24)box(0,i,width,1,'#0c1c29')
+ for(const edge of [3,width-7])box(edge,7,4,22,'#66deff')
  texture.needsUpdate=true
  displays.set(texture,{version:texture.version,readings})
  return {text,gauge,box}
@@ -319,8 +376,13 @@ export function instrument(g){
  visor.transmission.value=retreat?1-T.MathUtils.smoothstep(g.impact.elapsed,2.38,2.60):1
  visor.flux.value=(g.lightning||0)+g.hit
  visor.offset.value.set(g.steer*.012,.005*g.rates.x+movement)
- lamp.color.set(g.hit>.15?0xff7835:0x94caff)
- lamp.intensity=.045+g.hit*.112
+ const engineFault=d.engine>=.75||g.overheat||g.wreck
+ const warning=engineFault||g.hit>.15
+ const boostBusy=g.boost||g.boostLock||g.boostCooldown>0
+ g.panel.engineLamps(power,engineFault,g.brake||g.reverse||g.boost)
+ g.panel.boostLamps(g.fuel,engineFault||g.impact,boostBusy)
+ lamp.color.set(warning?0xff7835:g.boost?0xffb560:0x94dfff)
+ lamp.intensity=.045+g.hit*.112+(g.boost?.025:.011*power)
  // A mission checkpoint can move the ship while the clock is paused.
  // Cache the actual LCD readings in that case, never just the timestamp.
  const stamp=Math.floor(t*40)
@@ -393,13 +455,19 @@ export function instrument(g){
  const level=brake||power
  const screen=canvas(g.dial,force,target,mode,readout,speed,g.mission?pct(level):level)
  if(!screen)return
- const {text,gauge}=screen
- const tone=g.brake?amber:cyan
+ const {text,gauge,box}=screen
+ const tone=g.brake||g.reverse||g.boost?amber:cyan
+ for(const x of [172,339])box(x,43,2,81,'#28516a')
  text('M/S',24,28,28,cyan);text(target,490,28,28,cyan,'right')
  text(mode,256,28,26,tone,'center')
- text(String(round(speed)).padStart(3,'0'),22,119,89)
- text(readout,487,119,g.mission&&readout.length>3?68:89,white,'right')
- text(pct(level)+'%',256,95,50,tone,'center')
+ text(String(round(speed)).padStart(3,'0'),22,119,89,white,'left','grid',144)
+ text(readout,487,119,g.mission&&readout.length>3?68:89,white,'right','grid',141)
+ text(pct(level)+'%',256,95,50,tone,'center','grid',149)
  gauge(182,108,148,12,level,tone)
  gauge(23,137,467,12,speed/350,cyan,42)
+ for(let i=0;i<=14;i++){
+  const x=23+round(467*i/14)
+  box(x,151,2,i%2?4:8,i%2?'#5289a0':'#a1e6f6')
+  if(!(i%2))text(String(i*25),x,180,18,'#92bdcf','center')
+ }
 }

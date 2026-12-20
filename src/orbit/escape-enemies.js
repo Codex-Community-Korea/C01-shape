@@ -3,6 +3,7 @@ import {makeFlyer} from './escape-creatures.js'
 import {strike} from './damage.mjs'
 import {chargeBarrier} from './kite-barrier.mjs'
 
+import {createSupply} from './escape-supply.js'
 import {createGun} from './escape-gun.js'
 import {createSalvo} from './escape-salvo.js'
 
@@ -24,13 +25,23 @@ const waves=[
  {kind:'mantis',name:'낫날개',from:3320,to:4010,rad:15,hp:1,windup:1.05,radius:18,power:35,color:0x57ffb5},
  {kind:'space',name:'성운포식자',from:4020,to:5110,rad:39,hp:4,windup:1.45,radius:31,power:85,color:0xdf85ff}
 ]
+// Three-ship schools flank a non-firing leader. The two wingmates take
+// turns firing so the extra bodies do not add a third simultaneous salvo.
+const escorts=[
+ {kind:'bell',name:'별해파리',rad:14,hp:1,windup:1.22,radius:14,power:31,color:0xffbc38},
+ {kind:'ray',name:'은하가오리',rad:16,hp:1,windup:1.14,radius:12,power:31,color:0x34e9ff}
+]
+const routes={dart:['dart','bell','mantis','ray'],sky:['ray','bell','dart'],
+ mantis:['mantis','ray','bell'],space:['bell','ray','mantis']}
 const hurtTime=.19,flashTime=.15
+const flightRate=.89,shotRate=.75
 
 export function createEscapeEnemies(scene,g){
  const enemies=g.escapeEnemies=[]
  const bolt=new CylinderGeometry(1,1,1,8).rotateX(Math.PI/2)
- for(const wave of waves){
-  for(const side of wave.hp===1?[-1,1]:[0]){
+ for(const wave of [...waves,...escorts]){
+  const sides=escorts.includes(wave)?[-1,1,2]:wave.hp===1?[-1,1]:[0]
+  for(const side of sides){
    const {root,animate}=makeFlyer(wave.kind)
    const beam=new Mesh(bolt,new MeshBasicMaterial({
     color:wave.color,transparent:true,blending:AdditiveBlending,depthWrite:false
@@ -40,7 +51,7 @@ export function createEscapeEnemies(scene,g){
    scene.add(root,beam)
    // A stable slot in the existing target list lets K, lasers, scatter fire
    // and in-flight missile replay all use the same target identity.
-   const m={...wave,maxHp:wave.hp,side,isFlyer:true,i:g.zoneTargets.length,root,animate,beam,
+   const m={...wave,windup:wave.windup/shotRate,maxHp:wave.hp,side,isFlyer:true,i:g.zoneTargets.length,root,animate,beam,
     pos:root.position,velocity:new Vector3(),core:new Vector3(),mark:new Vector3(),aim:null}
    m.salvo=createSalvo(scene,g,m)
    enemies.push(m)
@@ -48,9 +59,10 @@ export function createEscapeEnemies(scene,g){
   }
  }
  const gun=createGun(scene,g,hit)
- // Four reusable fighter slots keep missile and replay identities stable.
+ const supply=createSupply(scene,g,()=>gun.supply(true))
+ // Reuse fighter slots to keep missile and replay identities stable.
  // Spawn on elapsed time in a sector even when the pilot stops accelerating.
- const wings=['dart','mantis'].map(kind=>enemies.filter(m=>m.kind===kind))
+ const wings=new Map(enemies.filter(m=>m.side).map(({kind})=>[kind,enemies.filter(e=>e.kind===kind)]))
  let sector=null,elapsed=0,number=0,next=0
  function retire(m){
   m.active=m.root.visible=m.beam.visible=m.weak=false
@@ -71,12 +83,14 @@ export function createEscapeEnemies(scene,g){
   sector=null
   for(const m of enemies)retire(m)
   gun.stop()
+  supply.stop()
  }
  function reset(){
   stop()
   number=elapsed=next=0
   for(const m of enemies)prepare(m)
   gun.reset()
+  supply.reset()
  }
  function deploy(s,dt){
   const zone=waves.find(w=>s>=w.from&&s<w.to)
@@ -96,7 +110,8 @@ export function createEscapeEnemies(scene,g){
   if(!sector)return
   elapsed+=dt
   if(elapsed<next||s>sector.to-70)return
-  const wing=wings[(number+(sector.from>=3320?1:0))%2]
+  const order=routes[sector.kind]
+  const wing=wings.get(order[number%order.length])
   for(const m of wing){
    prepare(m)
    m.active=true
@@ -156,6 +171,7 @@ export function createEscapeEnemies(scene,g){
    // with a solid surface, so skip the barrier's scenery rebound.
    const incoming=g.shipIndex===0&&g.trial.kit?.barrier==='reflect'?g.v.clone():null
    chargeBarrier(g,normal)
+   g.gun.hitEvent={at:g.time,x:m.lockX,y:m.lockY,loss:0,shield:true}
    if(incoming){
     g.v.copy(incoming)
     g.speed=g.v.length()
@@ -165,9 +181,10 @@ export function createEscapeEnemies(scene,g){
    g.flash=.8
    return
   }
-  const before=g.lastStrike,velocity=g.v.toArray()
+  const before=g.lastStrike,velocity=g.v.toArray(),hull=g.damage.hull
   strike(g,normal,m.power,m.kind)
   if(g.lastStrike===before)return
+  g.gun.hitEvent={at:g.time,x:m.lockX,y:m.lockY,loss:g.damage.hull-hull,shield:false}
   g.contactEvent={kind:m.kind,enemy:m.name,normal:normal.toArray(),velocity,speed:m.power}
   g.hit=.65;g.flash=1;g.msg=m.name+' 피격'
  }
@@ -201,7 +218,7 @@ export function createEscapeEnemies(scene,g){
   deploy(s,dt)
   for(const m of enemies){
    if(!m.active)continue
-   if(m.side&&m.age>=2.74){retire(m);continue}
+   if(m.side&&m.age*flightRate>=2.85){retire(m);continue}
    prior.copy(m.pos)
    m.stagger=max(0,m.stagger-dt)
    m.age+=dt
@@ -210,7 +227,7 @@ export function createEscapeEnemies(scene,g){
    // Commit to the current flight vector once. Changing course during the
    // warning moves the ship out of the blast without needing ammunition.
    m.delay-=dt
-   if((!m.side||!m.attacks)&&m.delay<=0){
+   if(m.side!==2&&(!m.side||!m.attacks)&&m.delay<=0){
     if(!m.aim){
      m.lockX=g.p.x+g.v.x*m.windup
      m.lockY=g.p.y+g.v.y*m.windup
@@ -222,9 +239,10 @@ export function createEscapeEnemies(scene,g){
     m.aim.set(m.lockX,m.lockY,g.p.z-85)
     if(m.warning===1)fire(m)
    }
-   const sweep=sin(m.age*(m.side?2.3:1.45))
-   const flyby=m.side?smoothstep(m.age,2.2,2.74):smoothstep(s,m.to-120,m.to)
-   const approach=1-smoothstep(m.age,0,.86)
+   const age=m.age*flightRate
+   const sweep=sin(age*(m.side?2.3:1.45))
+   const flyby=m.side?smoothstep(age,2.43,2.85):smoothstep(s,m.to-120,m.to)
+   const approach=1-smoothstep(age,0,.86)
    const dive=m.attacks&&m.delay>0?smoothstep(m.delay,.44,1.05):m.warning
    // Keep the route visible below the bosses. During a charge the core
    // dips towards the flight vector, inside the forward weapon envelope.
@@ -234,9 +252,11 @@ export function createEscapeEnemies(scene,g){
    // A lab start may be nearly stationary and already pointed along
    // a turn. Follow the velocity direction even at low forward speed.
    const ahead=lead/max(1,-g.v.z)
-   const entry=m.formation===1?1-2*smoothstep(m.age,.22,1.68):1
-   const x=boss?sweep*22:m.side*((34+10*sweep)*entry+38*approach+115*flyby)
-   const y=boss?boss.height+7*cos(m.age*1.6)-boss.dip*dive:m.side*(m.formation===2?30:14)+9*cos(m.age*2.4)
+   const entry=m.formation===1?1-2*smoothstep(age,.22,1.68):1
+   const flank=m.side===2?0:m.side
+   const x=boss?sweep*22:flank*((34+10*sweep)*entry+38*approach+115*flyby)
+   const y=boss?boss.height+7*cos(age*1.6)-boss.dip*dive:
+    m.side===2?37+8*cos(age*2):flank*(m.formation===2?30:14)+9*cos(age*2.4)
    const maxX=boss?lead*.62:108,maxY=boss?lead*.53:95
    m.pos.set(g.p.x+clamp(g.v.x*ahead,-maxX,maxX)+x,
     g.p.y+clamp(g.v.y*ahead,-maxY,maxY)+y+130*flyby,g.p.z-lead)
@@ -245,6 +265,7 @@ export function createEscapeEnemies(scene,g){
    render(m,lastStep)
    if(g.wreck)return
   }
+  supply.step(dt)
   gun.step(dt,keys)
  }
  // The recorder already stores position, velocity, destruction, and shots
@@ -252,7 +273,7 @@ export function createEscapeEnemies(scene,g){
  function snapshot(){
   const members=enemies.map(({age,hurt,hp,attacks,flash,delay,lockX,lockY,warning,guard,weak,stagger,formation})=>
    ({age,hurt,hp,attacks,flash,delay,lockX,lockY,warning,guard,weak,stagger,formation}))
-  return {members,sector:sector?.kind,elapsed,number,next,gun:gun.snapshot()}
+  return {members,sector:sector?.kind,elapsed,number,next,gun:gun.snapshot(),supply:supply.snapshot()}
  }
  function restore(data){
   g.escapeTarget=null
@@ -268,6 +289,7 @@ export function createEscapeEnemies(scene,g){
    render(m)
   })
   gun.restore(data.gun)
+  supply.restore(data.supply)
  }
  return {step,reset,stop,hit,snapshot,restore}
 }

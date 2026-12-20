@@ -42,8 +42,8 @@ test('gun loadout scales with each salvo level, including the stock ship',()=>{
   assert.deepEqual(gunStats(),gunStats(0));
   for(const level of [0,1,2]){
     const stats=gunStats(level);
-    assert.equal(stats.scatter,6+level*4);
-    assert.equal(stats.laser,3+level*2);
+    assert.equal(stats.scatter,8+level*4);
+    assert.equal(stats.laser,4+level*2);
     assert.equal(stats.power,1+level*.15);
     const {gun}=flight(level);
     assert.equal(gun.ammo.scatter,stats.scatter);

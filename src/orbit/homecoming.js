@@ -2,10 +2,12 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeLumi } from './lumi-flight.js';
 import { orbitPass } from './orbit-pass.js';
+import { createEarthArrival, ARRIVAL_TIME, arrivalAltitude } from './earth-arrival.js';
 import { ships } from './ships.js';
 
 const { smoothstep }=T.MathUtils;
-const CUT=3.7, ARRIVAL=10;
+const CUT=3.7, PROLOGUE=10, ARRIVAL=PROLOGUE+ARRIVAL_TIME;
+
 
 // The camera looks at the western Pacific. A small local chart of the visible
 // hemisphere keeps the return shot available offline, including the first frame.
@@ -144,6 +146,21 @@ function cabin(pilot,ix,signals){
   dash.position.set(0,-.492,-.938);pilot.add(dash);
 }
 
+// The stage and campaign share the same landing clock and subtitles.
+const landing=[
+  [0,'대기권 재진입','지구 관제','진입각 정상. 하강을 허가합니다.'],
+  [4.5,'구름층 통과','루미','선장님, 구름 아래로 불빛이 보여요!'],
+  [8,'활주로 접근','지구 관제','활주로 확보. 착륙을 허가합니다.'],
+  [12,'활주로 착륙','루미','바퀴가 닿았어요. 우리, 정말 돌아왔네요.'],
+  [16.5,'격납고 진입','화성 관제','도시는 무사합니다. 고마워요, 선장님.'],
+  [18.5,'정지 완료','지구 관제','선장님, 루미. 지구에 온 걸 환영합니다!']
+];
+export function arrivalCaption(t){
+  const [,phase,who,text]=landing.findLast(row=>t>=row[0]);
+  const height=Math.max(0,Math.round(arrivalAltitude(t)));
+  return {who,text,info:phase+'　·　고도 '+height.toLocaleString('ko-KR')+' m'};
+}
+
 function transmission(root,report,skip){
   const el=document.createElement('div');
   el.className='homecoming';
@@ -154,22 +171,34 @@ function transmission(root,report,skip){
     .homecoming button{position:absolute;right:3vw;top:4vh;color:inherit;background:#080e15b8;
       font:500 13px var(--font);padding:10px 14px;cursor:pointer;border:1px solid #f8ecda52}
     .homecoming b{font:700 clamp(14px,2vh,21px) var(--disp);color:var(--k-amber);letter-spacing:.1em}
+    .homecoming small{position:absolute;left:3vw;top:4vh;background:#071221bf;color:#b6f5fc;
+      font:600 clamp(12px,1.7vh,17px) var(--font);font-variant-numeric:tabular-nums;padding:9px 12px}
     .homecoming p{font:600 clamp(17px,3vh,30px)/1.5 var(--font);word-break:keep-all;margin:.32em 0 0}
-  </style><button type="button">건너뛰기</button><div role="status"><b></b><p></p></div>`;
+  </style><button type="button">건너뛰기</button><small hidden aria-hidden="true"></small><div role="status"><b></b><p></p></div>`;
   el.querySelector('button').onclick=skip;
-  const label=el.querySelector('b'),line=el.querySelector('p');
+  const label=el.querySelector('b'),line=el.querySelector('p'),info=el.querySelector('small');
   const surveys=report.surveySignals||0;
   const rows=[
-    ['루미','이번엔 착륙도 직접 하실 거죠?'],
-    ['지구 관제',surveys?`신호 ${surveys}건 받았습니다. 파편에 안테나가 나갔군요.`:'루미가 보낸 비행 기록, 잘 받았습니다.'],
+    ['루미','선장님, 저 파란 별이 우리 집이에요.'],
+    ['지구 관제',surveys?`기체 육안 확인. 위성 신호 ${surveys}건 수신했습니다.`:'기체 육안 확인. 비행 기록도 잘 받았습니다.'],
     ['지구 관제',report.aligned===report.gates&&report.gates>0
-      ?'역시 우리 최고의 파일럿이네요. 루미도, 어서 와요.'
-      :'선장님, 루미. 지구에 돌아온 걸 환영합니다.']
+      ?'완벽한 항로였어요. 이제 지구로 내려오세요.'
+      :'착륙 유도 신호를 보냅니다.']
   ];
   root.append(el);
   let shown;
   return {
     update(t){
+      if(t>=PROLOGUE){
+        const cue=arrivalCaption(t-PROLOGUE);
+        info.hidden=false;
+        if(info.textContent!==cue.info)info.textContent=cue.info;
+        if(shown===cue.text)return;
+        shown=cue.text;
+        label.textContent=cue.who;line.textContent=cue.text;
+        label.style.color=cue.who==='루미'?'#8df2e8':'';
+        return;
+      }
       const next=t<.8?-1:t<CUT?0:t<6.8?1:2;
       if(shown===next)return;
       shown=next;
@@ -203,7 +232,7 @@ export function homecoming({rig,ix},environment,root,report){
   camera.add(pilot);
   if(!still)cabin(pilot,ix,report.surveySignals||0);
   const lumi=still?null:makeLumi(scene,g,pilot);
-  let elapsed=still?ARRIVAL:0;
+  let elapsed=still?ARRIVAL:0,movie;
   let link=still?null:transmission(root,report,skip);
   function skip(){
     elapsed=Math.max(elapsed,ARRIVAL);
@@ -214,10 +243,16 @@ export function homecoming({rig,ix},environment,root,report){
   return {
     skip,
     draw(renderer,dt){
-      if(!still)elapsed+=dt;
+      if(!still)elapsed=Math.min(ARRIVAL,elapsed+dt);
       if(link&&elapsed>=ARRIVAL)skip();
       link?.update(elapsed);
       const aspect=camera.aspect=innerWidth/innerHeight;
+      if(elapsed>=PROLOGUE){
+        movie??=createEarthArrival(rig,ix);
+        renderer.setRenderTarget(null);
+        movie.render(renderer,elapsed-PROLOGUE,aspect);
+        return;
+      }
       const interior=elapsed<CUT;
       const t=Math.max(0,elapsed-CUT);
       pilot.visible=interior;ship.visible=!interior;
@@ -248,7 +283,7 @@ export function homecoming({rig,ix},environment,root,report){
       renderer.render(scene,camera);
     },
     dispose(){
-      link?.close();lumi?.dispose();
+      link?.close();lumi?.dispose();movie?.dispose();
       pass.dispose();ship.removeFromParent();map.dispose();
       const owned=new Set();
       scene.traverse(o=>{

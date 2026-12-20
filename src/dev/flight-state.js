@@ -97,6 +97,13 @@ export function flightState(g) {
   if (g.entryStats) state.entryStats = g.entryStats.slice(0, 4);
   if (g.flip) state.flip = { start: g.flip.start.toArray(), t: g.flip.t };
   if (g.scar) state.scar = { direction: g.scar.direction.toArray(), severity: g.scar.severity };
+  if (g.mission === 'escape') {
+    state.pointer = g.pointer ? fields(g.pointer, ['x', 'y']) : null;
+    // Gun aim is sampled before the first camera update of a resumed clip.
+    // Save its view, never the live camera or the scene it belongs to.
+    const c = g.aimCamera;
+    if (c) state.aimView = {position:c.position.toArray(), rotation:c.quaternion.toArray(), fov:c.fov};
+  }
   if (g.joystick) state.joystick = fields(g.joystick, ['id', 'x', 'y', 'ox', 'oy', 'fine']);
   if (g.dockInfo) state.dockInfo = fields(g.dockInfo, ['range', 'bank', 'facing', 'approach', 'depth']);
   if (g.pursuit) state.pursuit = { ...fields(g.pursuit, chase),
@@ -142,6 +149,17 @@ export function restoreFlight(g, state) {
   if (!g.docked) { delete g.capturePose; delete g.capturePos; }
   g.flip = state.flip ? { start: new Quaternion().fromArray(state.flip.start), t: state.flip.t } : null;
   g.scar = state.scar ? { direction: new Vector3().fromArray(state.scar.direction), severity: state.scar.severity } : null;
+  if (g.mission === 'escape') {
+    g.pointer = state.pointer ? { ...state.pointer } : null;
+    const c = g.aimCamera, view = state.aimView;
+    if (c && view) {
+      c.position.fromArray(view.position);
+      c.quaternion.fromArray(view.rotation);
+      c.fov = view.fov;
+      c.updateProjectionMatrix();
+      c.updateMatrixWorld();
+    }
+  }
   g.joystick = state.joystick ? { ...state.joystick } : null;
   g.dockInfo = state.dockInfo ? { ...state.dockInfo } : null;
   g.contactEvent = state.contactEvent ? { ...state.contactEvent,

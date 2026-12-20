@@ -1,6 +1,11 @@
 import {kiteReadout} from './kite-effects.js'
 
 const touch=globalThis.matchMedia?.('(pointer:coarse)')
+const weaponTips={
+  pulse:'펄스는 탄약이 무제한이에요. 작은 적을 짧게 끊어 쏴요.',
+  scatter:'산탄은 일곱 갈래로 퍼져요. 옆으로 늘어선 편대를 노려요!',
+  laser:'레이저는 적을 뚫고 나가요. 적이 일렬로 겹칠 때 쏴요!'
+}
 const face='Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
 
 // Flight anchors already capture a flat guide record. Keep all timing on
@@ -18,6 +23,12 @@ function choose(g,s,request){
     return true
   }
   if(gun?.reward>0)s.supplied=t
+  if(gun?.pickup>0)s.pickup=t
+  if(gun&&s.mode!==gun.mode){
+    if(s.id==='mode_'+s.mode)s.until=t
+    s.mode=gun.mode
+    s.changed=!s['next_mode_'+gun.mode]
+  }
   if(gun?.firing||gun?.confirm>0)s.fired=true
   if(g.keysDown&12||g.joystick?.x||g.joystick?.y)s.turned=true
 
@@ -42,7 +53,7 @@ function choose(g,s,request){
   if((s.id==='return'&&!g.offCourse)||(s.id==='heat'&&!gun?.locked)||
      (s.id==='weak'&&!attack?.weak)||(s.id?.startsWith('dodge')&&!attack)||
      (s.id==='special'&&(!g.ammo||!g.escapeTarget))||(s.id==='repair'&&!g.spares))s.until=t
-  const shoot=mobile?'조준원이 붙으면 J 연사를 길게 눌러요!':'조준원이 붙으면 우클릭이나 J로 연사해요!'
+  const shoot=mobile?'조준원이 붙으면 J 연사를 길게 눌러요!':'마우스로 적을 겨누고 우클릭이나 J로 쏴요!'
   if(g.offCourse){
     say('return',mobile?'방향 키를 놓고 조준을 길게 눌러요.':'조향을 놓고 G를 길게 눌러 항로를 맞춰요.',4,2,7)
     return
@@ -70,13 +81,22 @@ function choose(g,s,request){
   if(gun?.heat>.76&&gun.firing&&say('hot','열이 높아요. 짧게 끊어 쏴요.',2,1.8,12))return
   if(t<s.until&&!request)return
   if(t<3&&say('launch',mobile?'가속과 제동으로 속도를 맞춰요.':'W로 가속하고 S로 속도를 줄여요.',1,2.2))return
+  if(s.changed&&gun){
+    s.changed=false
+    if(say('mode_'+gun.mode,weaponTips[gun.mode],2))return
+  }
   if(enemy&&gun&&!s.fired&&say('shoot',shoot,2))return
   if(t<8&&!s.turned&&say('turn',mobile?'가속하며 ◀·▶로 항로를 따라가요.':'왼쪽 버튼을 누른 채 가고 싶은 쪽으로 살짝 끌어요.'))return
+  if(t-s.pickup<3&&say('capsule','민트색 십자 캡슐이에요. 산탄과 레이저를 보충했어요!',2))return
   if(t-s.supplied<5&&say('supply','편대를 잡으면 산탄 2발, 레이저 1발이 보충돼요.',2))return
   if(enemy&&g.ammo>0&&!g.launchCd&&g.escapeTarget){
     const weapon=kiteReadout(g)?.weapon.name??'유도탄'
     if(say('special','표적을 잡았어요. K로 '+weapon+' 발사!'))return
   }
+  // The decoy works by drawing the pursuit away, even on a no-kill pass.
+  // Manual requests should replay controls, never the story.
+  if(!request&&g.sector==='ice'&&say('lure','도시로 가던 무리가 우리 쪽으로 방향을 틀었어요!'))return
+  if(!request&&g.sector==='final'&&say('blackbox','성운포식자의 신호예요! 우릴 추락시킨 그 파편과 같아요.'))return
   if(gun){
     if(!gun.ammo.scatter&&!gun.ammo.laser&&say('empty','펄스는 무제한이에요. 편대를 잡아 탄약을 채워요.'))return
     if(!mobile&&gun.ammo.scatter&&gun.ammo.laser&&say('ammo','1은 무제한 펄스, 2는 산탄, 3은 관통 레이저예요.'))return
@@ -95,7 +115,7 @@ export function updateEscapeGuide(g,request){
   if(g.mission!=='escape'||g.lumiReturn)return
   g.lumiTalking=false
   if(g.state!=='run'||g.hideLumi||g.lesson||g.wreck||g.impact||g.result||g.minimal)return
-  const s=g.surveyGuide??={until:0,quiet:0,supplied:-10}
+  const s=g.surveyGuide??={until:0,quiet:0,supplied:-10,mode:'pulse'}
   choose(g,s,request)
   g.lumiTalking=g.time<s.until
 }

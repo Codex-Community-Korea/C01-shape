@@ -118,7 +118,7 @@ export class Departure {
     this.ship.add(this.collars.mounts);
     if(kind!=='repair'&&cut(1)){
       this.boarding=new Boarding();
-      this.endTime+=2.6;
+      this.endTime+=this.boarding.duration;
     }
     this.lights=borrowLights(p,kind);
     this.lights?.aim(this.ship.position);
@@ -210,7 +210,7 @@ export class Departure {
     G.ui.cineText(callsign()+' 수직 이륙','궤도 탈출　/　붉은 협곡');
   }
   climb(dt){
-    const t=this.t-(this.boarding?2.6:0),cam=G.camera,pos=this.ship.position;
+    const t=this.t-(this.boarding?.duration??0),cam=G.camera,pos=this.ship.position;
     const lift=Math.max(0,t-.48),climb=Math.max(0,t-2.26);
     const rise=ease(t,1.02,2.63),follow=ease(t,1.8,3.85);
     // Lift the tail clear of the ground before rotating -Z onto world +Y.
@@ -262,7 +262,7 @@ export class Departure {
       return true;
     }
     if(this.kind==='repair')this.weld(dt);
-    else if(this.boarding&&this.t<2.6)this.boarding.update(this.t,dt,G.camera);
+    else if(this.boarding&&this.t<this.boarding.duration)this.boarding.update(this.t,dt,G.camera);
     else {this.boarding?.dispose();this.climb(dt);}
     this.collars.update(this.kind!=='repair' || this.patched);
     this.lights?.aim(this.ship.position);

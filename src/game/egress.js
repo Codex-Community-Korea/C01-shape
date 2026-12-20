@@ -10,7 +10,7 @@ import { buildingContact } from './contact-grid.js';
 import { sweepCamera } from './physics.js';
 import { groundContact } from './ground-contact.js';
 import { findDeposit, scrapView } from './deposits.js';
-import { climbPose, airPose, groundPose, ease } from './egress-motion.js';
+import { climbPose, airPose, groundPose, suitPose, ease } from './egress-motion.js';
 
 const v=(...p)=>new T.Vector3(...p);
 const GRAVITY=3.71;
@@ -44,7 +44,7 @@ function canopy(rig) {
 
 // A translating tread with recessed grip strips, kick plates and a rail at
 // each end of the sill. Retracts completely under the rim before the lid seals.
-function makeStep(edge,deck) {
+function makeStep(edge,deck,stairs) {
   const group=new T.Group();
   const metal=new T.MeshStandardMaterial({color:0x525864,roughness:.61,metalness:.58});
   const rubber=new T.MeshStandardMaterial({color:0x20252b,roughness:.88});
@@ -54,6 +54,7 @@ function makeStep(edge,deck) {
     const m=new T.Mesh(geometry,mat);
     m.position.set(x,y,z);m.scale.set(w,h,d);m.castShadow=m.receiveShadow=true;
     group.add(m);
+    return m;
   }
   const len=deck.z-edge.z+.51;
   part(0,-.052,len/2-.14,1.02,.09,len,metal);
@@ -64,6 +65,25 @@ function makeStep(edge,deck) {
     part(x,-.116,len/2-.26,.10,.11,len+.36,rubber);
     part(x,.024,.015,.066,.049,.405,paint);
     for(const z of [-.15,.18])part(x,-.002,z,.089,.088,.059,metal);
+  }
+  if(stairs){
+    const {depth,run,rise,count}=stairs;
+    for(let i=1;i<count;i++){
+      const y=-rise*i,z=depth+(i-.5)*run;
+      part(0,y-.037,z,.88,.074,run-.014,metal);
+      part(0,y+.003,z,.73,.016,run-.078,rubber);
+      part(0,y-.014,z+run/2-.015,.85,.032,.02,paint);
+    }
+    for(const side of [-1,1]){
+      const x=side*.344;
+      // A low grab bar on either side leaves room for the helmet and pack.
+      for(const z of [-.12,.23])part(x,.22,z,.038,.44,.04,metal);
+      part(x,.438,.055,.052,.055,.41,paint);
+      const span=count-1;
+      const beam=part(side*.407,-.14-rise*count*.5,depth+run*span*.5,
+        .058,.111,Math.hypot(run,rise)*span,metal);
+      beam.rotation.x=Math.atan2(rise,run);
+    }
   }
   group.position.set(edge.x,deck.y,edge.z);
   G.scene.add(curveObject(group));
@@ -138,6 +158,7 @@ function plan(s,p,w) {
   s.deck=v(startX,height,edgeZ+.91);
   s.depart=s.deck.clone().add(v(0,0,.15));
   endPose(s,p,w);
+  if(s.boarding)return planBoarding(s,w);
   const d=s.goal.clone().sub(s.depart);d.y=0;
   s.yaw=Math.atan2(d.x,d.z);
   const range=Math.min(d.length()-.65,Math.max(3.8,near(w.cz,p.p.z)+7.8-s.depart.z));
@@ -178,14 +199,14 @@ export class Egress {
     this.anchors=this.parts.fireAnchors;
     // The fire aft of the crew stays visible. Keep sparks out of the visor.
     this.parts.fireAnchors=this.anchors.slice(0,1);
-    this.step=makeStep(this.edge,this.deck);
+    this.step=makeStep(this.edge,this.deck,this.stairs);
     this.shadow=p.shadow.visible;
     this.drill=p.model.parts.drill.visible;
     this.previouslyHeld=p.carried?.selected;
     p.carried?.update(null);
     this.toolScale=p.model.parts.drill.scale.clone();
     // Match the warm hatch light without changing the surface light count
-    // on either side of the handoff, including reversed boarding.
+    // on either side of the handoff.
     this.glow=glowSprite('#ffcf9c',1.65);
     this.glow.position.copy(this.exit).add(v(-.64,.32,.3));
     this.glow.visible=false;
@@ -312,17 +333,146 @@ export class Egress {
   }
 }
 
-// Boarding uses the same handholds in reverse. A short pack burn lifts
-// the boots to the tread. It never moves the gameplay capsule or consumes fuel.
+// Work outwards from this pilot's visor. OFFSET's cockpit is off centre and
+// several of the hulls carry a raised engine beneath the approach to the sill.
+function planBoarding(s,w){
+  const {edge,deck,floor}=s,run=.354,profile=[];
+  for(let d=.4;d<5.55;d+=.125){
+    const y=buildingContact(w,edge.x,edge.z+d,.45,w.y-1,w.y+7,true);
+    if(!Number.isFinite(y))continue;
+    profile.push({d,y});
+    edge.y=Math.max(edge.y,y+.135);
+  }
+  // A level bridge across the wing, then equal risers down to actual soil.
+  let depth=1.14;
+  for(const {d,y} of profile)depth=Math.max(depth,d+.27-Math.max(0,edge.y-y-.19)*run/.33);
+  deck.set(edge.x,edge.y,edge.z+depth-.37);
+  let count=Math.max(2,Math.ceil((edge.y-w.y)/.33));
+  const landing=n=>edge.z+depth-.127+n*run;
+  let ground=floor(edge.x,landing(count));
+  for(let i=0;i<5 && edge.y-ground>count*.33;i++)ground=floor(edge.x,landing(++count));
+  const rise=(edge.y-ground)/count;
+  s.stairs={depth,run,rise,count};
+  // Ankle anchors sit behind each tread centre to clear the boot's toe.
+  const path=s.path=[];
+  for(const offset of [1.02,.51]){
+    const z=landing(count)+offset;
+    path.push(v(edge.x,floor(edge.x,z),z));
+  }
+  for(let i=count;i>=0;i--)path.push(v(edge.x,edge.y-i*rise+(i===count?0:.013),landing(i)));
+  const top=path.at(-1),gap=top.z-edge.z-.415,steps=Math.ceil(gap/.565);
+  for(let i=1;i<=steps;i++)path.push(v(edge.x,top.y,top.z-gap*i/steps));
+  s.duration=5;
+}
+
+// One planted boot per interval. Transfer the pelvis over that foot while
+// the other knee lifts over the nosing, then settle both feet at the hatch.
+function boardWalk(s,p,t,dt,progress){
+  const {path}=s,group=p.model.group;
+  const beat=progress*path.length,i=Math.min(path.length-1,Math.floor(beat)),u=beat-i;
+  const from=path[Math.max(0,i-1)],plant=path[i],to=path[Math.min(path.length-1,i+1)];
+  const z=lerp(from.z+plant.z,plant.z+to.z,u)*.5;
+  const y=lerp(from.y,plant.y,ease(u,0,.91));
+  const stride=Math.sin(Math.PI*u)**2,phase=Math.PI*beat;
+  const walking=ease(beat,0,1)*(1-ease(beat,path.length-1,path.length));
+  const climb=clamp((to.y-from.y)*1.8,0,1);
+  const turn=ease(t,.055,.48),pivot=Math.sin(turn*Math.PI);
+  group.position.set(plant.x+.028*Math.sin(phase)*walking,y,z);
+  group.rotation.set(0,-Math.PI+1.28*(1-turn),0);
+  const feet=[0,1].map(j=>{
+    if(j!==i%2)return {y:plant.y-y,z:z-plant.z};
+    const lift=lerp(from.y,to.y,ease(u,0,1-.18*climb))+.136*stride;
+    return {z:z-lerp(from.z,to.z,ease(u,.07,.96)),y:lift-y+.078*pivot,
+      toe:(.27-.14*climb)*stride+.08*pivot};
+  });
+  const gait=-Math.cos(phase)*walking;
+  suitPose(p,dt,t,{feet,hip:.91-.055*walking+.032*stride-.03*pivot,
+    tilt:.055+walking*(.066+.19*climb),twist:-.24*pivot+.092*gait,
+    look:-.43*(1-ease(t,.05,.32)),nod:.14*walking-.14*climb,
+    swing:.68*gait,spread:.055+.045*walking,reach:-.18*climb});
+  p.shadow.visible=Math.abs(plant.y-from.y)<.045;
+  s.phase=turn<1?'turn':climb>.1?'stairs':'walk';
+  if(i>s.foot&&i>0)G.audio.play('step',{volume:.27,pitch:(climb>.1?1.16:.94)+.08*(i%2)});
+  s.foot=i;
+}
+
+function boardHatch(s,p,t,dt,a){
+  const {edge,exit}=s,group=p.model.group;
+  const bend=ease(a,0,.36),cross=ease(a,.28,.99),sit=ease(a,.58,1.23);
+  const pivot=ease(a,.52,1.14),duck=bend*(1-ease(a,.69,1.21));
+  const lead=ease(a,.26,.8),follow=ease(a,.58,1.04);
+  const start=s.path.at(-1);
+  group.position.copy(start).lerp(exit,cross);
+  group.position.x+=.21*pivot;
+  group.position.y=lerp(start.y,exit.y-1.25,sit);
+  group.rotation.set(0,-Math.PI+Math.PI*.5*pivot,0);
+  const feet=[lead,follow].map((step,i)=>({
+    z:lerp(i ? -.11*bend : .25*bend,.38,step)-.21*Math.sin(cross*Math.PI)*i,
+    y:.19*Math.sin(step*Math.PI)+.045*step,toe:.29*Math.sin(step*Math.PI)
+  }));
+  // Both hands load the short rails before the lead boot crosses the sill.
+  // Let go separately as the pilot turns to face the ship's nose (-X).
+  suitPose(p,dt,t,{feet,hip:.91-.39*bend+.055*sit,
+    tilt:.055+.74*duck,twist:.22*duck,look:.36*duck,nod:.24*duck,
+    spread:.055+.12*duck,reach:-.56*bend,
+    braces:{
+      target:side=>v(edge.x-side*.344,edge.y+.47,edge.z+.054),
+      mix:side=>ease(a,.04,side>0?.32:.38)*(1-ease(a,side>0?.41:.51,side>0?.64:.79))
+    }});
+  p.shadow.visible=a<.33;
+  s.phase=a<.35?'brace':a<.84?'enter':'seat';
+}
+
+// Boarding is a forward action, independent of the ballistic exit. Only the
+// render rig moves: fieldView owns the gameplay pose, equipment and camera.
 export class Boarding extends Egress {
   constructor(){
     super(false,true);
     G.recovery.seat(false);
   }
   update(t,dt,cam){
-    const clock=(this.touch+.29)*(1-clamp(t/2.6,0,1));
-    super.update(clock,dt,cam);
-    G.recovery.seat(!G.player.model.group.visible);
+    const p=G.player,person=p.model.group,bot=p.drone.group;
+    const a=t-(this.duration-1.69),walk=clamp((t-.4)/(this.duration-2.09),0,1);
+    const lift=ease(t,.08,1.24)*(1-ease(a,1.06,1.68));
+    if(this.hinge)this.hinge.rotation.x=lift*1.24;
+    this.glow.visible=lift>.01;
+    this.glow.material.opacity=.36*lift;
+    const stow=ease(a,.97,1.54);
+    this.step.group.scale.set(1,Math.max(.001,1-ease(a,.97,1.34)),Math.max(.001,1-stow));
+    this.step.group.visible=stow<.997;
+    person.visible=a<1.23;
+    person.scale.setScalar(1);
+    if(a<0)boardWalk(this,p,t,dt,walk);
+    else if(person.visible)boardHatch(this,p,t,dt,a);
+    else if(!this.occupied){
+      this.occupied=true;
+      G.recovery.seat(true);
+      G.audio.play('whoosh',{pitch:1.45,volume:.22});
+    }
+    // LUMI crosses ahead on the far side, leaving the working arm in view.
+    const join=ease(walk,.56,.98);
+    bot.visible=join<.98;
+    if(bot.visible){
+      bot.position.copy(person.position).add(v(.92,1.93+.085*Math.sin(t*4),-.49));
+      bot.position.lerp(this.exit,join);
+      bot.rotation.set(.1*Math.sin(t*3),-.94-join*.65,.14*Math.sin(t*2));
+      p.drone.anim(dt,{t,talking:false,alert:false});
+    }
+    this.track(t,cam,person);
+  }
+  track(t,cam,person){
+    const a=t-(this.duration-1.69),follow=ease(t,.4,this.duration-1.69);
+    const dock=ease(a,-.25,1.18);
+    const aim=person.position.clone().add(v(0,1.07,-.54+.28*follow));
+    aim.lerp(this.exit.clone().add(v(0,.17,0)),dock);
+    const boom=v(-4.37+1.38*follow,1.31-.42*follow+.82*dock,.64+1.36*follow);
+    boom.multiplyScalar(Math.max(1,.86/cam.aspect));
+    const distance=boom.length();
+    boom.normalize();
+    const clear=sweepCamera(G.world,aim,boom,distance);
+    cam.position.copy(aim).addScaledVector(boom,Math.max(distance*.6,clear-.08));
+    cam.lookAt(aim);
+    cam.fov=44-5*follow+5*dock;
   }
   dispose(){
     if(this.done)return;

@@ -14,7 +14,7 @@ export function rallySignalReady(b) {
 
 export function inviteSettlers() {
   if (!flag('earth_contact')) return;
-  G.ui.say('EARTH', '여기는 지구 관제입니다. 착륙장에 전력이 들어오면 빈자리만큼 이주민을 보내겠습니다. 주거 돔 한 동에 네 명이 살 수 있습니다.');
+  G.ui.say('EARTH', '대기가 바뀌면서 지하 군락의 신호가 강해졌습니다. 착륙장에 전력이 들어오면 빈자리만큼 이주민을 보내겠습니다. 주거 돔 한 동에 네 명이 살 수 있습니다.');
   G.audio.play('notify');
 }
 

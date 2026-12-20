@@ -2,7 +2,7 @@ const HZ = 60;
 const LIMIT = HZ * 60;
 const defaults = {
   keys: [], hits: [], dx: 0, dy: 0, left: false, right: false,
-  leftDown: false, rightDown: false, wheel: 0, locked: true, stick: null,
+  leftDown: false, rightDown: false, wheel: 0, locked: true, stick: null, pointer: null,
   touchMode: false, touchKeys: [], touchHits: [],
   taps: [], free: false, cx: 0.5, cy: 0.5,
 };
@@ -78,6 +78,11 @@ function normalize(frame) {
   f.wheel = number(f.wheel, 4096);
   for (const key of ['left', 'right', 'leftDown', 'rightDown', 'locked', 'free', 'touchMode'])
     check(typeof f[key] === 'boolean', '버튼과 포인터 상태는 참 또는 거짓이어야 합니다.');
+  if (f.pointer !== null) {
+    list(f.pointer, 2);
+    check(f.pointer.length === 2, '조준 위치에는 두 좌표가 필요합니다.');
+    f.pointer = [number(f.pointer[0], 1), number(f.pointer[1], 1)];
+  }
   if (f.stick !== null) {
     list(f.stick, 2);
     check(f.stick.length === 2, '조이스틱에는 두 축이 필요합니다.');
@@ -89,7 +94,7 @@ function normalize(frame) {
 function copy(f) {
   return { ...f, keys: [...f.keys], hits: [...f.hits], touchKeys: [...f.touchKeys], touchHits: [...f.touchHits],
     taps: f.taps.map(pair => [...pair]),
-    stick: f.stick && [...f.stick] };
+    stick: f.stick && [...f.stick], pointer: f.pointer && [...f.pointer] };
 }
 
 export class Tape {

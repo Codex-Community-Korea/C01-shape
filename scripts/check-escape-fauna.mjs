@@ -176,7 +176,8 @@ for(const [digit,mode] of [['Digit1','pulse'],['Digit3','laser']]){
         tick(g);
         const next=g.escapeEnemies.filter(m=>m.active&&!m.destroyed);
         if(!next.length)continue;
-        assert.ok(next.every(m=>m.kind==='dart'||m.kind==='mantis'));
+        assert.equal(next.length,3);
+        assert.ok(next.every(m=>m.kind==='bell'));
         assert.equal(g.p.z,-260);
         return {frame,wave:next.map(m=>[m.i,m.kind,m.hp])};
       }
@@ -216,4 +217,21 @@ test('J breaks the sky boss windup and replay repeats the interruption',()=>{
   assert.equal(m.guard,shield);
   assert.ok(m.warning>0&&m.weak);
   assert.deepEqual(interrupt(),result);
+});
+
+test('slower three-ship schools limit fire to two flanks and retire cleanly',()=>{
+  const g=flight();
+  for (const [base,kind] of [['dart','bell'],['mantis','ray']]) {
+    const opener=enter(g,base);
+    assert.ok(opener.windup>=1.39);
+    const wing=g.escapeEnemies.filter(e=>e.kind===kind);
+    until(g,()=>wing.some(e=>e.active));
+    assert.equal(wing.filter(e=>e.active).length,3);
+    until(g,()=>wing.filter(e=>e.attacks>0).length===2);
+    assert.equal(wing.find(e=>e.side===2).warning,0);
+    assert.equal(wing.find(e=>e.side===2).attacks,0);
+    g.p.z=-opener.to;
+    tick(g);
+    assert.ok(wing.every(e=>!e.active&&!e.root.visible));
+  }
 });

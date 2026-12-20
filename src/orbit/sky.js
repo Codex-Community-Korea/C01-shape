@@ -42,14 +42,50 @@ function visibleFaces(mesh){
  }
 }
 
+// Keep the dust lanes fixed to the catalogue, but the last band of
+// upper-atmosphere light level with the flight horizon. Both use the
+// original sky draw and its existing, tier-sized Milky Way texture.
+function flightSky(material,air) {
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.airColumn=air
+  shader.vertexShader='varying vec3 flightRay,galactic;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   galactic=normalize(position);
+   flightRay=mat3(modelMatrix)*galactic;
+  `)
+  shader.fragmentShader='varying vec3 flightRay,galactic; uniform float airColumn;\n'+
+   shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    vec3 ray=normalize(flightRay),axis=normalize(galactic);
+    float dust=dot(diffuseColor.rgb,vec3(.25,.62,.13));
+    float latitude=axis.y+.032*sin(axis.x*7.+axis.z*3.);
+    float band=exp(-8.5*abs(latitude));
+    float lane=exp(-50.*abs(latitude+.025*sin(14.*axis.z)));
+    float knots=smoothstep(.001,.047,dust);
+    vec3 nebula=mix(vec3(.21,.43,.88),vec3(.89,.43,.28),smoothstep(-.3,.6,axis.x));
+    diffuseColor.rgb*=1.07+band*(.27+knots*.36)-lane*.32;
+    diffuseColor.rgb+=nebula*band*(.005+.046*knots)*(1.-lane*.68);
+    float limb=ray.y+.16-.082*ray.x*ray.x;
+    float grazing=exp(-9.*abs(limb));
+    float dawn=max(0.,dot(ray,vec3(.75,.12,-.64)));
+    vec3 air=vec3(.045,.099,.25)*grazing+vec3(.49,.168,.066)*grazing*grazing*(.41+dawn);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.058,.055),airColumn*(1.-smoothstep(-.31,.02,limb)));
+    diffuseColor.rgb+=air*airColumn;
+   `)
+ }
+}
+
 export function celestial(scene,g,tex,glow){
  // Pick the shell once per scene. Keep the same sky rotation and star seed
  // as the full-resolution camera, including on the title and final flyby.
  const low=scene.userData.lowPower ?? G.renderTier==='low'
+ const detail=!low&&!g.cover
+ const air={value:0}
  const shell=g.sky=new T.Group();scene.add(shell)
  const sky=new T.Mesh(new T.SphereGeometry(63500,64,32),new T.MeshBasicMaterial({
   map:tex('8k_stars_milky_way.jpg'),color:new T.Color(.68,.77,.98),side:T.BackSide,fog:false,depthWrite:false
  }))
+ if(detail)flightSky(sky.material,air)
  sky.rotation.set(.12,.42+g.route,.8);sky.renderOrder=-20;shell.add(sky)
  // Star directions are independent of camera translation.
  let seed=1724
@@ -65,8 +101,26 @@ export function celestial(scene,g,tex,glow){
  const stars=new T.BufferGeometry()
  for(const [key,data,sz] of [['position',points,3],['tint',colors,3],['size',sizes,1]])stars.setAttribute(key,new T.BufferAttribute(data,sz))
  shell.add(new T.Points(stars,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  vertexShader:`attribute vec3 tint;attribute float size;varying vec3 hue;void main(){hue=tint;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=size;}`,
-  fragmentShader:`varying vec3 hue;void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(hue,exp(-dot(d,d)*23.));}`})))
+  uniforms:{airColumn:air},
+  vertexShader:`attribute vec3 tint;attribute float size;varying vec3 hue;uniform float airColumn;
+   void main(){
+    hue=tint;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    gl_PointSize=size;
+    ${detail?`
+     hue*=1.-airColumn*(1.-smoothstep(-.21,.12,position.y/58000.));
+     gl_PointSize+=smoothstep(3.35,4.4,size)*3.;
+    `:''}
+   }`,
+  fragmentShader:`varying vec3 hue;void main(){
+   vec2 d=gl_PointCoord-.5;
+   float alpha=exp(-dot(d,d)*23.);
+   ${detail?`
+    float bright=smoothstep(1.,1.84,max(hue.r,hue.b));
+    alpha=mix(alpha,exp(-dot(d,d)*62.)+.14*exp(-dot(d,d)*13.),bright);
+   `:''}
+   gl_FragColor=vec4(hue,alpha);
+  }`})))
  const sunPos=solar.clone().multiplyScalar(44500)
  const sun=new T.Group();shell.add(sun);sun.position.copy(sunPos)
  if(g.route!==3 && !g.cover){
@@ -92,7 +146,10 @@ export function celestial(scene,g,tex,glow){
  const light=g.cover?V(-.38,.84,-.36).normalize():g.story?V(.78,.4,.17).normalize():hot?V(...pos).normalize():solar.clone()
  g.light=light
  const local=light.clone().applyQuaternion(planet.quaternion.clone().invert())
- const clock={value:0};g.animate.push(()=>clock.value=g.time)
+ const clock={value:0};g.animate.push(()=>{
+  clock.value=g.time
+  if(detail&&g.mission==='escape')air.value=1-T.MathUtils.smoothstep(-g.p.z,0,2260)
+ })
  const uniforms={clock,light:{value:light},L:{value:local},sat:{value:sat},hot:{value:hot},
   map1:{value:tex(['saturn4096.jpg','2k_jupiter.jpg','2k_mars.jpg','2k_sun.jpg'][k])},
   rings:{value:sat?tex('8k_saturn_ring_alpha.png'):null},
@@ -108,6 +165,7 @@ export function celestial(scene,g,tex,glow){
     float fine=texture2D(map1,fract(st*vec2(8.,6.)+vec2(.0009*clock,.002*base.r))).g;
     float spots=texture2D(map1,fract(st*2.+.013*fine)).g;
     vec3 fire=base*vec3(3.15,1.46,.68)*(.64+.31*spots+.67*fine);
+    ${detail?'fire+=vec3(1.5,.56,.09)*smoothstep(.3,.97,spots+fine*.42)*pow(f,2.);':''}
     gl_FragColor=vec4(fire*(1.-.56*f)+atmosphere*pow(f,5.)*2.2,1.);return;
    }
    float trans=1.;
@@ -122,6 +180,12 @@ export function celestial(scene,g,tex,glow){
    vec3 reflected=base*vec3(.034,.041,.054)*(.55+1.4*pow(max(0.,1.-abs(P.y)),5.));
    vec3 direct=base*1.63*pow(max(.0,d),.71)*trans;
    vec3 rim=mix(atmosphere,vec3(.28,.54,.95),pow(f,4.))*(.67*pow(f,4.)+.041)*smoothstep(-.34,.48,d)*(.49+.51*trans);
+   ${detail?`
+    float twilight=1.-smoothstep(.0,.27,abs(d+.025));
+    vec3 scattered=mix(atmosphere,vec3(.37,.64,1.),smoothstep(.07,.68,d));
+    rim+=scattered*(.42*pow(f,12.)+.093*twilight*(.13+f))*smoothstep(-.16,.35,d)*trans;
+    reflected+=sqrt(max(base,vec3(0.)))*vec3(.013,.021,.042)*twilight;
+   `:''}
    gl_FragColor=vec4(direct+reflected+rim,1.);
    ${g.cover?'#include <colorspace_fragment>':''}
   }`}))
@@ -132,12 +196,18 @@ export function celestial(scene,g,tex,glow){
   const haze=new T.Mesh(new T.SphereGeometry(radius*1.023,low?96:180,low?56:100),new T.ShaderMaterial({
    transparent:true,side:T.BackSide,blending:T.AdditiveBlending,depthWrite:false,
    uniforms,vertexShader:orbitVS,fragmentShader:`
-    varying vec3 n,v; uniform vec3 light;
+    varying vec3 n,v; uniform vec3 light,atmosphere;
     void main(){
      vec3 N=normalize(n);
      float path=abs(dot(N,normalize(v)));
      float fringe=pow(clamp(path/.216,0.,1.),6.);
      gl_FragColor=vec4(.39,.65,1.,fringe*.28*smoothstep(-.28,.38,dot(N,light)));
+     ${detail?`
+      float sun=dot(N,light);
+      vec3 scatter=mix(atmosphere,vec3(.37,.65,1.),smoothstep(-.06,.46,sun));
+      float falloff=.17*fringe+.32*fringe*fringe+.066*sqrt(fringe);
+      gl_FragColor=vec4(scatter,falloff*smoothstep(-.33,.38,sun));
+     `:''}
     }`
   }))
   haze.scale.copy(globe.scale);planet.add(haze);visibleFaces(haze)

@@ -11,14 +11,14 @@ export const MODULES=[
   {id:'drive',name:'플라스마 엔진',effect:'최고 속도 +18% · 가속 +30%',cost:[{iron_ore:2},{ti_ore:3,iron_ore:2}]},
   {id:'trim',name:'항법 자이로',effect:'선회 +24% · 횡미끄럼 보정',cost:[{silica:2},{crystal:3,silica:2}]},
   {id:'guard',name:'빙결 방어막',effect:'매 출격 충돌 2회 흡수',cost:[{ice:3},{iridium:2,ice:3}]},
-  {id:'salvo',name:'유도 미사일',effect:'K로 이동 암석 요격 · 탄약 +4',cost:[{iron_ore:2,silica:2},{crystal:2,iridium:2}]}
+  {id:'salvo',name:'유도 미사일',effect:'K로 이동 암석 요격 · 탄약 +5',cost:[{iron_ore:2,silica:2},{crystal:2,iridium:2}]}
 ];
 export function performanceFor(base,levels){
   const [v,a,t,s]=base, drive=levels.drive||0, trim=levels.trim||0;
   return [v*(1+.18*drive),a*(1+.30*drive),t*(1+.24*trim),s*(1+.40*trim)];
 }
 export function departureStats(base,levels,kit){
-  const output={stats:performanceFor(base,levels),shields:2*(levels.guard||0),ammo:4*(levels.salvo||0)};
+  const output={stats:performanceFor(base,levels),shields:2*(levels.guard||0),ammo:5*(levels.salvo||0)};
   return kit?specialize(output,normalizeKit(kit,levels).frame):output;
 }
 export function armRace(g,base){

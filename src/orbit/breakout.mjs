@@ -11,7 +11,7 @@ export const MODULES=[
   {id:'drive',name:'플라스마 엔진',effect:'최고 속도 +18% · 가속 +30%',cost:[{iron_ore:2},{ti_ore:3,iron_ore:2}]},
   {id:'trim',name:'항법 자이로',effect:'선회 +24% · 횡미끄럼 보정',cost:[{silica:2},{crystal:3,silica:2}]},
   {id:'guard',name:'빙결 방어막',effect:'매 출격 충돌 2회 흡수',cost:[{ice:3},{iridium:2,ice:3}]},
-  {id:'salvo',name:'유도 미사일',effect:'K로 이동 암석 요격 · 탄약 +5',cost:[{iron_ore:2,silica:2},{crystal:2,iridium:2}]}
+  {id:'salvo',name:'유도 미사일',effect:'F로 적과 이동 암석 요격 · 탄약 +5',cost:[{iron_ore:2,silica:2},{crystal:2,iridium:2}]}
 ];
 export function performanceFor(base,levels){
   const [v,a,t,s]=base, drive=levels.drive||0, trim=levels.trim||0;
@@ -40,7 +40,7 @@ function weaponFor(g){
 export function targetRock(g){
   return selectRock(g,weaponFor(g));
 }
-// The HUD uses the same firing envelope as K. Only an actual beam shot
+// The HUD uses the same firing envelope as the launcher. Only a beam shot
 // needs a list of additional targets, so aim checks stay allocation-light.
 function selectRock(g,weapon,hits){
   const nose=axis(g,0,0,-1);
@@ -73,7 +73,7 @@ export function threatAction(g) {
   if (!rock || rock.destroyed || rock.active===false) return '';
   if (g.trial && !g.story) {
     if (g.shots.some(shot => shot.m === rock)) return '요격 중';
-    if (g.ammo > 0 && !g.launchCd && targetRock(g) === rock) return 'K 요격';
+    if (g.ammo > 0 && !g.launchCd && targetRock(g) === rock) return g.mission==='escape'?'F 요격':'K 요격';
   }
   return 'A / D 회피';
 }
@@ -83,12 +83,22 @@ function destroyRock(g,m){
   m.destroyed=true;g.kills++;g.onBurst?.(m);
   g.msg='요격 성공';g.flash=.72;
 }
+const noLock='F 표적 없음 · 적이나 암석을 조준하세요';
+export function weaponNotice(g){
+  if(g.mission!=='escape'||g.noticeUntil>g.time)return;
+  g.alarm=g.ammo ? (g.surveyStarted===false?'W 이륙 후 F로 표적 요격':noLock)
+    : g.trial?.levels?.salvo ? 'F 특수 탄약 소진 · J 연사' : 'F 특수 무장 미장착 · 정비창에서 유도 미사일 장착';
+  g.noticeUntil=g.time+1.6;
+}
 export function intercept(g,keys,dt){
   g.launchCd=Math.max(0,g.launchCd-dt);
+  if(!g.ammo && !g.launchCd && keys.has('KeyK'))weaponNotice(g);
   if(keys.has('KeyK') && !g.launchCd && g.ammo){
     const weapon=weaponFor(g);
     const hits=weapon==='missile'?null:[];
     const m=selectRock(g,weapon,hits);
+    if(!m)weaponNotice(g);
+    else if(g.alarm===noLock)g.noticeUntil=0;
     if(m && hits){
       const scatter=weapon==='scatter';
       if(scatter){

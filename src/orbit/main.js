@@ -37,7 +37,7 @@ import {ships, nameOf, raster, loadHull} from './fleet.js'
 import {Lesson} from './lesson.js'
 import {beginApproach, approachTick, flightPlan, drawApproach, FALL_SECONDS} from './approach.js'
 import {approachSpec,ENTRY_OUTPUT} from './powertrain.mjs'
-import {armRace,raceTick,targetRock} from './breakout.mjs'
+import {armRace,raceTick,targetRock,weaponNotice} from './breakout.mjs'
 import {createEscapeEnemies} from './escape-enemies.js'
 import {createFlightScore} from '../audio/flight-score.js'
 import {createCombatAudio} from './escape-audio.js'
@@ -665,7 +665,7 @@ function bridge(){
 // A key pressed and released between two frames still gets one simulation tick.
 const controls=pilotInput()
 const {held,press}=controls
-// Use the same physical key in the recorder for a mouse, a touch or a key.
+// Store the same command in the recorder for a mouse, a touch or a key.
 // Releasing one source never cuts off a burst still held by another source.
 const weaponKeys=new Set(['KeyJ','KeyK','KeyR','Digit1','Digit2','Digit3'])
 const weaponInputs=new Map()
@@ -883,7 +883,8 @@ addEventListener('keydown',e=>{
  if(!active()||dialog.open||el('circuits').open||e.defaultPrevented||G.testDeck?.paused)return
  if(e.metaKey||e.ctrlKey||e.altKey)return
  const loading=!el('launching').hidden
- const c=e.code==='NumpadEnter'?'Enter':live||loading?flightCode(e):e.code
+ const c=e.code==='NumpadEnter'?'Enter':live||loading?flightCode(e,game?.mission):e.code
+ if(!c)return
  if(e.repeat&&(c==='Enter'||c==='Space')){e.preventDefault();return}
  if(live||loading){
   if(!loading&&game&&game.state!=='run'){
@@ -974,7 +975,10 @@ addEventListener('keydown',e=>{
   if(/^Digit[1-4]$/.test(c))setView(+c.at(-1)-1)
  }
 })
-addEventListener('keyup',e=>releaseKey(flightCode(e)))
+addEventListener('keyup',e=>{
+ const code=flightCode(e,game?.mission)
+ if(code)releaseKey(code)
+})
 addEventListener('blur',()=>{suspend();if(live&&game?.state==='run'&&!game.impact&&!game.result)status('pause')})
 // Browsers only synthesize a click for the primary touch. Allow a second
 // finger to operate the camera and pause while the first is steering.
@@ -983,16 +987,16 @@ el('tools').addEventListener('pointerup',e=>{
  if(root.elementFromPoint(e.clientX,e.clientY)===e.target)e.target.click()
 })
 for(let b of root.querySelectorAll('#touch button')){
+ const code=flightCode(b.dataset,b.closest('#escapeControls')?'escape':null)
  b.onpointerdown=e=>{
   if(game?.state!=='run'||game.impact||game.result||e.button!==0)return
-  const code=b.dataset.code
   if(code==='Space'&&game?.sortie?.active&&game.state==='run'){game.sortie.skip();return}
   b.setPointerCapture(e.pointerId)
   if(weaponKeys.has(code))return holdWeapon(code,e.pointerId)
   if(movementKeys.has(code))downKeys.add(code)
   press(code)
  }
- if(!weaponKeys.has(b.dataset.code))b.onlostpointercapture=()=>releaseKey(b.dataset.code)
+ if(!weaponKeys.has(code))b.onlostpointercapture=()=>releaseKey(code)
 }
 // The gun uses the absolute cursor in the current viewport. A stick drag
 // remains relative to its press, independently of button order and DPI.
@@ -1076,7 +1080,10 @@ function tick(dt,lastStep){
   return
  }
  if(g.mission&&!g.surveyStarted){
-  if(!controls.has('KeyW')&&!controls.has('ShiftLeft')&&!controls.has('ShiftRight'))return
+  if(!controls.has('KeyW')&&!controls.has('ShiftLeft')&&!controls.has('ShiftRight')){
+   if(controls.has('KeyK'))weaponNotice(g)
+   return
+  }
   g.surveyStarted=true
  }
  if(g.trial&&!g.story){

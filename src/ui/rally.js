@@ -46,7 +46,7 @@ function skill(m,level,r,ix){
     drive:'최고 속도 '+value(0)+' m/s　가속 '+value(1),
     trim:'선회 '+value(2)+'　안정성 '+value(3),
     guard:'충돌 '+value(4)+'회 흡수',
-    salvo:'J 화력 '+value(6)+' · K '+value(5)+'발'
+    salvo:'J 화력 '+value(6)+' · F '+value(5)+'발'
   }[m.id];
   const nodes=m.cost.map((_,i)=>`<i class="${i<level?'fitted':i===level?'next':''}">${i+1}</i>`).join('');
   return `<div class="kitBranch"><b>${moduleName(m,ix)}</b><span aria-label="${m.cost.length}단계 중 ${level}단계 장착">${nodes}</span>
@@ -80,7 +80,7 @@ function upgrade(m){
 function instruments(ix,r){
   const [speed,accel,turn,stability,shields,ammo]=readings(ix,r.levels);
   const {scatter,laser}=gunStats(r.levels.salvo);
-  const values=[['최고 속도',speed+' m/s'],['가속',accel],['선회',turn],['안정성',stability],['방어막',shields+'회'],['K 탄약',ammo+'발']];
+  const values=[['최고 속도',speed+' m/s'],['가속',accel],['선회',turn],['안정성',stability],['방어막',shields+'회'],['F 탄약',ammo+'발']];
   return '<dl>'+values.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'+
     `<div class="kiteTip">우클릭 / J 발사 · R 교체　펄스 ∞ · 산탄 ${scatter}발 · 레이저 ${laser}발</div>`;
 }

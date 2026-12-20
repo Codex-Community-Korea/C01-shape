@@ -65,7 +65,7 @@ function escapeBrief(g,name,paused){
           과열되면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>`:`
         <dt>조종</dt><dd>마우스 왼쪽 버튼을 누른 채 가고 싶은 쪽으로 살짝 끌어 보세요. <kbd>W</kbd>로 가속해요. 급커브 전에는 <kbd>S</kbd>로 속도를 줄여요.</dd>
         <dt>회피</dt><dd>경고 원 밖으로 빠져나가요. <kbd>A/D</kbd>로 선회하고 <kbd>Space</kbd>로 상승, <kbd>Z</kbd>로 하강해요.</dd>
-        <dt>보조</dt><dd>조향을 놓고 <kbd>G</kbd>를 누르면 항로에 기수를 맞춰요. <kbd>Shift</kbd>로 부스트를 쓰고 키를 놓아 충전해요. <kbd>C</kbd>로 시점을 바꿔요.</dd>
+        <dt>보조</dt><dd>조향을 놓고 <kbd>G</kbd>를 누르면 항로에 기수를 맞춰요. <kbd>Shift</kbd>로 부스트를 쓰고 키를 놓아 충전해요. <kbd>Y</kbd>로 180° 반전하고 <kbd>C</kbd>로 시점을 바꿔요.</dd>
         <dt>사격</dt><dd>마우스로 직접 겨누고 오른쪽 버튼이나 <kbd>J</kbd>를 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
         <dt>반격</dt><dd>공격이 닿을 때 경고 원 바로 바깥에 있으면 무기가 식어요. 2.5초 안에 우클릭하면 탄약 소모 없이 금빛 광선이 나가요.</dd>
         <dt><kbd>1</kbd> 펄스</dt><dd>탄약은 무제한이에요. 작은 적을 빠르게 연사하고 열이 오르면 잠시 쉬어요.</dd>
@@ -73,7 +73,7 @@ function escapeBrief(g,name,paused){
         <dt><kbd>3</kbd> 레이저</dt><dd>${ammo.laser}발 남았어요. 직선으로 관통하니 적이 겹칠 때나 보스 약점이 열릴 때 쏴요.</dd>
         <dt>전환</dt><dd><kbd>R</kbd>로 탄이 남은 무기만 순환해요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>`}
         <dt>보급</dt><dd>민트색 십자 캡슐에 다가가면 산탄 3발과 레이저 2발을 받아요. 보조 무장을 장착했다면 탄약 2발도 보충돼요.</dd>
-        <dt>장비</dt><dd>${touch?'<kbd>K 무장</kbd> 보조 무장 발사':'<kbd>K</kbd> 보조 무장'} · ${gear}<br>
+        <dt>장비</dt><dd>${touch?'<kbd>F 무장</kbd> 보조 무장 발사':'<kbd>F</kbd> 보조 무장'} · ${gear}<br>
           ${kit?.barrier.name??'방어막'} ${g.shields??0}회 · ${!g.spares?'수리 키트 소진':touch?'선체나 엔진이 손상되면 <kbd>수리</kbd>를 1.5초 눌러요.':'선체나 엔진이 손상되면 <kbd>B</kbd>를 1.5초 눌러 수리해요.'}</dd>
         <dt>강화</dt><dd>무기 시스템 ${level}/2 · 정비창에서 광물로 강화하면 단계마다 주무장 위력이 15%씩 오르고 산탄 4발과 레이저 2발이 늘어요.</dd>
       </dl>
@@ -215,20 +215,22 @@ function equipmentHUD(g,ctx,text,w,h,kit,touch){
     canopyBarrier(ctx,w,h,kit?g.trial.kit.barrier:'ice',age,fx.side,quiet);
   }
   const status=[];
-  if(guard){
+  // The cockpit keeps the shield count beside its permanent hull meter.
+  const showGuard=guard&&!(g.cockpit&&g.escapeEnemies?.length);
+  if(showGuard){
     const remaining=g.shields+'/'+fx.shields;
     const protection=active?'  '+(Math.ceil(g.protection*10)/10).toFixed(1)+'초':g.shields?'':'  소진';
     status.push((kit?.barrier.name??'방어막')+' '+remaining+protection);
-    if(active||g.time-g.lastStrike<.9)status.push('선체 '+Math.round(100*(1-g.damage.hull))+'%');
   }
   if(salvo){
     const cue=launching?'발사':struck?'명중'+(fx.hits>1?' ×'+fx.hits:''):g.shots.length?'추적 중':g.launchCd?'재장전':'';
-    status.push((g.ammo?'K　':'')+(kit?.weapon.name??'유도탄')+' '+g.ammo+'발'+(cue?'  '+cue:''));
+    status.push((g.ammo?'F　':'')+(kit?.weapon.name??'유도탄')+' '+g.ammo+'발'+(cue?'  '+cue:''));
   }
+  if(!status.length)return;
   const recoil=quiet?0:launching?3*(1-fired/.12):struck?-3*(1-hit/.52):0;
   const tone=struck?'#baffdd':launching?'#ffd497':active?kit?.barrier.color??'#a6e3e4':'#f4eddc';
   const size=w<620?12:14;
-  if(!guard||!salvo||w<620){
+  if(!showGuard||!salvo||w<620){
     text(status.join(' · '),w/2,h-inset+recoil,size,tone,'center','sans-serif');
   }else{
     // Keep the charge count still while the launcher kicks back.
@@ -281,7 +283,7 @@ export function raceHUD(g,ctx,cam,text,w,h){
         const x=(p.x+1)*w/2, y=(1-p.y)*h/2;
         ctx.save();ctx.strokeStyle=kit?.weapon.color??'#ff9859';ctx.lineWidth=2;
         ctx.strokeRect(x-15,y-15,30,30);ctx.restore();
-        const cue=g.launchCd?'재장전':kit?'K '+kit.weapon.name:'K 요격';
+        const cue=g.launchCd?'재장전':(escape?'F ':'K ')+(kit?.weapon.name??'요격');
         const side=escape?(x>w-112?-1:1):0;
         text(cue,x+side*32,escape?y:y-23,12,kit?.weapon.color??'#ffb66b',
           side===0?'center':side>0?'left':'right');

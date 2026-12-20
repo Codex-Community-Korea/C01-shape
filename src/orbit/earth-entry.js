@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createEarthAtlas} from './earth-atlas.js'
 
 const {smoothstep}=T.MathUtils
 const shellVertex=`
@@ -16,34 +17,56 @@ const air=`
  }`
 const skyFragment=air+`
  varying vec3 ray;
+ uniform sampler2D continent,coast;
+ uniform float entry,tilt;
  vec3 orbit(vec3 d,float arc){
-   // The limb is a small circle on the celestial sphere. Compress the
-   // ground towards the tangent, keeping the airglow above the ocean.
-   float h=d.y+.14*(1.-arc)+(.78-.71*arc)*(1.+d.z);
-   vec3 ink=vec3(.001,.003,.014);
+   // Perspective view in the local east/north frame. Both equirectangular
+   // sheets are metrically registered at Yeongjong, even during crossfade.
+   vec3 north=vec3(0.,cos(tilt),-sin(tilt));
+   vec3 ahead=vec3(0.,-sin(tilt),-cos(tilt));
+   vec2 q=vec2(d.x,dot(d,north))/max(dot(d,ahead),.1);
+   float down=smoothstep(.65,6.4,entry);
+   float h=q.y-.095-.79*down+.31*q.x*q.x*(1.-down);
+   float edge=abs(h);
+   vec3 ink=vec3(.0007,.002,.013);
    if(h>0.){
-     vec2 s=d.xy*132.;
+     vec2 s=d.xy*168.;
      vec2 cell=floor(s);
      vec2 star=texture2D(weather,(cell+.5)/256.).rg;
-     float point=1.-smoothstep(.01,.115,length(fract(s)-.25-.5*star.yx));
-     ink+=vec3(.69,.83,1.)*smoothstep(.939,1.,star.r)*point;
+     float point=1.-smoothstep(.01,.127,length(fract(s)-.25-.5*star.yx));
+     ink+=vec3(.69,.83,1.)*smoothstep(.94,1.,star.r)*point;
      ink+=vec3(.013,.027,.052)*cloud(d.xy*.06)*exp(-abs(d.y-.19*d.x)*6.);
+     float band=exp(-abs(h-.034-.009*sin(d.x*13.))*105.);
+     ink+=vec3(.024,.24,.12)*band*(.42+.72*cloud(d.xy*.19));
    }else{
-     float v=sqrt(-h+.0001);
-     vec2 p=vec2(d.x*(.055+v*.052),v*.18-clock*.0045);
-     float land=cloud(p+vec2(.43,.71));
-     vec3 sea=mix(vec3(.006,.054,.19),vec3(.015,.29,.43),smoothstep(.49,.58,land));
-     vec3 base=mix(sea,vec3(.071,.18,.13),smoothstep(.57,.60,land));
-     vec2 drift=p+vec2(.012*cloud(p*2.7),.007*sin(84.*p.x+v*4.));
-     float deck=cloud(drift*2.3);
-     float ice=smoothstep(.48,.72,deck);
-     float shadow=smoothstep(.47,.73,cloud((drift+vec2(.0007,.001))*2.3));
-     ink=mix(base*(1.-.55*shadow),vec3(.68,.85,.98)*(.26+.95*deck),ice);
-     ink=mix(ink,vec3(.09,.42,.94),.75*exp(h*6.));
+     float zone=exp2(-.522*entry-.008*entry*entry);
+     float km=2880.*zone;
+     vec2 geo=(q-vec2(.04,.06))*km/max(.52,1.-q.y*(1.-down)*1.3);
+     float inside=max(abs(geo.x),abs(geo.y));
+     float detail=(1.-smoothstep(112.,156.,inside))*smoothstep(4.7,7.2,entry);
+     vec3 land=texture2D(continent,.5+geo/6000.).rgb;
+     vec3 port=texture2D(coast,.5+geo/320.).rgb;
+     vec3 base=mix(land,port,detail);
+     base=mix(base,vec3(.004,.037,.105),smoothstep(2550.,2980.,inside));
+     // Parallax and separate shadow UVs for the two weather decks. Thin
+     // cirrus parts over the visible approach before passing into cumulus.
+     vec2 p=geo*.000076+vec2(.41,.61)+vec2(.00031,.00011)*entry;
+     vec2 drift=p+.013*vec2(cloud(p*.55),cloud(p*.66+.3));
+     float deck=cloud(drift);
+     float ice=smoothstep(.527,.753,deck)*(.25+.75*smoothstep(.06,.6,length(q-.1)));
+     float shade=smoothstep(.49,.77,cloud(drift+.0013));
+     float penumbra=1.-smoothstep(5.7,9.35,entry);
+     base*=vec3(1.16,1.08,.97)*(1.-.42*shade*penumbra);
+     ink=mix(base,vec3(.69,.86,.98)*(.23+.89*deck),ice*penumbra);
+     vec2 w=geo*.00126+vec2(.187,.863)+vec2(.00075,-.00028)*entry;
+     float low=cloud(w+.017*cloud(w*.8));
+     float local=smoothstep(.54,.75,low)*smoothstep(5.,9.,entry);
+     ink=mix(ink,vec3(.98,.83,.73)*low,local*(.34+.6*smoothstep(.17,.47,length(q))));
+     ink=mix(ink,vec3(.112,.37,.84),.74*exp(5.8*h));
+     ink+=vec3(.017,.038,.069)*(.3+.66*down);
    }
-   float edge=abs(h);
-   return ink+vec3(.02,.16,.56)*exp(-edge*16.)
-     +vec3(.04,.63,.98)*exp(-edge*98.)+vec3(.97,1.,1.)*exp(-edge*500.);
+   return ink+vec3(.02,.17,.61)*exp(-edge*13.)
+     +vec3(.04,.63,.98)*exp(-edge*87.)+vec3(.97,1.,1.)*exp(-edge*510.);
  }
  vec3 sunset(vec3 d){
    float y=max(d.y,0.);
@@ -222,7 +245,8 @@ export function makeEarthEntry(scene){
  texture.wrapS=texture.wrapT=T.RepeatWrapping
  texture.minFilter=texture.magFilter=T.LinearFilter
  texture.needsUpdate=true
- const uniforms={clock:{value:0},heat:{value:0},descent:{value:0},weather:{value:texture},
+ const atlas=createEarthAtlas()
+ const uniforms={continent:{value:atlas.world},coast:{value:atlas.coast},entry:{value:0},tilt:{value:0},clock:{value:0},heat:{value:0},descent:{value:0},weather:{value:texture},
    cover:{value:0},mist:{value:0}}
  const sphere=new T.SphereGeometry(4300,40,24)
  function skyLayer(fragmentShader,transparent,order){
@@ -245,18 +269,20 @@ export function makeEarthEntry(scene){
      vec2 p=d.xy*.029+vec2(.017*clock,.021*clock);
      float n=cloud(p+.019*cloud(p*.47));
      vec3 color=mix(vec3(.55,.72,.94),vec3(1.,.88,.75),n);
-     gl_FragColor=vec4(color,mist*(.18+.66*smoothstep(.19,.84,n)));
+     gl_FragColor=vec4(color,mist*(.91+.09*smoothstep(.19,.84,n)));
      #include <colorspace_fragment>
    }`,true,900)
  const clouds=cumulus(root,random,uniforms)
  const wake=plasma(root,uniforms,random)
  return {
-   update(t,ship,camera){
+   update(t,ship,camera,seconds){
+     uniforms.entry.value=seconds
+     uniforms.tilt.value=-camera.rotation.x
      uniforms.clock.value=t
-     uniforms.heat.value=smoothstep(t,.13,1.74)*(1-smoothstep(t,3.8,5.66))
-     uniforms.descent.value=smoothstep(t,3.48,6.36)
-     uniforms.cover.value=smoothstep(t,3.64,5.06)
-     uniforms.mist.value=smoothstep(t,3.91,5.07)*(1-smoothstep(t,5.91,8.1))
+     uniforms.heat.value=smoothstep(seconds,.8,3.8)*(1-smoothstep(seconds,5.2,8.25))
+     uniforms.descent.value=smoothstep(seconds,11.82,12.39)
+     uniforms.cover.value=smoothstep(seconds,11.8,12.25)
+     uniforms.mist.value=smoothstep(seconds,10.95,11.96)*(1-smoothstep(seconds,12.09,13.65))
      sky.position.copy(camera.position)
      mist.position.copy(camera.position)
      mist.visible=uniforms.mist.value>0
@@ -277,6 +303,7 @@ export function makeEarthEntry(scene){
      })
      sphere.dispose()
      texture.dispose()
+     atlas.dispose()
    }
  }
 }

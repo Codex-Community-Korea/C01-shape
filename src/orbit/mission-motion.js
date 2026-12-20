@@ -1,5 +1,6 @@
 import {pressureGlow} from './exhaust.js'
 import {makeMissionSound} from './mission-sound.js'
+import {flightLight} from './flight-light.js'
 
 // A single damped seat response to a change of thrust. flyCam already owns
 // continuous vibration, FOV and the directional impulse on contact.
@@ -9,9 +10,11 @@ function response(age){
 
 export function makeMissionMotion(g,G){
  const sound=makeMissionSound(g,G)
+ const light=flightLight(g,(G.renderTier??G.settings?.quality)==='low')
  let time=0,boost=false,released=-Infinity,tails
  function reset(){
   sound.reset()
+  light.reset()
   if(tails)pressureGlow(tails,0,0)
   tails=null
   time=0
@@ -31,6 +34,7 @@ export function makeMissionMotion(g,G){
 
   const view=flying&&!quiet&&g.state==='run'&&!g.shot
   const age=burn?g.boostBurn:time-released
+  light.update(pilot,view&&g.cockpit&&!g.impact,age)
   const kick=response(age)*(burn?1:-.52)
   // The lab's optional engine pass owns the same nozzle uniforms when enabled.
   const glow=view&&!effects&&!g.cockpit&&!g.impact&&(burn||age<.39)
@@ -56,5 +60,9 @@ export function makeMissionMotion(g,G){
   }
   camera.translateZ((g.cockpit?.042:.32)*kick)
  }
- return {update,reset,mute:sound.mute,dispose:reset}
+ function dispose(){
+  reset()
+  light.dispose()
+ }
+ return {update,reset,mute:sound.mute,dispose}
 }

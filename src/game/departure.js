@@ -12,6 +12,7 @@ import { callsign, diagnosis, resampleHull } from './recovery.js';
 import { studyOn } from '../study.js';
 import { cut } from '../cuts.js';
 import { Boarding } from './egress.js';
+import { boardingLights, ionTrails } from './boarding-lights.js';
 import { launchEngine } from '../audio/launch-engine.js';
 import { sweepCamera } from './physics.js';
 
@@ -119,6 +120,7 @@ export class Departure {
     this.ship.add(this.collars.mounts);
     if(kind!=='repair'&&cut(1)){
       this.boarding=new Boarding();
+      this.guides=boardingLights(this.boarding);
       this.endTime+=this.boarding.duration;
     }
     this.lights=borrowLights(p,kind);
@@ -202,13 +204,37 @@ export class Departure {
       root.scale.copy(G.recovery.rig.scale);
       root.position.set(x,y,z).multiply(root.scale);this.ship.add(root);
       plume(root,r,jetColors[ix],ix===2&&Math.abs(x)>1);
-      const glow=glowSprite('#9bddff',r*5);
+      const glow=root.userData.igniter=glowSprite('#9bddff',r*5);
       root.add(glow);
       return root;
     });
+    this.jetTint=new T.Color(jetColors[ix]).lerp(new T.Color(0x9befff),.6);
+    this.bells=vec();
+    for(const tail of this.tails)this.bells.add(tail.position);
+    this.bells.divideScalar(this.tails.length);
+    this.bells.z+=.55;
+    if(G.renderTier!=='low')this.trails=ionTrails(this.ship,this.tails,jets[ix],jetColors[ix]);
+    this.clearance=this.launchClearance();
     this.engine=launchEngine(G);
     this.dust=0;
     G.ui.cineText(callsign()+' 수직 이륙','궤도 탈출　/　붉은 협곡');
+  }
+  // The pilot can place a workshop in front of the low, rearward launch
+  // shot. Probe once, while grounded, so the camera never hunts mid-lift.
+  launchClearance(){
+    const aft=this.ship.localToWorld(this.bells.clone());
+    aft.y=Math.max(this.wreck.y+.74,aft.y);
+    const eye=vec(),ray=vec();
+    for(let height=0;height<6;height+=1.5){
+      eye.copy(this.base).add(vec(7.1,4.92+height,-12.4));
+      const clear=[this.base,aft].every(from=>{
+        ray.subVectors(eye,from);
+        const distance=ray.length();
+        return sweepCamera(G.world,from,ray.normalize(),distance,this.wreck)>=distance;
+      });
+      if(clear)return height;
+    }
+    return 6;
   }
   climb(dt){
     const t=this.t-(this.boarding?.duration??0),cam=G.camera,pos=this.ship.position;
@@ -217,20 +243,29 @@ export class Departure {
     // Lift the tail clear of the ground before rotating -Z onto world +Y.
     // The chase camera stays above the pad until the full plume fits below.
     const burn=ease(t,.12,1.18)*(.28+.72*rise);
+    const flash=ease(t,0,.085)*(1-ease(t,.11,.57));
+    const thrust=burn+.16*flash;
     pos.copy(this.base);
     pos.y+=3.8*lift**2+4.1*climb**3;
     this.ship.rotation.set(Math.PI/2*rise,Math.PI/2,0,'YXZ');
     this.ship.quaternion.slerp(this.body.quaternion,1-ease(t,.18,1.02));
     this.engine?.climb(t);
     for(const tail of this.tails){
-      tail.visible=burn>.04;
-      tail.scale.z=tail.scale.x*(.05+burn*(.45+.86*rise+.033*Math.sin(t*61)));
-      tail.userData.drive.power.value=burn;
+      tail.visible=thrust>.025;
+      tail.scale.z=tail.scale.x*(.05+thrust*(.45+.86*rise+.033*Math.sin(t*61)));
+      tail.userData.igniter.material.opacity=.54+.42*flash+.46*rise;
+      tail.userData.drive.power.value=thrust;
       tail.userData.drive.clock.value=t;
     }
+    this.trails?.(t,thrust);
     if(this.lights){
-      this.ship.localToWorld(this.lights.hot.position.set(0,0,4.8));
-      this.lights.hot.intensity=burn*60;
+      // Reuse the pilot's point source. Its reflected light follows the
+      // real launch terrain, even when the pad is sloped or excavated.
+      const hot=this.lights.hot;
+      this.ship.localToWorld(hot.position.copy(this.bells));
+      hot.position.y=Math.max(this.wreck.y+1.08,hot.position.y);
+      hot.color.copy(this.jetTint);
+      hot.intensity=burn*60+flash*39+ease(t,.17,.61)*(1-ease(t,.67,1.55))*24;
     }
     this.dust+=dt*ease(t,.12,.6)*(1-ease(t,1.28,2.32))*130;
     while(this.dust>=1){
@@ -243,6 +278,7 @@ export class Departure {
     }
     const rear=vec(0,3.4,14.2).applyQuaternion(this.ship.quaternion);
     cam.position.copy(pos).add(vec(6+t*1.42,5.35-lift*1.65,-12.4).lerp(rear,follow));
+    cam.position.y+=this.clearance*(1-ease(t,.66,2.18));
     cam.position.y+=.028*burn*Math.sin(t*47);
     cam.lookAt(pos.clone().add(vec(-.7,1.06*rise,0)));
     cam.fov=48+14*rise;
@@ -263,20 +299,27 @@ export class Departure {
     if(this.kind==='repair')this.weld(dt);
     else if(this.boarding&&this.t<this.boarding.duration){
       this.boarding.update(this.t,dt,G.camera);
+      this.guides.update(this.t,this.lights?.hot);
       this.engine?.board(this.boarding,this.boarding.duration-this.t);
     }
-    else {this.boarding?.dispose();this.climb(dt);}
+    else {this.stow();this.climb(dt);}
     this.collars.update(this.kind!=='repair' || this.patched);
     this.lights?.aim(this.ship.position);
     G.camera.updateProjectionMatrix();
     G.post.u.uFade.value=Math.max(1-ease(this.t,0,.24),ease(this.t,this.endTime-.34,this.endTime));
     return false;
   }
+  stow(){
+    if(!this.guides)return;
+    this.guides.dispose();
+    this.guides=null;
+    this.boarding.dispose();
+  }
   finish(){
     this.jigWork?.dispose();
     this.lights?.restore();
     this.lights=null;
-    this.boarding?.dispose();
+    this.stow();
     G.recovery.seat(false);
     this.engine?.stop();
     this.loop?.stop(.12);
@@ -287,7 +330,7 @@ export class Departure {
     for(const obj of [this.ship,this.arc,this.beam,this.jig]){
       if(!obj)continue;
       obj.removeFromParent();
-      obj.traverse(o=>{if(o.isMesh)o.geometry.dispose();o.material?.dispose();o.dispose?.();});
+      obj.traverse(o=>{if(o.isMesh||o.isLine)o.geometry.dispose();o.material?.dispose();o.dispose?.();});
     }
     G.player.hidden=false;
     this.restoreView();

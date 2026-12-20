@@ -55,3 +55,4 @@
   .chapterCopy { padding:8px 10px }
   .chapterLead { margin:10px 0 8px; padding-top:7px }
 }
+#ui.chapterClean > :not(.overlay,.death,.ending) { display: none !important; }

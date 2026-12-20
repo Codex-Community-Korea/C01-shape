@@ -21,21 +21,30 @@ export function moduleShape(read,x,y,z,id) {
   // Glass and lamps meet the frame flush but cannot seal a wall. Retain
   // the reveal behind them. Only opaque panel joins can omit triangles.
   const closed=(panel(a)?east:0)|(panel(b)?south:0)|(panel(c)?west:0)|(panel(d)?north:0);
-  const key=(mask*16+closed)*256+id;
-  if(!templates.has(key)) templates.set(key,build(id,mask,closed));
+  // When two lanes meet, only an empty diagonal exposes an inside bend.
+  // This also keeps the trim out of the middle of a square or crossroads.
+  let turns=0;
+  if(!(mask&(up|down))) for(let i=0;i<4;i++) {
+    const [sx,sz,xb,zb]=corners[i];
+    if((mask&xb) && (mask&zb) && !joins(read(x+sx,y,z+sz))) turns|=1<<i;
+  }
+  const key=((mask*16+closed)*16+turns)*256+id;
+  if(!templates.has(key)) templates.set(key,build(id,mask,closed,turns));
   return templates.get(key);
 }
 
-function build(id,mask,closed) {
+function build(id,mask,closed,turns) {
   const ceramic=id===B.BRICK;
   const deck=!(mask&(up|down)) && (mask&15);
   const wall=deck ? 0x506270 : ceramic?0xb9603a:0xd7e0e0;
-  const top=ceramic?0x94614a:0x53697a;
-  const rim=0x293d49, seal=0x142836, accent=ceramic?0xffac46:0x67f4ff;
+  const top=ceramic?0x796d63:0x53697a;
+  const rim=0x293d49, seal=0x142836, accent=deck?0x59e0e4:ceramic?0xffac46:0x67f4ff;
   const pos=[],nor=[],col=[],gl=[];
   const color=new Color(),n=new Vector3(),edge=new Vector3();
   function triangle(a,b,c,tint,glow=0) {
-    n.subVectors(b,a).cross(edge.subVectors(c,a)).normalize();
+    n.subVectors(b,a).cross(edge.subVectors(c,a));
+    if(n.lengthSq()<1e-16) return;
+    n.normalize();
     color.setHex(tint);
     for(const v of [a,b,c]) {
       pos.push(v.x,v.y,v.z);
@@ -54,12 +63,22 @@ function build(id,mask,closed) {
     const path=[];
     for(let i=0;i<4;i++) {
       const [sx,sz,xb,zb]=corners[i];
-      if(mask&(xb|zb)) {
+      if(turns&(1<<i)) {
+        // Sweep from one neighbouring edge guide into the other. At the
+        // vertical face the radius reaches zero, leaving the footprint intact.
+        for(let j=0;j<=6;j++) {
+          const angle=(i+3-j/6)*Math.PI/2;
+          path.push(new Vector3(sx*.5+Math.cos(angle)*inset,h,sz*.5+Math.sin(angle)*inset));
+        }
+      } else if(mask&(xb|zb)) {
         path.push(new Vector3(sx*(mask&xb ? .5 : .5-inset),h,sz*(mask&zb ? .5 : .5-inset)));
       } else {
-        const r=deck ? .38 : .34;
-        for(let j=0;j<=4;j++) {
-          const angle=(i+j/4)*Math.PI/2;
+        // A bend has one exposed corner and room for an almost full-metre
+        // radius. Short ends use two half-width arcs to form a rounded cap.
+        const r=deck ? ((mask&5) && (mask&10) ? .84 : .49) : .34;
+        const steps=deck ? (r>.5 ? 10 : 6) : 4;
+        for(let j=0;j<=steps;j++) {
+          const angle=(i+j/steps)*Math.PI/2;
           path.push(new Vector3(sx*(.5-r)+Math.cos(angle)*(r-inset),h,sz*(.5-r)+Math.sin(angle)*(r-inset)));
         }
       }
@@ -80,8 +99,8 @@ function build(id,mask,closed) {
     if(last) for(let i=0;i<next.length;i++) {
       const j=(i+1)%next.length;
       const a=last[i],b=last[j];
-      if((a.x===b.x && Math.abs(a.x)===.5 && closed&(a.x>0?east:west)) ||
-         (a.z===b.z && Math.abs(a.z)===.5 && closed&(a.z>0?south:north))) continue;
+      if((a.x===b.x && next[i].x===a.x && next[j].x===a.x && Math.abs(a.x)===.5 && closed&(a.x>0?east:west)) ||
+         (a.z===b.z && next[i].z===a.z && next[j].z===a.z && Math.abs(a.z)===.5 && closed&(a.z>0?south:north))) continue;
       quad(a,next[i],next[j],b,tint,glow);
     }
     last=next;
@@ -97,14 +116,14 @@ function build(id,mask,closed) {
   else {
     band(.27,0,wall);
     band(.34,.012,rim);
-    band(.378,.012,accent,.55);
+    band(.378,.012,deck ? rim : accent,deck ? 0 : .55);
     band(.44,deck ? .026 : .055,rim);
     if(!deck) band(.484,.12,wall);
-    band(.5,deck ? .094 : .21,deck ? 0xb5c2c4 : wall);
+    band(.5,deck ? .086 : .21,deck ? 0xe4e3d9 : wall);
     if(deck) {
-      // Twin luminous edge guides follow the same curve as the fascia.
-      band(.5,.145,seal);
-      band(.5,.185,accent,.85);
+      // Keep the guide wide enough to read from an elevated camera.
+      band(.5,.13,seal);
+      band(.5,.196,accent,.65);
     }
     if(light(id)) band(.49,.20,rim);
     cap(last,light(id) ? .49 : .5,deck ? top : wall);

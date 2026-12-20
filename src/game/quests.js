@@ -285,6 +285,7 @@ export class Quests {
     }
   }
   update(dt) {
+    G.player.vista?.update(dt);
     // Advance only with the simulation. No delayed callback can fire during
     // pause, training, a respawn, a cinematic or after loading another slot.
     if (this.transition) {
@@ -399,15 +400,18 @@ export function setupChapter(n) {
   }
   if (n >= 5) {
     F('ch4'); F('earth_contact'); F('lab'); F('ti_seen'); F('drill3');
-    auto('comms'); auto('house', 3); auto('pad'); auto('lab'); auto('factory'); auto('reactor'); auto('shield');
+    auto('comms'); auto('house', 3); auto('pad'); auto('lab');
+    // Keep the factory within walking distance of the plaza, off the mesa.
+    if (!autoPlace('factory', (hab?.y ?? 32)+3)) auto('factory');
+    auto('reactor'); auto('shield');
     I.add('alloy', 6, { silent: true }); I.add('ti_ore', 8, { silent: true }); I.add('cell', 4, { silent: true }); I.add('iron', 20, { silent: true }); I.add('fuel', 10, { silent: true }); I.add('brick', 30, { silent: true });
     F('drill3');
   }
   stageSettlement(G.world, Bs.list, n);
   if (n===5) G.entities.populateBase(12, Bs.get('hab'));
-  G.dayTime = [.045, .21, .43, .24, .36][n-1];
+  G.dayTime = [.055, .185, .434, .225, .385][n-1];
 }
-export function autoPlace(type) {
+export function autoPlace(type, ceiling=Infinity) {
   const Bs = G.buildings; const [w, d] = Bs.dims(type, 0);
   const h = Bs.get('hab'); const cx = h ? Math.round(h.cx) : SITES.base.x, cz = h ? Math.round(h.cz) : SITES.base.z;
   const saved = G.inv.items; G.inv.items = new Proxy({}, { get: () => 999 });
@@ -418,7 +422,7 @@ export function autoPlace(type) {
         const x0 = Math.round(cx + Math.cos(ang) * r - w / 2), z0 = Math.round(cz + Math.sin(ang) * r - d / 2);
         // keep 1-block walkways between buildings
         const c2 = Bs.check(type, wrapi(x0), wrapi(z0), 0);
-        if (c2.ok && wideOk(x0, z0, w, d)) { G.inv.items = saved; return Bs.place(type, wrapi(x0), wrapi(z0), 0, { y: c2.y, silent: true, instant: true }); }
+        if (c2.ok && c2.y<=ceiling && wideOk(x0, z0, w, d)) { G.inv.items = saved; return Bs.place(type, wrapi(x0), wrapi(z0), 0, { y: c2.y, silent: true, instant: true }); }
       }
     }
   } finally { G.inv.items = saved; }

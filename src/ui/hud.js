@@ -217,6 +217,7 @@ export class UI {
   }
 
   update(dt) {
+    this.root.classList.toggle('chapterClean', !!G.player?.vista?.sync());
     this.skipEl.classList.toggle('hidden', !this.canSkip());
     const P = G.player; if (!P) return;
     const q = this.q;
@@ -1497,6 +1498,8 @@ export class UI {
       ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),
       ...(G.noSave && G.quests?.chapter?.key==='blue_mars'
         ? [['Enter','기후 코어 가동'],['.','자동 도로 포장 켜기 / 끄기']] : []),
+      ...(G.noSave && G.player?.vista && !G.input.touchMode
+        ? [['0','화면 표시 숨기기 / 보이기'],['Shift + 0','8초간 전경 보기 · 0으로 복귀']] : []),
       ...(G.input.touchMode ? [['더보기 → 농사 시작','작물 변경 · 심기 · 물 주기 · 수확'],['더보기 → 재배대 회수','가리킨 재배대와 작물 제거']] : []),
       ['쉼표 (,)','농사 시작 / 종료'],['빗금 (/)','감자 · 토마토 · 옥수수 선택'],
       ['농사 중 F','심기 · 물 주기 · 수확'],['농사 중 Shift+F','재배대와 작물 회수'],

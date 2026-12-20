@@ -2,6 +2,7 @@ import { hasSlot } from '../campaign/slots.mjs';
 import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
 import { brief } from '../game/fieldwork.js';
+import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
 import { topography, localSurvey, mapReading, targetLabel, wildlifeMarks, wildlifeLegend } from './cartography.js';
 import { openLumi,attachLumi,portrait } from './lumi.js';
@@ -495,6 +496,11 @@ export class UI {
       else if (!ptxt && !prog && (!P.submerged || P.diveTime < 4)) {
         ptxt = needsDive(P,this.trackedDeposit) ? '<b>Z</b>길게 눌러 잠수' : '<b>Space</b>수면으로　<b>Z</b>잠수';
       }
+    }
+    if (interactive && rover && !prog) {
+      if (P.boarding) ptxt = '수상 보드 · '+Math.round(P.speed*3.6)+' km/h　<b>Shift</b>가속　<b>Space</b>제동　<b>R</b>내리기';
+      else if (!rover.nearby && canLaunchBoard(P,G.water.level) && (!ptxt || P.swimming))
+        ptxt = '<b>R</b>수상 보드　<b>Space</b>수면으로　<b>Z</b>잠수';
     }
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
@@ -1427,6 +1433,8 @@ export class UI {
     ])}${section('화성',[
       ['WASD','이동'],['Shift','달리기'],['Space','점프 · 길게 눌러 비행'],['물속 Space / Z','수면으로 / 잠수'],['왼쪽 버튼','선택한 도구 사용'],['좌클릭 또는 우클릭','블록 설치 · 소모품 사용'],
       ['1–9 / 휠','장비 선택'],['F','수리 · 장착 · 시설 이용'],['J',G.rally?'광물 추적 / 개조':'기체 개조 / 캠페인 사진'],['Q / M','광물 스캔 / 지도'],['C','드릴 Mk.III · 한 칸 / 3×3'],['V','시점 전환']
+    ])}${section('수상 보드',[
+      ['수면에서 R','보드 타기 / 내리기'],['WASD','이동'],['Shift','가속'],['Space','제동']
     ])}${section('로버',[
       ['R','탑승 / 하차'],['W / S','전진 / 후진'],['A / D','조향'],['Shift','가속'],['Space','제동'],['Q','정차 후 시추'],
       ['T','탐사 경로 / 회수'],['X','산소 중계기 설치 / 회수'],

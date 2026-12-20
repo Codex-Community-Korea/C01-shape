@@ -145,7 +145,8 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
   const scroll=el('sheet').querySelector('.hangar')?.scrollTop??0
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
     button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
-    (practice?button('lessons','조종 교습')+button('freeflight','자유비행'):'')+button('close','취소','Esc'),true)
+    (practice?button('lessons','조종 교습')+button('freeflight','자유비행'):'')+
+    button('sortie','화성 돌파전')+button('close','취소','Esc'),true)
   if(practice)bindRoutes(el('sheet'),options.track??tracks[0].id,distance,startGate)
   el('sheet').querySelector('.hangar').scrollTop=scroll
   el('sheet').querySelector('[data-act="launch"]').focus({preventScroll:true})

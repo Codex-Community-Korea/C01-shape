@@ -38,6 +38,7 @@ export function bindMenu(act,radio){
   el('menu').addEventListener('pointerover',e=>select(e.target.closest('button')))
   el('menu').addEventListener('focusin',e=>select(e.target.closest('button')))
   el('game').addEventListener('click',e=>{
+    if(el('game').inert)return
     const btn=e.target.closest('button[data-act]')
     if(!btn || btn.disabled) return
     btn.blur()
@@ -47,6 +48,7 @@ export function bindMenu(act,radio){
     }
   })
   document.addEventListener('keydown',e=>{
+    if(el('game').inert)return
     if(e.target.closest?.('input,textarea,select,[data-debug]')||e.metaKey||e.ctrlKey||e.altKey)return
     if(!el('sheet').hidden){
       const buttons=Array.from(el('sheet').querySelectorAll('button:not(:disabled)'))

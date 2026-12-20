@@ -1,0 +1,250 @@
+import {Vector3} from 'three'
+import {route} from './route.mjs'
+import {drawWarning} from './warning.mjs'
+const white='#ffffff',cyan='#65fff3',amber='#ffad50',red='#ff657a',dim='#d1dcea',ink='#06111e'
+const {PI,min,max,sin,ceil,floor}=Math
+const weapons=['펄스 연사','확산탄','유도탄']
+const pad=v=>String(v).padStart(2,'0')
+const clock=t=>pad(floor(t/60))+':'+pad(floor(t%60))
+const score=n=>n.toLocaleString('en-US')
+export function createHUD(root,g,camera){
+  const cv=document.createElement('canvas')
+  root.append(cv)
+  const ctx=cv.getContext('2d')
+  const pt=new Vector3()
+  let w,h,m,cx,cy,thin
+  const buttons=[]
+  function button(key,name,x,y,width,height=64,accent=white,fill='#07192ee5'){
+    buttons.push({key,x,y,width,height})
+    box(x,y,width,height,fill)
+    box(x,y,width,2,accent)
+    text(name,x+width/2,y+height/2,18,accent,'center',800,width-10)
+  }
+  function actionAt(e){
+    const bounds=cv.getBoundingClientRect()
+    const px=(e.clientX-bounds.left)*w/bounds.width,py=(e.clientY-bounds.top)*h/bounds.height
+    for(const b of buttons){
+      if(px>=b.x&&px<=b.x+b.width&&py>=b.y&&py<=b.y+b.height)return b.key
+    }
+    if(g.mode==='play'){
+      if(g.touch&&e.pointerType==='touch')return px<cx?'stick':'Mouse0'
+      return 'Mouse0'
+    }
+    return null
+  }
+  function box(x,y,l,d,color){
+    ctx.fillStyle=color
+    ctx.fillRect(x,y,l,d)
+  }
+  function text(s,x,y,size,color=white,align='left',weight=700,width=w,italic=false){
+    ctx.textAlign=align
+    ctx.textBaseline='middle'
+    ctx.fillStyle=color
+    ctx.font=(italic?'italic ':'')+weight+' '+size+'px Arial,"Malgun Gothic",sans-serif'
+    ctx.fillText(s,x,y,width)
+  }
+  function fade(x,y,x2,y2,a,b){
+    const f=ctx.createLinearGradient(x,y,x2,y2)
+    f.addColorStop(0,a);f.addColorStop(1,b)
+    return f
+  }
+  function bar(x,y,length,f,color,height=5,segments=1){
+    box(x,y,length,height,'#dbe6ff40')
+    box(x,y,max(0,min(1,f))*length,height,color)
+    for(let i=1;i<segments;i++)box(x+i*length/segments-1,y,2,height,ink)
+  }
+  function ring(x,y,r,color,width=1.8,a=0,b=PI*2){
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath()
+    ctx.arc(x,y,r,a,b);ctx.stroke()
+  }
+  function label(s,x,y,color=white){
+    const l=min(w-24,s.length*13+32)
+    box(x-l/2,y-14,l,28,'#04111ed6')
+    box(x-l/2,y-14,3,28,color)
+    text(s,x,y,14,color,'center',700,l-15)
+  }
+  function title(time){
+    const stacked=w<h||w<760
+    const x=w*.068,y=stacked?min(h*.29,285):min(h*.41,h-284)
+    box(0,0,w,h,fade(0,0,thin?0:w,thin?h:0,'#03101ff5','#03101f00'))
+    box(0,h-185,w,185,fade(0,h,0,h-185,'#020b16ea','#020b1600'))
+    box(x,40,32,5,amber)
+    text('S T A R F A L L     /     0 8',x+45,43,16)
+    button('Escape','복귀',w-x-92,16,92,60)
+    if(y>157)text('M A R S    /    E S C A P E',x,y-85,15,amber)
+    text('BREAKOUT',x-6,y-20,100,white,'left',1000,w*(stacked?.86:.5),true)
+    text('화성 돌파전',x,y+50,34,white)
+    const width=min(stacked?w-x*2:w*.44,435),row=h-97
+    button('Enter',g.touch?'출격하기   ↗':'출격하기     ENTER  ↗',x,min(y+95,row-100),225,66,ink,amber)
+    const selX=stacked?cx:w*.74,selY=stacked?row-112:row-16
+    if(g.selectable){
+      button('ArrowLeft','◀',selX-159,selY,65,64,cyan)
+      button('ArrowRight','▶',selX+94,selY,65,64,cyan)
+    }
+    text(g.shipName,selX,selY+32,22,white,'center',800,180)
+    for(const [i,name] of ['여왕전','소행성대','붕괴 핵'].entries()){
+      button('Digit'+(i+2),(g.touch?'':i+2+'   ')+name,x+i*width/3,row,width/3-6,64,cyan)
+    }
+    if(!stacked&&!g.touch)text('WASD  이동     SPACE  연사     K  유도탄     SHIFT  대시',selX,selY-26,14,white,'center',700,w*.38)
+  }
+  function touchPad(){
+    const sx=110,sy=h-117
+    ctx.fillStyle='#081426b8'
+    ctx.beginPath();ctx.arc(sx,sy,82,0,2*PI);ctx.fill()
+    ring(sx,sy,82,'#98d7f392',2)
+    for(let i=0;i<4;i++){
+      const a=i*PI/2
+      ring(sx,sy,72,cyan,4,a-.14,a+.14)
+    }
+    const dx=g.stick?.dx??0,dy=g.stick?.dy??0
+    ctx.fillStyle='#75eeeaad'
+    ctx.beginPath();ctx.arc(sx+dx*46,sy+dy*46,29,0,2*PI);ctx.fill()
+    const x=w-208,y=h-232
+    button('KeyP','정지',x,y,91)
+    button('KeyE','무기',x+98,y,91)
+    button('ShiftLeft','대시',x,y+70,91,64,g.dashCd?dim:cyan)
+    button('KeyX','노바',x+98,y+70,91,64,g.flux===100?cyan:dim)
+    button('KeyK','유도탄',x,y+140,91,70,g.ship.ammo?amber:dim)
+    button('Mouse0','연사',x+98,y+140,91,70,ink,amber)
+  }
+  function project(p){
+    pt.set(p.x,p.y,p.z).project(camera)
+    return [(1+pt.x)*cx,(1-pt.y)*cy]
+  }
+  function aim(){
+    ctx.save()
+    ctx.shadowColor='#001222'
+    ctx.shadowBlur=4
+    for(const o of g.enemies){
+      const [x,y]=project(o)
+      if(o.kind==='exit'||o.kind==='gate'){
+        const pass=Math.hypot((g.ship.x-o.x)/o.radius,(g.ship.y-o.y)/(o.kind==='exit'?3.6:3.2))<1
+        text(pass?'▼   정렬 완료':'◇   통과',x,y-34,14,pass?cyan:white,'center')
+      }
+      if(['pod','sentry','ace'].includes(o.kind)){
+        const py=project({...o,y:o.y+o.radius+.58})[1]
+        bar(x-20,py,40,o.hp/o.max,o.flash?white:amber,3,4)
+      }
+      if(o===g.lock&&g.ship.ammo>0){
+        const r=max(21,project({...o,x:o.x+o.radius})[0]-x+5)
+        for(let i=0;i<4;i++){
+          const a=PI/2*i+PI*.25
+          ring(x,y,r,amber,2,a-.29,a+.29)
+        }
+        text('K',x+r+8,y-3,12,amber,'center',900)
+      }
+      if(o.z>-17 && o.vz>0 && o.hp>0 && Math.hypot(o.x-g.ship.x,o.y-g.ship.y)<o.radius+1.4)
+        ring(x,y,24+o.radius*3,red,2)
+    }
+    const p=g.ship
+    const [x,y]=project(g.target&&!g.target.dead?g.target:{x:p.x,y:p.y,z:-40})
+    const r=g.target?12:17,col=g.comboHit?white:g.target?amber:cyan
+    ctx.translate(x,y)
+    for(let i=0;i<4;i++){
+      ctx.rotate(PI*.5)
+      ring(0,0,r,col,1.7,.26,1.32)
+      box(r-3,-1,g.comboHit?14:9,2,col)
+    }
+    box(-1.7,-1.7,3.4,3.4,white)
+    ctx.restore()
+  }
+  function flight(){
+    if(g.hit){
+      const fade=ctx.createRadialGradient(cx,cy,h*.24,cx,cy,max(h,w)*.6)
+      fade.addColorStop(0,g.hitColor+'00');fade.addColorStop(1,g.hitColor+'a0')
+      ctx.globalAlpha=min(1,g.hit*3)
+      box(0,0,w,h,fade)
+      ctx.globalAlpha=1
+    }
+    box(0,0,w,140,fade(0,0,0,140,'#02091afb','#02091a00'))
+    box(0,h-144,w,144,fade(0,h,0,h-144,'#02091af5','#02091a00'))
+    const r=w-m,part=g.chapter
+    const [name,duration,tip]=route[part]
+    text('0'+(part+1)+'  /  07',m,28,14,amber)
+    text(name,m,55,22,white,'left',800,thin?cx-m-3:206)
+    text(score(g.points),r,32,30,white,'right',900)
+    text('×'+g.mult+'   COMBO',r,59,14,g.mult===8?amber:cyan,'right')
+    const length=thin?w-2*m:min(460,w*.42),y=thin?95:31
+    if(g.boss){
+      const q=part===3
+      const count=g.enemies.filter(o=>o.kind==='pod')
+      const hp=q?(g.boss.hp+count.reduce((sum,o)=>sum+o.hp,0))/136:g.boss.hp/85
+      const title=q?['','날개 동력핵   × '+count.length,g.boss.blocked?'회전 방패   /   대기':'방패 개방   /   집중 사격','핵 노출   /   최종 공격'][g.phase]:
+        g.phase===1?'붕괴 핵 파괴':'초록 틈으로 탈출'
+      text(title,cx-length/2,y,16,q&&g.phase===2&&!g.boss.blocked?cyan:white,'left',700,length-65)
+      text(q?ceil(hp*100)+'%':clock(ceil(max(0,45-g.t))),cx+length/2,y,17,!q&&g.t>35?red:amber,'right')
+      bar(cx-length/2,y+16,length,hp,red,6,q?3:1)
+    }else if(!thin){
+      bar(cx-length/2,y,length,g.t/duration,cyan,3)
+      text(clock(g.elapsed),cx,y+22,14,dim,'center')
+    }
+    const msg=g.t<g.noteUntil?g.note:g.t<3.25&&!g.boss?tip:''
+    const narrow=g.touch&&w<800,above=narrow&&h<1150
+    const split=g.touch&&w>=800&&w<1040
+    const edge=g.touch&&!narrow?224:m,right=w-edge
+    const b=above?(g.boss?139:96):narrow?h-309:split?h-118:h-84
+    const l=min(210,(w-edge*2-(thin||narrow||split?26:220))/2)
+    const msgY=above?b+123:thin?(g.boss?144:101):94
+    if(msg)label(g.touch?msg.replace('Space 연사','연사 버튼 누르기').replace('K 유도탄','유도탄'):msg,cx,msgY,g.t<g.noteUntil?amber:white)
+    if(above)box(0,b-20,w,124,fade(0,b-20,0,b+104,'#04111ecc','#04111e00'))
+    text('선체   '+ceil(g.hp*12.5)+'%',edge,b,16,g.hp<3?red:white)
+    bar(edge,b+13,l,g.hp/8,g.hp<3?red:cyan,6,8)
+    text('방어막  '+g.ship.shield,edge,b+36,14,cyan)
+    text(g.dashCd?'대시  '+g.dashCd.toFixed(1):'대시 준비',edge+l,b+36,13,dim,'right')
+    text((g.weapon+1)+'   '+weapons[g.weapon],right,b,17,white,'right')
+    bar(right-l,b+13,l,g.energy/100,amber,6,10)
+    text(g.weapon===2&&!g.ship.ammo?'연사 전환':'에너지  '+floor(g.energy),right-l,b+36,13,amber)
+    text((g.touch?'유도탄':'K')+'   × '+g.ship.ammo,right,b+36,14,g.lock&&g.ship.ammo?amber:white,'right')
+    const nova=g.nova>0||g.flux>=100
+    const paint=nova?cyan:'#a6bdff'
+    const xbar=cx, ybar=above||split?b+79:thin||narrow?b-55:b+12,span=thin?134:182
+    box(xbar-span/2-8,ybar-20,span+16,43,'#091328ae')
+    text((g.touch?'':'X    ')+(nova?'노바 캐논   ◆':'노바    '+g.flux+'%'),xbar,ybar-4,15,paint,'center',850)
+    bar(xbar-span/2,ybar+11,span,g.nova?g.nova/1.15:g.flux/100,paint,5,5)
+    if(g.skim)text('GRAZE    +45 × '+g.mult,cx,ybar-36,17,cyan,'center',900)
+    if(g.touch)touchPad()
+    else text('WASD  이동     SPACE  발사     Q E / 1 2 3  무기     K  유도탄     X  노바     SHIFT  대시     P  정지     M  '+(g.muted?'소리 켜기':'음소거')+'     ESC  복귀',cx,h-17,13,dim,'center',600,w-2*m)
+    drawWarning(ctx,g,w,h,above?msgY+36:undefined)
+  }
+  function card(){
+    const {mode,clock:t}=g
+    if(mode==='ending'||mode==='victory'){
+      box(0,h-165,w,165,fade(0,h,0,h-165,'#040c1bed','#040c1b00'))
+      text(mode==='victory'?'여왕 격파':t<4?'지구 진입':'착수 성공',cx,h-77,29,white,'center')
+      return
+    }
+    const lost=mode==='lost',paused=mode==='paused',service=mode==='service'
+    const color=lost?red:amber
+    const title=paused?'일시정지':lost?g.reason:service?'궤도 정비  /  '+ceil(9-t)+'초':'지구 귀환 성공'
+    box(0,0,w,h,'#030d1aa8')
+    const l=min(w-28,550)
+    box(cx-l/2,cy-125,l,250,'#060e1bee')
+    box(cx-l/2,cy-125,l,3,color)
+    text(title,cx,cy-73,29,color,'center',800,l-20)
+    text(score(g.points)+'점      격파  '+g.kills+'      비행  '+clock(g.elapsed),cx,cy-19,17,white,'center',600,l-22)
+    const half=l/2-18
+    if(service){
+      button('Digit1','1  수리 · 300점',cx-half-4,cy,half,56,g.points>=300?cyan:dim)
+      button('Digit2','2  강화 · 300점',cx+4,cy,half,56,g.points>=300?cyan:dim)
+    }else if(paused)button('KeyM',g.muted?'소리 켜기':'음소거',cx-half,cy,half*2,56)
+    else text((g.practice?'구간 연습':'전체 비행')+'    /    재시도  '+g.retries,cx,cy+20,15,dim,'center')
+    button(paused?'KeyP':'Enter',(g.touch?'':paused?'P   ':'ENTER   ')+(paused?'이어하기':service?'건너뛰기':lost?'구간 재시작':'다시 출격'),cx-half-4,cy+62,half,60,ink,amber)
+    button('Escape',g.touch?'복귀':'ESC   복귀',cx+4,cy+62,half,60)
+  }
+  function draw(time){
+    buttons.length=0
+    const ww=root.clientWidth,hh=root.clientHeight
+    const d=min(devicePixelRatio,1.75),scale=max(.68,min(ww/1260,hh/755,1.65))
+    if(cv.width!==Math.round(ww*d)||cv.height!==Math.round(hh*d)){
+      cv.width=Math.round(ww*d);cv.height=Math.round(hh*d)
+    }
+    w=ww/scale;h=hh/scale;cx=w/2;cy=h/2
+    thin=w<860||ww<hh;m=thin?19:34
+    ctx.setTransform(cv.width/w,0,0,cv.height/h,0,0)
+    ctx.clearRect(0,0,w,h)
+    if(g.mode==='ready')title(time)
+    else if(g.mode==='play'){aim();flight()}
+    else card()
+  }
+  return {draw,actionAt,dispose:()=>cv.remove()}
+}

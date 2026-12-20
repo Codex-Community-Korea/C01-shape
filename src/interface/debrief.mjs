@@ -58,7 +58,8 @@ export function debrief(receipt,summary,ground,warning=''){
   </div>`
   const surface=button('surface','화성 탐사 계속','',landed?'primary':'')
   const retry=button('retry',practice?'구간 다시 연습':'다시 출격','R','primary')
-  const actions=(landed?surface:retry)+button('reselect','기체 다시 선택')+
+  const actions=(landed?surface:retry)+(success?button('sortie','화성 돌파전'):'')+
+    button('reselect','기체 다시 선택')+
     (!landed&&!practice?surface:'')+button('home','제목 화면')
   dialog(label,title,body,actions,true)
   if(warning)el('sheet').querySelector('.db-warning').textContent=warning

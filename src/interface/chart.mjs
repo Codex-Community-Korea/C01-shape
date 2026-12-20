@@ -155,7 +155,7 @@ export function createChart(ground){
     const options=button('record',recording?'경로 기록 정지':'경로 기록 시작','Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
     const body=`<div class="chart-layout" tabindex="0" aria-label="탐사 지도와 관찰 기록">
       <div class="chart-map">
-        <div class="chart-position">현재 위치 <strong>${current}</strong><b>${Math.floor(p.x)} E / ${Math.floor(p.z)} S</b></div>
+        <div class="chart-position">현재 위치 <strong>${current}</strong><b>${Math.round(p.x)} E / ${Math.round(p.z)} S</b></div>
         <div class="chart-field">
           ${onPin?'<button type="button" class="chart-plot" tabindex="0">':''}
           <svg id="chart" viewBox="0 0 ${SIZE} ${SIZE}" role="img" aria-label="화성 지형도"></svg>

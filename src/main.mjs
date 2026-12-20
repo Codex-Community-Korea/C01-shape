@@ -30,6 +30,11 @@ import './interface/game.css'
 import './interface/hud.css'
 import './interface/suit.css'
 import './interface/chart.css'
+import {mountSortie} from './sortie/index.mjs'
+import {createCraft} from './pilot/craft.mjs'
+import * as pilot from './pilot/flight.mjs'
+import * as intercept from './race/intercept.mjs'
+import './interface/sortie.css'
 
 const canvas=el('universe'), radio=createRadio(), touch=createTouch()
 const codes=[...bindings,'Backspace','KeyE','KeyO','KeyI','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyJ','KeyP','KeyH','KeyV','KeyT','KeyX','KeyZ','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
@@ -59,7 +64,7 @@ function saveProgress(data,manual=false){
   return ok
 }
 function checkpoint(manual=false){
-  if(!journey.active||practice)return
+  if(!journey.active||practice||modal==='sortie')return
   if(stage==='flight'||stage==='liftoff')return saveProgress(voyage.pack(world.checkpoint()),manual)
   if(stage!=='surface')return
   lastSave=time
@@ -124,7 +129,7 @@ let time=0,elapsed=0,acc=0,last=performance.now(),ready=false
 const choose=bindMenu(act,radio)
 const controls=connect(canvas,paused=>{
   if(paused && !modal && stage!=='intro') open('pause')
-  else if(paused && stage==='intro')controls.pause(false)
+  else if(paused && stage==='intro' && modal!=='sortie')controls.pause(false)
   else if(!paused && modal==='pause')close()
 },codes)
 function fit(){
@@ -264,6 +269,70 @@ function returnToMars(){
   change('surface',world)
   checkpoint()
 }
+// Combat owns its canvas and input. Leave the underlying dialog, scroll
+// position, flight receipt and save slot untouched while it is active.
+let sortie
+function combat(){
+  if(modal==='sortie')return
+  const origin=modal
+  const titleEntry=stage==='intro'&&!origin
+  const receipt=origin==='result'?voyage.link.summary().last:null
+  const game=el('game')
+  const trigger=(origin?el('sheet'):el('menu')).querySelector('[data-act="sortie"]')
+  const root=document.createElement('div')
+  root.id='sortie'
+  root.setAttribute('aria-label','화성 돌파전')
+  root.tabIndex=-1
+  document.body.append(root)
+  modal='sortie'
+  world?.clearInput()
+  controls.pause(true)
+  touch.clear()
+  hud.clear()
+  game.inert=canvas.inert=true
+  root.focus({preventScroll:true})
+  // A touch release may synthesize a click on the control revealed beneath
+  // this canvas. Consume only that click, never a fresh key or pointer press.
+  let touching=false
+  root.addEventListener('pointerdown',e=>{touching=e.pointerType==='touch'},true)
+  root.addEventListener('pointerup',()=>{touching=false},true)
+  root.addEventListener('pointercancel',()=>{touching=false},true)
+  function onFinish(report){
+    if(!root.isConnected)return
+    if(touching){
+      const release=new AbortController()
+      const opts={capture:true,signal:release.signal}
+      const clear=()=>release.abort()
+      window.addEventListener('pointerdown',clear,opts)
+      window.addEventListener('keydown',clear,opts)
+      const block=e=>{e.preventDefault();e.stopImmediatePropagation()}
+      window.addEventListener('pointerover',e=>{if(e.pointerType==='touch')block(e)},opts)
+      window.addEventListener('mousedown',block,opts)
+      window.addEventListener('click',e=>{clear();if(e.detail)block(e)},opts)
+    }
+    root.remove()
+    sortie=null
+    game.inert=canvas.inert=false
+    modal=origin
+    last=performance.now()
+    acc=0
+    controls.pause(!!origin&&stage!=='intro')
+    const focus=trigger??canvas
+    focus.focus({preventScroll:true})
+    if(report?.status==='clear')toast('돌파 성공　·　'+report.score.toLocaleString('ko-KR')+'점　·　'+report.kills+'격파')
+  }
+  try{
+    sortie=mountSortie(root,{pilot,intercept,createCraft},{
+      index:titleEntry?1:receipt?.index??selected,
+      modules:titleEntry?undefined:{...(receipt?.modules??loadout())},
+      selectable:titleEntry,low,muted:radio.muted,onFinish
+    })
+  }catch(error){
+    onFinish()
+    toast('전투 화면을 열지 못했습니다.')
+    console.error(error)
+  }
+}
 function act(action){
   radio.unlock()
   radio.play('select')
@@ -288,6 +357,7 @@ function act(action){
     return
   }
   switch(action){
+    case 'sortie':combat();break
     case 'lessons':if(practice)freeFlight(false,true);break
     case 'skip-lessons':lessons?.skip();break
     case 'freeflight':if(practice)freeFlight();break
@@ -485,7 +555,7 @@ function frame(now){
 function snapshot(){
   const r=voyage.link.race
   return {ready,stage,modal,low,mode:journey.mode,saveStatus:journey.status(),paused:!!modal,response:tune.response,...world?.snapshot(),
-    practice,selected,arrival,rehearsing:practice&&training.rehearsing,
+    sortie:sortie?.snapshot(),practice,selected,arrival,rehearsing:practice&&training.rehearsing,
     splashdown:!!splash,lesson:stage==='pursuit'?lessons?.state:null,
     pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,
     flight:r&&{track:r.track,distance:r.distance,escape:r.escape,centered:r.centered,offCourse:r.offCourse,gate:r.next,elapsed:r.elapsed,speed:r.ship.speed,score:r.score,hits:r.hits,ammo:r.ship.ammo,startGate:r.startGate,result:r.result},

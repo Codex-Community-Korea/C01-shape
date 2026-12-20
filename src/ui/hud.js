@@ -118,7 +118,7 @@ export class UI {
     // outside the window when a player rotates the device.
     window.addEventListener('resize', () => {
       const target = document.activeElement;
-      if (target?.closest('.launchWindow .part')) target.scrollIntoView({block:'nearest',inline:'nearest'});
+      if (target?.closest('.launchWindow .part, .repair-window .repair-action')) target.scrollIntoView({block:'nearest',inline:'nearest'});
     });
     this.buildHUD();
     this.field = fieldControls(this);
@@ -790,7 +790,7 @@ export class UI {
     else if (c === 'KeyJ') { if (this.overlay && this.overlayName === 'journey') this.closeAll(true); else this.openJourney(); }
     else if (c === 'KeyH' || c === 'F1') {
       if (c === 'F1') e.preventDefault();
-      if (this.overlayName === 'help') this.closeAll(true); else this.openHelp();
+      if (this.overlayName === 'help') this.navigation.back(); else this.openHelp();
     }
     else if (c === 'KeyF' && ['lumi','building'].includes(this.overlayName)) {
       // Closing can return control before the next frame. Don't interact a second time.
@@ -835,7 +835,7 @@ export class UI {
     if (G.mode === 'title') {ov.style.zIndex = 60;this.titleEl.inert=true;}
     ov.addEventListener('mousedown', (e) => {
       if (e.target !== ov || e.button !== 0) return;
-      if (this.navigation.pausePage) e.preventDefault(); // Keep focus on the restored pause button.
+      if (this.navigation.pausePage || this.navigation.panel?.returnFromHelp) e.preventDefault(); // Keep the restored focus.
       this.navigation.back();
     });
     this.overlay = ov;
@@ -1225,37 +1225,46 @@ export class UI {
     if (document.activeElement?.matches('.binfo .warn')) this.overlay.querySelector('.x').focus({preventScroll:true});
   }
   openRally() { rallyPanel(this); }
-  repairPanel() {
+  repairPanel(returning = false) {
     if(G.rally)return this.openRally();
     const f = G.flight, done = has('field_repair') || !f;
     const {cost,label} = diagnosis();
     const pane = h('div','recovery');
     pane.innerHTML = `<section><div class="hull-photo"><img alt="${callsign()}" src="${fleetArt['portraits/'+'ABCDEF'[G.recovery.ix]+'.jpg']}"></div>
-      <div class="hint">${f ? '화성 진입　/　'+f.time.toFixed(1)+'초　·　게이트 '+f.gates+'개　·　충돌 속도 '+Math.round(f.speed)+' m/s' : '화성 불시착 지점'}</div>
+      <div class="hint">${f ? '화성 진입　/　'+f.time.toFixed(1)+'초　·　게이트 '+f.gates+'개　·　충돌 속도 '+Math.round(f.speed)+'&nbsp;m/s' : '화성 불시착 지점'}</div>
       </section><section class="repair-action">
       ${f ? '<div class="flight-record">충돌 당시 손상률</div>'+Object.entries(damageNames).map(([id,name]) => {
         const pct=Math.round(100*f.damage[id]);
         return `<div class="damage-row"><span>${name}</span><div class="vbar hp"><i style="width:${pct}%"></i></div><b>${pct}%</b></div>`;
       }).join('') : ''}
       <h3>${done ? '응급 수리 완료' : label + ' 손상'}</h3>
-      <div class="hint">${done ? '발사대를 세우면 이 기체를 인양합니다. 다섯 부위를 복구하고 연료를 채우세요.' : '화재를 진압하고 손상 부위를 보강하세요. E를 눌러 필요한 재료를 가공할 수 있습니다.'}</div>
+      <div class="hint">${done ? '발사대를 세우면 이 기체를 인양합니다. 다섯 부위를 복구하고 연료를 채우세요.' : '응급 수리로 화재를 진압하고 손상 부위를 보강하세요.'}</div>
       <div class="chips">${done ? '' : chips(cost)}</div></section>`;
     if (!done) {
       const repair = h('button','btn gold big',IC.wrench + ' 응급 수리');
-      this.processingButton(pane.querySelector('.repair-action'),cost,()=>this.repairPanel());
+      const action = pane.querySelector('.repair-action');
+      const process = this.processingButton(action,cost,()=>this.repairPanel(true));
       repair.disabled = !G.inv.has(cost);
+      if (repair.disabled) action.querySelector('.hint').textContent = process
+        ? '‘부족분 가공’으로 필요한 재료를 만든 뒤 응급 수리를 선택하세요.'
+        : '루미 → 제작과 가방에서 부족한 재료의 제작법을 확인하세요.';
       repair.onclick = () => {
         if (!G.inv.has(cost) || !flag('field_repair')) return;
         G.inv.take(cost);
         G.cine.departure('repair',()=>{
           G.mode='play';this.hud(true);
-          this.repairPanel();
+          this.repairPanel(true);
           this.toast(label+' 응급 수리 완료', 'ok');
         });
       };
       pane.querySelector('.repair-action').appendChild(repair);
     }
     this.open('building',this.panel(callsign()+'　/　기체 점검',pane,'repair-window'));
+    if (returning) {
+      const repair = pane.querySelector('.repair-action .gold:enabled');
+      repair?.focus({preventScroll:true});
+      (repair || pane.querySelector('h3')).scrollIntoView({block:'nearest'});
+    }
   }
   shipPanel(b) {
     const s = G.buildings.ship;
@@ -1665,6 +1674,22 @@ export class UI {
       if(!body.contains(document.activeElement))buttons[i].focus({preventScroll:true});
     });
     select(G.mode==='play'?(G.expedition?.riding?2:G.player?.boarding?3:1):0);
+    // Keep the actual workbench or map, including a pending slot choice or map zoom.
+    // The return action belongs to this guide only. Switching menus discards it.
+    const name=this.overlayName;
+    if (G.mode==='play' && !G.paused && (name==='craft' || name==='map')) {
+      const previous=this.navigation.panel, focus=document.activeElement, free=G.inv.unlimited;
+      const scroll=[...previous.querySelectorAll('.pb,.scroll,.routeList')].map(el=>[el,el.scrollLeft,el.scrollTop]);
+      panel.returnFromHelp=()=>{
+        G.menu=this.overlayName=name;
+        previous.style.animation='none';
+        panel.replaceWith(previous);
+        this.navigation.open(previous,null,focus);
+        for (const [el,x,y] of scroll) el.scrollTo(x,y);
+        if (name==='craft' && free!==G.inv.unlimited) this.openCraft(this.craftTab);
+        G.audio.play('ui_close');
+      };
+    }
     this.open('help',panel);
   }
   // journey preview: what the planet becomes, from real in-game captures

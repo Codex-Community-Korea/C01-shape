@@ -417,6 +417,9 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
   };
   canvas.onpointerdown=e=>{
     if(e.button!==0)return;
+    // Removing the map to show help sends lostpointercapture to the
+    // document. Drop those fingers before starting a new tap or pinch.
+    for(const id of contacts.keys()) if(!canvas.hasPointerCapture(id)) contacts.delete(id);
     canvas.setPointerCapture(e.pointerId);
     contacts.set(e.pointerId,mouse(e));
     const touch=e.pointerType==='touch';

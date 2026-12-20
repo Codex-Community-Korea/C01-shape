@@ -19,8 +19,10 @@ test('pinch paints the latest midpoint and scale once per frame and keeps tap ta
     beginPath:noop,roundRect:noop,fill:noop,fillText:noop,save:noop,restore:noop,
     translate:(x,y)=>poses.push([x,y]),rotate:noop,moveTo:noop,lineTo:noop,
     closePath:noop,stroke:noop};
+  const captured=new Set();
   const canvas={getContext:()=>ctx,parentNode:{querySelector:()=>bar},isConnected:true,
-    getBoundingClientRect:()=>({left:0,top:0,width:512,height:512}),setPointerCapture:noop};
+    getBoundingClientRect:()=>({left:0,top:0,width:512,height:512}),
+    setPointerCapture:id=>captured.add(id),hasPointerCapture:id=>captured.has(id)};
   const home={id:'home',x:96,z:96};
   mapView(canvas,{home,points:[home],fields:[],stops:[]},{},p=>selected.push(p),noop)(null);
   const touch=(pointerId,clientX,clientY=256)=>({pointerId,clientX,clientY,pointerType:'touch',button:0});
@@ -52,4 +54,12 @@ test('pinch paints the latest midpoint and scale once per frame and keeps tap ta
   canvas.onpointerdown(touch(5,326,281));
   canvas.onpointerup(touch(5,326,281));
   assert.deepEqual(selected,[home]);
+
+  // Detaching the map to show controls can drop capture at the document,
+  // without sending a pointerup/cancel to the removed canvas.
+  canvas.onpointerdown(touch(6,128));
+  captured.clear();
+  canvas.onpointerdown(touch(7,326,281));
+  canvas.onpointerup(touch(7,326,281));
+  assert.deepEqual(selected,[home,home]);
 });

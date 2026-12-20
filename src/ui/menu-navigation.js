@@ -108,7 +108,7 @@ export class MenuNavigation {
     if (name === this.ui.overlayName && this.ui.overlay?.contains(active)) return actionKey(active);
   }
 
-  open(panel, restore) {
+  open(panel, restore, focus) {
     this.panel = panel;
     this.lastDirection = null;
     panel.setAttribute('role', 'dialog');
@@ -125,6 +125,11 @@ export class MenuNavigation {
     G.input.endFrame();
     G.input.menuKey = e => this.route(e);
 
+    // Do not focus a different bag item first, which cancels a pending slot choice.
+    if (focus && panel.contains(focus)) {
+      focus.focus({preventScroll:true});
+      if (document.activeElement === focus) return;
+    }
     const items = choices(panel);
     const body = panel.querySelector('.pb');
     const first = items.find(el => body?.contains(el));
@@ -134,7 +139,7 @@ export class MenuNavigation {
     let initial = prior || selected || first || body || items[0];
     // The first destination can be below the chart on small screens. Keep
     // the chart visible and let Tab scroll to the first action from there.
-    if (!prior && initial && body?.contains(initial) && panel.matches('.mapWindow,.surveyWindow,.routeMap,.raceWindow,.journeyWindow,.launchWindow,.labWindow')) {
+    if (!prior && initial && body?.contains(initial) && panel.matches('.mapWindow,.surveyWindow,.routeMap,.raceWindow,.journeyWindow,.launchWindow,.labWindow,.repair-window')) {
       const box = body.getBoundingClientRect(), target = initial.getBoundingClientRect();
       const footer = panel.querySelector('.refit footer');
       const bottom = footer && !footer.contains(initial) ? Math.min(box.bottom, footer.getBoundingClientRect().top) : box.bottom;
@@ -154,6 +159,7 @@ export class MenuNavigation {
   }
 
   back(escape = false) {
+    if (this.panel?.returnFromHelp) return this.panel.returnFromHelp();
     if (this.pausePage) this.ui.openPause();
     else this.ui.closeAll(G.mode === 'play', escape);
   }

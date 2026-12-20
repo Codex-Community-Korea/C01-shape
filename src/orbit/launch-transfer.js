@@ -1,3 +1,4 @@
+import {LIFT_START} from './pad-lift.mjs'
 import * as T from 'three'
 import {line} from './circuits.mjs'
 import {createLaunchSite} from './launch-site.js'
@@ -19,6 +20,8 @@ export function createLaunchTransfer(scene,G,g){
  const elevation=Math.atan2(bearing.y,Math.hypot(bearing.x,bearing.z))
  const level=new T.Euler(elevation,heading,0,'YXZ')
  const end=2.9
+ let still=G.cine?.cur?.padFrame
+ if(still)G.cine.cur.padFrame=null
  let elapsed=0
  return {
   active:true,
@@ -31,7 +34,7 @@ export function createLaunchTransfer(scene,G,g){
   pose(rig,pilot,flames,camera){
    const t=elapsed, tilt=smoothstep(t,.09,2.27)
    const climb=t/2.54
-   const y=-39*Math.max(0,1-climb)**1.48
+   const y=LIFT_START*Math.max(0,1-climb)**1.48
    const zoom=smoothstep(t,.39,2.23)
    // Start at the same rear quarter as the pad camera. Follow the
    // upward velocity, leveling into the first canyon marker.
@@ -45,7 +48,7 @@ export function createLaunchTransfer(scene,G,g){
     rig.rotation.set(pitch,yaw,bank,'YXZ')
     const wide=Math.max(1,1.28/camera.aspect)
     eye.set(lerp(-21.6,-3.45,zoom),lerp(6,.3,zoom),lerp(32.4,11.4,zoom)).multiplyScalar(wide)
-    aim.set(.41*zoom,lerp(-11.85,.62,zoom),-zoom*1.36)
+    aim.set(.41*zoom,lerp(-11.85*wide,.62,zoom),-zoom*1.36)
     camera.position.copy(rig.position).add(eye)
     camera.up.copy(oldUp)
     camera.lookAt(aim.add(rig.position))
@@ -77,7 +80,14 @@ export function createLaunchTransfer(scene,G,g){
     ctx.fillRect(0,0,W,bar);ctx.fillRect(0,H-bar,W,bar)
     ctx.restore()
    }
-   const u=smoothstep(elapsed,.14,.52)*(1-smoothstep(elapsed,2.08,2.36))
+   if(still){
+    ctx.save()
+    ctx.globalAlpha=1-smoothstep(elapsed,0,.55)
+    ctx.drawImage(still,0,0,W,H)
+    ctx.restore()
+    if(elapsed>=.55)still=null
+   }
+   const u=smoothstep(elapsed,.27,.66)*(1-smoothstep(elapsed,2.08,2.36))
    if(u<=0)return
    const width=Math.min(W-32,322)
    ctx.save()
@@ -89,6 +99,6 @@ export function createLaunchTransfer(scene,G,g){
    ctx.fillText('루미　기지 이탈. 정면이 붉은 협곡이에요!',W/2,H*.81+19,width-16)
    ctx.restore()
   },
-  dispose(){this.active=false;site.dispose()}
+  dispose(){still=null;this.active=false;site.dispose()}
  }
 }

@@ -214,7 +214,7 @@ export function launchShip() {
     nozzles.push({flame,light,z});
   }
   cradle.add(plumes); plumes.visible=false;
-  return { group, setParts(s){ damage.restore(s,true); },
+  return { group, center:cradle.position.y, setParts(s){ damage.restore(s,true); },
     update(dt,{fire,launchTime}){
       plumes.visible=fire>0;
       const flicker=1+Math.random()*.06;

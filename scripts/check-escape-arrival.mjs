@@ -1,3 +1,6 @@
+import { padLift, padCamera, PAD_DEPARTURE, LIFT_START } from '../src/orbit/pad-lift.mjs';
+import engines from '../src/orbit/engines.json' with {type:'json'};
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
@@ -43,4 +46,28 @@ test('a shallow reentry precedes cloud break, roll-out and the welcome shot', ()
     altitude=now;z=track;
   }
   assert.equal(z,-20);
+});
+
+test('the completed colony pad hands every hull to the same airborne pose', () => {
+  const camera=new PerspectiveCamera(60,16/9,.01,15000);
+  const transfer=createLaunchTransfer(new Scene(),{},{});
+  const rig=new Group(), pilot=new Group();
+  transfer.pose(rig,pilot,[],camera);
+  camera.updateMatrixWorld();
+  const target=rig.position.clone().project(camera);
+  for (const nozzles of engines) {
+    const center=1.1+Math.max(...nozzles.map(j=>j[2]))*1.38;
+    assert.equal(padLift(4.2,center).rise,0);
+    const {rise,blend}=padLift(PAD_DEPARTURE,center);
+    assert.equal(blend,1);
+    const base=new Vector3(0,-76+rise,0);
+    const hull=base.clone();hull.y+=center;
+    assert.ok(Math.abs(hull.y-LIFT_START)<1e-7);
+    padCamera(camera,base,center,blend);
+    camera.updateMatrixWorld();
+    const screen=hull.project(camera);
+    assert.ok(Math.abs(screen.y-target.y)<1e-6);
+    assert.ok(Math.abs(screen.x-target.x)<1e-6);
+  }
+  transfer.dispose();
 });

@@ -614,6 +614,7 @@ function frame(now, immediate) {
   G.ui.update(rdt);
   if (G.filmMode) G.testDeck.renderFilm(rdt);
   else G.post.render(rdt);
+  if(G.cine.cur?.atHandoff)G.cine.capturePadFrame(G.renderer.domElement);
   if (G.mode==='cinematic') releaseEntry(G.scene);
   loading.finish();
   G.input.endFrame();

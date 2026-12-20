@@ -1597,7 +1597,7 @@ export class UI {
   // title & ending
   openCredits() {
     const b=h('div','gameCredits');
-    b.appendChild(h('p','hint','SHAPE 팀 · C01<br>지상 탐사 · STARFALL<br>비행 · OrbitGrid'));
+    b.appendChild(h('p','hint','SHAPE 팀 · C01<br>STARFALL · OrbitGrid'));
     const sound = h('a','soundCredit','지상 음향 출처 받기 · TXT');
     sound.href = 'licenses/mars-sound.txt';
     sound.download = 'STARFALL-mars-sound.txt';

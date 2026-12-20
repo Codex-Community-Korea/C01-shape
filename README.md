@@ -39,9 +39,7 @@ npm start
 
 빌드 결과는 [dist/STARFALL.html](dist/STARFALL.html) 하나입니다. 소스 작업용 `npm run dev`는 일반판을 실행합니다. F2를 포함한 전체 시연은 빌드 결과에서 확인합니다.
 
-### 제작 및 자료
-
-SHAPE 팀은 기존 STARFALL의 지상 탐사·건설과 OrbitGrid의 비행·기체·항로를 기반으로 C01의 저장, 현장 데모와 단일 파일 실행을 통합했습니다.
+### 외부 자료와 라이선스
 
 - [Three.js](public/licenses/three.txt)와 [fflate](public/licenses/fflate.txt)는 MIT, [Barlow Condensed](public/licenses/Barlow.txt)는 SIL OFL 1.1을 따릅니다.
 - [Solar System Scope](https://www.solarsystemscope.com/textures/)의 행성·은하수 자료는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)에 따라 투영, 색상, 조명을 조정했습니다.

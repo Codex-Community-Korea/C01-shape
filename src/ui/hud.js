@@ -3,6 +3,7 @@ import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
 import { fieldControls, touchAdvice, touchObjective, touchPrompt } from './field-controls.js';
 import { walkingFarm, openFieldActions } from './field-actions.js';
+import { fieldHelp } from './field-help.js';
 import { brief } from '../game/fieldwork.js';
 import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
@@ -423,7 +424,11 @@ export class UI {
       const kh = q('#keyhint'), keys = st.keys && !this.overlay && !G.rally ? st.keys.join('|') : '';
       if (kh.dataset.k !== keys) { kh.dataset.k = keys; kh.innerHTML = keys ? st.keys.map((k) => k === '→' ? '<i>→</i>' : `<b>${k}</b>`).join('') : ''; kh.classList.toggle('hidden', !keys); }
       const pr = G.rally ? st.pr : G.quests.progress();
-      const count=pr ? `${pr[0]} / ${pr[1]}` : '';
+      // The opening toast fades while a city wave is still in progress.
+      const raid = !G.rally && G.quests.c?.raidEnd === false && G.events.raid;
+      const count = pr ? `${pr[0]} / ${pr[1]}` : raid && raid.i >= 0
+        ? `웨이브 ${raid.i + 1}/${raid.total}` + (raid.alive ? ` · 적 ${raid.alive}마리` : '')
+        : '';
       if(parts.progress!==count){
         parts.progress=count;
         setStyle(parts.bar,'display',pr?'block':'none');
@@ -860,6 +865,8 @@ export class UI {
   }
   openLumi(){ openLumi(this); }
   open(name, panel) {
+    // A field menu can open during the title's one-second fade above the HUD.
+    if (G.mode === 'play' && this.titleEl?.isConnected && this.titleEl.style.opacity === '0') this.titleEl.remove();
     this.field?.hide();
     const restore = this.navigation.remember(name);
     const fromPause = this.overlayName === 'pause' && (name === 'help' || name === 'journey');
@@ -1654,9 +1661,16 @@ export class UI {
   }
 
   helpHTML() {
-    const section=(name,rows,note)=>'<section aria-label="'+name+'"><dl>'+
-      rows.map(([key,action])=>'<div><dt>'+key+'</dt><dd>'+action+'</dd></div>').join('')+
-      '</dl><p class="controlNote">'+note+'</p></section>';
+    const touch = fieldHelp(G, planet.pioneer);
+    const list = rows => '<dl>' + rows.map(([key,action]) =>
+      '<div><dt>'+key+'</dt><dd>'+action+'</dd></div>').join('') + '</dl>';
+    const section = (name, rows, note) => {
+      const guide = touch[name];
+      const keys = guide ? '<details class="guideKeys"><summary tabindex="0">키보드 · 마우스 조작</summary>' +
+        list(rows) + '</details>' : '';
+      return '<section aria-label="'+name+'">'+list(guide?.rows ?? rows)+
+        '<p class="controlNote">'+(guide?.note ?? note)+'</p>'+keys+'</section>';
+    };
     const labKey=globalThis.__sfLab?.v?.weapons && G.mode==='play' && G.player?.labWeaponKey;
     return '<div class="controls">'+section('비행',[
       ['W / S','가속 / 제동'],['A / D','선회 · 자동 높이 보정'],['드래그','기수 직접 조종'],['Space / Z','상승 / 하강'],
@@ -1666,16 +1680,14 @@ export class UI {
       ['Backspace','게이트 레이스 구간 연습 · 기록 제외'],['R','훈련 비행 다시 시작'],['P / Esc','비행 일시정지']
     ],'일시정지 중 P 또는 계속 비행을 누르면 재개합니다. Esc를 다시 누르면 현재 비행을 종료합니다.')+
     section('화성',[
-      ...(G.input.touchMode?[['왼쪽 스틱','이동 · 위 끝까지 밀어 달리기'],['화면 드래그','시점 조절'],['채광 길게','자원 채집'],['더보기','지도 · 건설 · 추가 조작']]:[]),
       ['WASD / Shift','이동 / 달리기'],['Space','점프 · 길게 눌러 비행'],['물속 Space / Z','수면으로 / 잠수'],['왼쪽 버튼','선택한 도구 사용'],
       ['좌클릭 또는 우클릭','블록 설치 · 소모품 사용'],['1–9 / 휠','장비 선택'],
       ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),
       ...(G.noSave && G.quests?.chapter?.key==='blue_mars'
         ? [['Enter','기후 코어 가동'],['.','자동 도로 포장 켜기 / 끄기']] : []),
-      ...(G.showcase===3 ? [[G.input.touchMode ? '일시정지 → 지구 귀환' : 'K','발사대 열기 · 탑승 및 발사']] : []),
+      ...(G.showcase===3 ? [['K','발사대 열기 · 탑승 및 발사']] : []),
       ...(G.noSave && G.player?.vista && !G.input.touchMode
         ? [['0','화면 표시 숨기기 / 보이기'],['Shift + 0','8초간 전경 보기 · 0으로 복귀']] : []),
-      ...(G.input.touchMode ? [['더보기 → 농사 시작','작물 변경 · 심기 · 물 주기 · 수확'],['더보기 → 재배대 회수','가리킨 재배대와 작물 제거']] : []),
       ['쉼표 (,)','농사 시작 / 종료'],['빗금 (/)','감자 · 토마토 · 옥수수 선택'],
       ['농사 중 F','심기 · 물 주기 · 수확'],['농사 중 Shift+F','재배대와 작물 회수'],
       ['F','수리 · 장착 · 시설 이용'],['E','루미 · 제작과 가방'],['B','건설 / 배치 취소'],['R / 우클릭','건물 회전 / 배치 취소'],
@@ -1704,6 +1716,12 @@ export class UI {
   openHelp() {
     const panel=this.panel('조작법',this.helpHTML(),'helpWindow');
     const body=panel.querySelector('.pb'), sections=[...body.querySelectorAll('.controls>section')];
+    // Opening the last row should reveal the keys, even on a short phone.
+    for (const keys of body.querySelectorAll('.guideKeys')) {
+      keys.addEventListener('toggle', () => {
+        if (keys.open && !keys.closest('[hidden]')) keys.scrollIntoView({block:'start',inline:'nearest'});
+      });
+    }
     const nav=h('div','guideNav');
     nav.setAttribute('role','group'); nav.setAttribute('aria-label','조작법 분류');
     body.before(nav);

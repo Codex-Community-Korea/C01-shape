@@ -759,6 +759,14 @@ body { word-break:keep-all; overflow-wrap:break-word }
 .helpWindow .controls { display:block; word-break:keep-all }
 .helpWindow .controls [hidden] { display:none }
 .helpWindow .controls dl>div { break-inside:avoid }
+.helpWindow .guideKeys { margin-top:12px }
+.helpWindow .guideKeys summary {
+  min-height:44px; padding:11px 12px; border-radius:var(--action-corner);
+  background:var(--k-bg3); color:var(--k-lumi); font:650 14px/22px var(--font); cursor:pointer;
+}
+.helpWindow .guideKeys summary:focus-visible { outline:2px solid var(--k-amber); outline-offset:-2px }
+.helpWindow .guideKeys[open] summary { margin-bottom:6px }
+.helpWindow .controls :is(dt,dd) { overflow-wrap:anywhere }
 .helpWindow .controls dt { flex-shrink:0; max-width:43% }
 .helpWindow .controlNote { color:var(--k-mute); margin:12px 0 2px }
 @media(min-width:760px) {

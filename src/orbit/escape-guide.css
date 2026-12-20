@@ -1,0 +1,65 @@
+/* The orbit HUD is a shadow root. Keep this sheet inside the escape prompt. */
+#deck #prompt:has(> .escapeBrief) {
+  padding: 17px 19px;
+  max-height: min(78vh, calc(100dvh - 84px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#prompt .escapeBrief { font: 500 14px/1.55 var(--font); word-break: keep-all }
+#prompt .escapeBrief h2 { margin: 0 0 3px; line-height: 1.2 }
+#prompt .escapeBrief small { color: #ffca91; font-size: 13px }
+#prompt .escapeBrief p { margin: 10px 0; font-size: 14px; line-height: 1.55 }
+#prompt .escapeBrief b { color: #91eee4; margin-right: 4px }
+#prompt .pilotStrip {
+  display: flex;
+  gap: 3px 14px;
+  flex-wrap: wrap;
+  color: #fff3df;
+  font: 600 13px/1.5 var(--font);
+}
+.escapeBrief details { margin-top: 12px; border-top: 1px solid #ffffff29 }
+.escapeBrief summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 2px;
+  list-style: none;
+  font-weight: 700;
+  color: #92eee2;
+}
+.escapeBrief summary::-webkit-details-marker { display: none }
+.escapeBrief summary svg { width: 27px; flex-shrink: 0 }
+.escapeBrief summary span { margin-left: auto; color: #bdcbd4; font: 500 12px/1.4 var(--font) }
+.escapeBrief summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 3px 2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.escapeBrief details[open] summary::after { transform: rotate(225deg); margin-bottom: -4px }
+.escapeBrief summary:focus-visible { outline: 2px solid #92eee2; outline-offset: 2px }
+#prompt .escapeBrief dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 9px 12px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #e3e9ee;
+  overflow-wrap: anywhere;
+}
+.escapeBrief dt { color: #a5bbb9; font-weight: 700 }
+.escapeBrief dd { margin: 0 }
+.escapeBrief kbd { font: 700 13px/1.3 var(--font); color: #ffd195 }
+#deck #prompt:has(.escapeBrief details[open]) > button {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 10px 0 10px #171b20;
+}
+@media (max-height: 590px), (max-width: 440px) {
+  #deck #prompt:has(> .escapeBrief) { padding: 12px 14px }
+  #prompt .escapeBrief:has(details[open]) :is(p,.pilotStrip) { display: none }
+}

@@ -8,6 +8,7 @@ import { callsign, diagnosis } from '../game/recovery.js';
 import { loadHull, ships } from '../orbit/fleet.js';
 import { data as fleetArt } from '../orbit/binary.js';
 import { MODULES, departureStats } from '../orbit/breakout.mjs';
+import { gunStats } from '../orbit/escape-gun.js';
 
 const glyphs={
   drive:'M9 3h6l2 4v6l-5 2-5-2V7zM7 8l-4 4v6l4-2m10-8 4 4v6l-4-2M10 18l2 4 2-4M9 7h6',
@@ -33,7 +34,8 @@ function progression(r,customize){
 }
 function readings(ix,levels){
   const {stats,shields,ammo}=departureStats(ships[ix][5],levels,ix===0?G.rally.kit:null);
-  return [...stats.map(Math.round),shields,ammo];
+  const power='+'+Math.round((gunStats(levels.salvo).power-1)*100)+'%';
+  return [...stats.map(Math.round),shields,ammo,power];
 }
 function skill(m,level,r,ix){
   const current=readings(ix,r.levels);
@@ -44,7 +46,7 @@ function skill(m,level,r,ix){
     drive:'최고 속도 '+value(0)+' m/s　가속 '+value(1),
     trim:'선회 '+value(2)+'　안정성 '+value(3),
     guard:'충돌 '+value(4)+'회 흡수',
-    salvo:'탄약 '+value(5)+'발　K로 요격'
+    salvo:'J 화력 '+value(6)+' · K '+value(5)+'발'
   }[m.id];
   const nodes=m.cost.map((_,i)=>`<i class="${i<level?'fitted':i===level?'next':''}">${i+1}</i>`).join('');
   return `<div class="kitBranch"><b>${moduleName(m,ix)}</b><span aria-label="${m.cost.length}단계 중 ${level}단계 장착">${nodes}</span>
@@ -52,7 +54,8 @@ function skill(m,level,r,ix){
     <small>${detail}</small>`;
 }
 function moduleName(m,ix){
-  return ix===0?({guard:'방어막',salvo:'무기 시스템'}[m.id]||m.name):m.name;
+  if(m.id==='salvo')return '무기 시스템';
+  return ix===0&&m.id==='guard'?'방어막':m.name;
 }
 const fittings={
   drive:['철광석 노즐','티타늄 노즐'],
@@ -76,8 +79,10 @@ function upgrade(m){
 }
 function instruments(ix,r){
   const [speed,accel,turn,stability,shields,ammo]=readings(ix,r.levels);
-  const values=[['최고 속도',speed+' m/s'],['가속',accel],['선회',turn],['안정성',stability],['방어막',shields+'회'],['탄약',ammo+'발']];
-  return '<dl>'+values.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
+  const {scatter,laser}=gunStats(r.levels.salvo);
+  const values=[['최고 속도',speed+' m/s'],['가속',accel],['선회',turn],['안정성',stability],['방어막',shields+'회'],['K 탄약',ammo+'발']];
+  return '<dl>'+values.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'+
+    `<div class="kiteTip">J / 좌클릭 발사 · R 교체　펄스 ∞ · 산탄 ${scatter}발 · 레이저 ${laser}발</div>`;
 }
 
 function preview(photo){

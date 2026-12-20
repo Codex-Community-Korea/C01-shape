@@ -32,7 +32,11 @@ export function rollError(g,angle){
 }
 // Physical codes work with a Korean or Latin keyboard layout. Some embedded
 // browsers only report the character for an external keyboard.
-const flightKeys={w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD','ㅈ':'KeyW','ㅉ':'KeyW','ㅁ':'KeyA','ㄴ':'KeyS','ㅇ':'KeyD'}
+const flightKeys={
+ w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD','ㅈ':'KeyW','ㅉ':'KeyW','ㅁ':'KeyA','ㄴ':'KeyS','ㅇ':'KeyD',
+ j:'KeyJ',k:'KeyK',r:'KeyR','ㅓ':'KeyJ','ㅏ':'KeyK','ㄱ':'KeyR','ㄲ':'KeyR',
+ '1':'Digit1','2':'Digit2','3':'Digit3','!':'Digit1','@':'Digit2','#':'Digit3'
+}
 export function flightCode({code,key}){
  return code&&code!=='Unidentified'?code:flightKeys[key?.toLowerCase()]||code
 }
@@ -52,6 +56,8 @@ export function pilotInput(){
    pulses.set(code,other && !held.has(other) ? .065 : 0)
   },
   release(code){held.delete(code)},
+  // A cancelled gesture must not leave a tap queued for the next physics tick.
+  cancel(code){held.delete(code);pulses.delete(code)},
   advance(dt){
    for(const [code,left] of pulses){
     if(left<=dt+1e-6)pulses.delete(code)

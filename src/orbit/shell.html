@@ -26,6 +26,14 @@ select{width:100%;padding:11px 10px;background:#191d24;border:1px solid var(--li
 #prompt{max-height:78vh;overflow:auto}#prompt button{cursor:pointer}
 @media(min-width:1050px){#prompt{width:399px;bottom:11%}}
 @media(pointer:coarse){#touch button{font-size:12px;padding:12px 7px}#touch{gap:3px;flex-wrap:wrap}#touch div{display:flex;gap:2px}}
+#escapeControls button{color:#cafff7;background:#082832d9;border-color:#7ceedd88;user-select:none;-webkit-touch-callout:none}
+#escapeControls button:active{background:#9af5ec;color:#0b1b26}
+@media(pointer:coarse) and (max-width:720px){
+ #touch.combat{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));left:6px;right:6px}
+ #touch.combat>div{display:contents}
+ #touch.combat button{min-height:38px;font-size:clamp(10px,3vw,12px);padding:8px 0}
+ #escapeControls [data-code="KeyJ"]{grid-column:span 2}
+}
 #courseInfo{font-size:12px;line-height:1.5;color:#c6cbd6;word-break:keep-all;margin:0 0 11px;min-height:36px}
 #courseInfo span{color:#ffd287;letter-spacing:1px;margin-right:7px}
 #prompt strong{color:#a5e6ff;display:inline-block;margin-bottom:9px}
@@ -320,5 +328,7 @@ select{width:100%;padding:11px 10px;background:#191d24;border:1px solid var(--li
 <div class="note"><button id="reset">구매 내역 초기화</button><button id="credit">제작 정보</button></div></div>
 <dialog id="circuits" aria-labelledby="circuitTitle"><div class="row"><h2 id="circuitTitle">코스 선택　<small class="micro">CIRCUITS　/　10</small></h2><button id="dismiss" aria-label="닫기">×</button></div><div id="circuitGrid"></div><div id="tips" aria-live="polite"></div></dialog>
 <dialog id="dialog"></dialog>
-<div id="launching" hidden>항로 계산 중…</div><div hidden id="flight"><canvas id="hud"></canvas><div id="tools"><button id="cam">C　시점</button><button id="pause">Ⅱ　일시정지</button><button id="exit">격납고</button></div><div id="prompt"></div><section id="lesson" hidden></section><div id="touch"><div><button data-code="KeyA">◀</button><button data-code="KeyD">▶</button><button data-code="Space">▲</button><button data-code="KeyZ">▼</button><button data-code="KeyQ">↶</button><button data-code="KeyE">↷</button></div><div><button data-code="KeyB">수리</button><button data-code="KeyG">조준</button><button data-code="KeyX">후진</button><button data-code="KeyS">제동</button><button data-code="KeyW">가속</button><button data-code="ShiftLeft">부스트</button></div></div></div>
+<div id="launching" hidden>항로 계산 중…</div><div hidden id="flight"><canvas id="hud"></canvas><div id="tools"><button id="cam">C　시점</button><button id="pause">Ⅱ　일시정지</button><button id="exit">격납고</button></div><div id="prompt"></div><section id="lesson" hidden></section><div id="touch"><div><button data-code="KeyA">◀</button><button data-code="KeyD">▶</button><button data-code="Space">▲</button><button data-code="KeyZ">▼</button><button data-code="KeyQ">↶</button><button data-code="KeyE">↷</button></div>
+<div id="escapeControls" hidden><button data-code="KeyJ" aria-label="기관포 연사">J 연사</button><button data-code="KeyR" aria-label="기관포 전환">R 전환</button><button data-code="KeyK" aria-label="장착 무기 발사">K 무장</button></div>
+<div><button data-code="KeyB">수리</button><button data-code="KeyG">조준</button><button data-code="KeyX">후진</button><button data-code="KeyS">제동</button><button data-code="KeyW">가속</button><button data-code="ShiftLeft">부스트</button></div></div></div>
 </div>

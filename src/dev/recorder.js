@@ -3,6 +3,10 @@ import {groundState,restoreGround} from './ground-state.js'
 import {flightState,restoreFlight} from './flight-state.js'
 
 const flightKeys=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyG','KeyB','KeyT','KeyX','KeyZ','KeyK','KeyI','KeyL','ShiftLeft','ShiftRight','Space']
+// Other flights use J for pursuit or R for restart. Only record these as
+// continuous controls in the escape mission, including sub-frame key taps.
+const escapeKeys=[...flightKeys,'KeyJ','Digit1','Digit2','Digit3','KeyR']
+const controlsFor=g=>g.mission==='escape'?escapeKeys:flightKeys
 const instant=new Set(['KeyF','KeyM','KeyC','KeyV','KeyH','KeyU'])
 const valid=k=>/^(?:Key[A-Z]|Digit[0-9]|ShiftLeft|ShiftRight|Space|Arrow(?:Left|Right|Up|Down))$/.test(k)
 const ready=G=>G.mode==='play'&&!G.menu&&!G.paused&&!G.player?.dead&&!G.buildings?.ghost?'ground':
@@ -31,8 +35,8 @@ function input(G,kind){
   return {keys:[...keys].filter(valid),hits:[...pressed].filter(valid),locked,...mouse,
    taps:[...taps].map(([key,t])=>[key,Math.min(60,t.seconds)]),free,cx:edge(cx),cy:edge(cy)}
  }
- const c=G.orbit.lab.controls,j=G.orbit.game.joystick
- return {keys:flightKeys.filter(k=>c.held.has(k)),hits:flightKeys.filter(k=>!c.held.has(k)&&c.has(k)),stick:j?[j.x,j.y]:null}
+ const c=G.orbit.lab.controls,j=G.orbit.game.joystick,codes=controlsFor(G.orbit.game)
+ return {keys:codes.filter(k=>c.held.has(k)),hits:codes.filter(k=>!c.held.has(k)&&c.has(k)),stick:j?[j.x,j.y]:null}
 }
 function inject(G,kind,frame){
  const {keys,hits,locked,stick,taps,free,cx,cy,...mouse}=frame
@@ -148,8 +152,11 @@ export function recorder(lab){
      file.ship!==(kind==='flight'?G.orbit.game.shipIndex:lab.ship))throw Error('같은 단계와 기체에서 입력을 불러오세요.')
    const frames=decodePlan(file.input)
    if(!frames.length)throw Error('저장한 입력이 없습니다.')
-   if(kind==='flight'&&frames.some(f=>f.keys.some(k=>!flightKeys.includes(k))||
-     f.hits.some(k=>!instant.has(k)&&!flightKeys.includes(k))))throw Error('지원하지 않는 비행 입력이 포함되어 있습니다.')
+   if(kind==='flight'){
+    const codes=controlsFor(G.orbit.game)
+    if(frames.some(f=>f.keys.some(k=>!codes.includes(k))||
+      f.hits.some(k=>!instant.has(k)&&!codes.includes(k))))throw Error('지원하지 않는 비행 입력이 포함되어 있습니다.')
+   }
    const start=anchor(G,kind)
    select(start.unit);reset();clip={...start,frames};results={}
   },

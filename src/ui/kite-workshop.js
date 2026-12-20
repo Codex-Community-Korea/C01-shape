@@ -6,7 +6,7 @@ const groups={
     ['tank','중장갑','방어막 +2회 · 소진 후 피해 −35% · 최고 속도 −12%','방어막 I','M12 2 21 6 19 16 12 22 5 16 3 6Z M7 9h10M8 13h8'],
     ['compact','소형','피격 반경 −20% · 선회 +15%','자이로 I','M2 2 8 8M3 8h5V3M22 2l-6 6h5m-5 0V3M2 22l6-6H3m5 0v5M22 22l-6-6h5m-5 0v5'],
     ['speed','고속','최고 속도 +15% · 가속 +12%','엔진 I','M3 5l7 7-7 7M12 5l7 7-7 7'],
-    ['assault','화력','출격 탄약 +4발','무기 I','M3 12h6m6 0h6M12 3v6m0 6v6M5 12a7 7 0 1 1 14 0 7 7 0 1 1-14 0']
+    ['assault','화력','K 보조 무장 탄약 +4발','무기 I','M3 12h6m6 0h6M12 3v6m0 6v6M5 12a7 7 0 1 1 14 0 7 7 0 1 1-14 0']
   ],
   weapon:[
     ['missile','유도탄','표적 추적','무기 I','M3 21l4-4m1-4 6-7 7-3-3 7-7 6zM9 12l-4 1-2 3m9-1-1 4-3 2'],
@@ -19,7 +19,7 @@ const groups={
     ['pulse','펄스장','2초 보호','방어막 I + 자이로 I','M3 12h4l3-8 4 16 3-8h4M6 4a10 10 0 0 0 0 16M18 4a10 10 0 0 1 0 16']
   ]
 };
-const slotNames={frame:'기체 특성',weapon:'무기',barrier:'방어막'};
+const slotNames={frame:'기체 특성',weapon:'K 보조 무장',barrier:'방어막'};
 const labelFor=(slot,id)=>groups[slot].find(row=>row[0]===id);
 // A frame specializes a branch already installed. A second tier, a weapon
 // selection or a barrier mode never adds another branch on its own.
@@ -32,7 +32,7 @@ export function mixedLabel(levels){
 export function equipped(r){
   const kit=normalizeKit(r.kit,r.levels);
   const frame=labelFor('frame',kit.frame)[1];
-  return [frame.endsWith('형')?frame:frame+'형',r.levels.salvo?labelFor('weapon',kit.weapon)[1]:'비무장',
+  return [frame.endsWith('형')?frame:frame+'형',r.levels.salvo?'K '+labelFor('weapon',kit.weapon)[1]:'K 보조 무장 없음',
     r.levels.guard?labelFor('barrier',kit.barrier)[1]:'방어막 없음'].join(' · ');
 }
 
@@ -49,7 +49,7 @@ export function equipment(r,slot){
       <span>${label}</span>${slot==='frame'&&available?'':'<small>'+note+'</small>'}</button>`;
   }).join('');
   return `<div class="kitePick ${slot}" role="group" aria-label="${slotNames[slot]}">${buttons}</div>`+
-    (slot==='frame'?'<div class="kiteTip">'+labelFor('frame',kit.frame)[2]+'</div>':'');
+    (slot==='frame'?'<div class="kiteTip" data-frame-tip>'+labelFor('frame',kit.frame)[2]+'</div>':'');
 }
 
 export function connectKit(body,r,refresh){
@@ -57,7 +57,7 @@ export function connectKit(body,r,refresh){
     for(const button of body.querySelectorAll('[data-'+slot+']')){
       const value=button.dataset[slot];
       if(slot==='frame'&&!button.disabled){
-        const tip=body.querySelector('.kiteTip');
+        const tip=body.querySelector('[data-frame-tip]');
         const show=id=>{tip.textContent=labelFor(slot,id)[2];};
         button.onmouseenter=button.onfocus=()=>show(value);
         button.onmouseleave=button.onblur=()=>show(r.kit.frame);

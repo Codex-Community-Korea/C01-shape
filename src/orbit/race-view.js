@@ -8,6 +8,8 @@ import { raceKit } from './race-kit.js';
 import { distress, damageReadout } from './race-distress.js';
 import { hullReinforcement } from './damage.mjs';
 import { kiteReadout, kiteBeams, kiteMissile, barrierContact, canopyBarrier } from './kite-effects.js';
+import { gunStats } from './escape-gun.js';
+import guideStyle from './escape-guide.css?inline';
 
 // Both arming a new run and restoring a checkpoint replace the shot list.
 // Retire the old HUD flashes with it. No transient visual state is saved.
@@ -25,16 +27,41 @@ function equipmentState(g){
 
 function escapeBrief(g,name,paused){
   const kit=kiteReadout(g);
-  const gear=[];
+  const record=paused?' · '+(g.time+g.penalty).toFixed(2)+'초':'';
   const fitted=hullReinforcement(g.trial.levels);
-  if(fitted<2)gear.push(fitted?'선체 보강 1/2 · 부품을 한 번 더 강화하세요':'응급 수리 상태 · 부품을 두 번 강화하면 선체 내구도가 회복됩니다.');
-  if(g.shields)gear.push((kit?.barrier.name??'방어막')+' '+g.shields+'회');
-  if(g.ammo)gear.push('K　'+(kit?.weapon.name??'유도탄')+' '+g.ammo+'발');
-  const record=paused?'　·　기록 '+(g.time+g.penalty).toFixed(2)+'초':'';
-  return '<h2>'+(paused?'비행 일시정지':'화성 궤도 탈출')+'</h2><div><strong>'+name+
-    '　·　'+(g.sectorLabel||'붉은 협곡')+record+'</strong><br>항로를 따라 폐위성 너머로 올라가세요. 위험하면 속도를 줄이세요. 시간은 기록에만 반영됩니다.'+
-    '<div class="guide">W　가속　　S　제동　　Shift　부스트<br>드래그　기수 조절　　A / D　선회　　C　시점'+
-    (gear.length?'<br>'+gear.join('　·　'):'')+'</div></div><button>'+(paused?'계속 비행':'이륙 준비')+'</button>';
+  const hull=fitted>=2?'':fitted?'선체 보강 1/2 · 부품을 한 번 더 강화하세요.':'응급 수리 상태 · 부품을 두 번 강화하면 선체 내구도가 회복됩니다.';
+  const level=g.gun?.level??g.trial?.levels?.salvo??0;
+  const ammo=g.gun?.ammo??gunStats(level);
+  const gear=g.ammo?(kit?.weapon.name??'유도탄')+' '+g.ammo+'발':level?'탄약 소진':'미장착';
+  const tip=paused?'잠시 쉬어 가요. P를 다시 누르면 이어서 날 수 있어요.':
+    '선장님, 시간 제한은 없어요. W로 출발해 폐위성 너머까지 항로를 따라가요.';
+  // Keep the launch button as the only button in the prompt. The flight
+  // shell binds it after each pause, without installing guide listeners.
+  return `<style>${guideStyle}</style><section class="escapeBrief">
+    <h2>${paused?'비행 일시정지':'화성 궤도 탈출'}</h2>
+    <small>${name} · ${g.sectorLabel||'붉은 협곡'}${record}</small>
+    <p><b>루미</b> ${tip}</p>
+    <div class="pilotStrip"><span>W / S 가속·제동</span><span>A / D 선회</span><span>J 연사</span></div>
+    ${hull?'<small>'+hull+'</small>':''}
+    <details>
+      <summary data-lumi-guide>
+        <svg viewBox="0 0 30 24" aria-hidden="true"><path d="M15 2V6M3 12H1v5h2m24-5h2v5h-2" stroke="currentColor" stroke-width="2"/>
+          <rect x="3" y="5" width="24" height="17" rx="8" fill="#f5e9d5"/><rect x="6" y="9" width="18" height="10" rx="5" fill="#172831"/>
+          <path d="M12 12v4m6-4v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="15" cy="2" r="2" fill="#ffb45e"/></svg>
+        루미 조종 안내 <span>${paused?'':'비행 중 P로 다시 보기'}</span>
+      </summary>
+      <dl>
+        <dt>조종</dt><dd>왼쪽 버튼을 누르고 드래그하면 기수를 돌리며 사격해요. <kbd>W</kbd>로 가속해요. 급커브 전에는 <kbd>S</kbd>로 속도를 줄여요.</dd>
+        <dt>회피</dt><dd>경고 원 밖으로 빠져나가요. <kbd>A/D</kbd>로 선회하고 <kbd>Space</kbd>로 상승, <kbd>Z</kbd>로 하강해요.</dd>
+        <dt>보조</dt><dd>조향을 놓고 <kbd>G</kbd>를 누르면 항로에 기수를 맞춰요. <kbd>Shift</kbd>로 부스트를 쓰고 키를 놓아 충전해요. <kbd>C</kbd>로 시점을 바꿔요.</dd>
+        <dt>사격</dt><dd>조준원이 뜨면 <kbd>J</kbd>나 마우스 왼쪽 버튼을 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
+        <dt>탄약</dt><dd><kbd>1</kbd> 펄스 ∞　<kbd>2</kbd> 산탄 ${ammo.scatter}발　<kbd>3</kbd> 레이저 ${ammo.laser}발<br>
+          <kbd>R</kbd>은 탄이 남은 무기만 순환해요. 열이 오르면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>
+        <dt>장비</dt><dd><kbd>K</kbd> 보조 무장 · ${gear}<br>${kit?.barrier.name??'방어막'} ${g.shields??0}회 · ${g.spares?'선체나 엔진이 손상되면 <kbd>B</kbd>를 1.5초 눌러 수리해요.':'수리 키트 소진'}</dd>
+        <dt>강화</dt><dd>무기 시스템 ${level}/2 · 정비창에서 광물로 강화하면 단계마다 주무장 위력이 15%씩 오르고 산탄 4발과 레이저 2발이 늘어요.</dd>
+      </dl>
+    </details>
+  </section><button>${paused?'계속 비행':'이륙 준비'}</button>`;
 }
 
 export function raceBrief(g,name){
@@ -156,6 +183,10 @@ export function raceEffects(scene,g,rig,beep){
 
 function equipmentHUD(g,ctx,text,w,h,kit,touch){
   const {guard,salvo}=g.trial.levels;
+  const inset=(w<620&&!g.cockpit?102:30)+(touch?Math.min(h*.3,w<610?113:80):0);
+  // Once underway the heat readout carries this hint beside the reticle.
+  if(g.gun&&!g.surveyStarted&&!touch)
+    text('J / 좌클릭 연사　·　1–3 선택　·　R 순환',w/2,h-inset-22,w<620?12:14,'#9af5ec','center','sans-serif');
   if(!guard&&!salvo)return;
   const fx=equipmentState(g),active=guard&&g.protection>0;
   const fired=g.time-fx.launch,hit=g.time-fx.hit;
@@ -174,10 +205,9 @@ function equipmentHUD(g,ctx,text,w,h,kit,touch){
     if(active||g.time-g.lastStrike<.9)status.push('선체 '+Math.round(100*(1-g.damage.hull))+'%');
   }
   if(salvo){
-    const cue=launching?'발사':struck?'명중'+(fx.hits>1?' ×'+fx.hits:''):g.shots.length?'추적 중':'';
+    const cue=launching?'발사':struck?'명중'+(fx.hits>1?' ×'+fx.hits:''):g.shots.length?'추적 중':g.launchCd?'재장전':'';
     status.push((g.ammo?'K　':'')+(kit?.weapon.name??'유도탄')+' '+g.ammo+'발'+(cue?'  '+cue:''));
   }
-  const inset=(w<620&&!g.cockpit?102:30)+(touch?Math.min(h*.3,w<610?113:80):0);
   const recoil=quiet?0:launching?3*(1-fired/.12):struck?-3*(1-hit/.52):0;
   const tone=struck?'#baffdd':launching?'#ffd497':active?kit?.barrier.color??'#a6e3e4':'#f4eddc';
   const size=w<620?12:14;
@@ -227,7 +257,8 @@ export function raceHUD(g,ctx,cam,text,w,h){
   // give bearing and time, so keep the firing cue on the actual target.
   if(!g.story && g.ammo && (escape || !g.threat)){
     const m=targetRock(g);
-    if(m){
+    // When both weapons track one flyer, keep its lead marker unobstructed.
+    if(m&&!(escape&&m.isFlyer&&g.gun?.target===m)){
       const p=m.pos.clone().project(cam);
       if(p.z<1 && p.z>0 && Math.abs(p.x)<.96 && Math.abs(p.y)<.91){
         const x=(p.x+1)*w/2, y=(1-p.y)*h/2;

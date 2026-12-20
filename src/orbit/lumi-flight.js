@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {createFieldLumi} from '../render/lumi-shell.js'
+import {drawEscapeGuide,updateEscapeGuide} from './escape-guide.js'
 
 const {smoothstep,damp,clamp}=T.MathUtils
 const {sin,cos,exp,min,max}=Math
@@ -91,19 +92,24 @@ export function makeLumi(scene,g,pilot){
   })
   const latch=cradle(root),strap=tether(root,body)
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
-  let clock,reply,gaze,lean,signals,alarmed
+  let clock,reply,gaze,lean,signals,alarmed,requested
   function reset(){
     clock=reply=gaze=lean=0
-    alarmed=false
+    alarmed=requested=false
     signals=g.signalCount||0
     anim(3,{t:0})
     update(0)
   }
   function call(){
-    if(root.visible&&!g.impact&&!g.result)reply=1.35
+    if(root.visible&&!g.impact&&!g.result){
+      reply=1.35
+      requested=true
+    }
   }
   function update(dt){
     root.visible=!!g.mission&&!g.hideLumi&&!g.lesson
+    updateEscapeGuide(g,requested)
+    requested=false
     if(!root.visible)return
     const still=reduced?.matches
     clock+=dt
@@ -121,7 +127,8 @@ export function makeLumi(scene,g,pilot){
     const launch=g.sortie?.active?g.sortie.elapsed||0:Infinity
     const dock=still?1:smoothstep(launch,1.85,2.26)
     const hit=clamp((g.hit||0)/.7,0,1)
-    const scared=age!=null?age<1.25:!won&&(hit>.42||!!g.zoneWarning)
+    const alert=g.mission==='escape'&&(g.threat?.m||g.lumiTalking&&g.surveyGuide?.rank>=3)
+    const scared=age!=null?age<1.25:!won&&(hit>.42||!!g.zoneWarning||!!alert)
     if(alarmed&&!scared)reply=1.17
     alarmed=scared
     const talk=g.lumiTalking??(g.lumiReturn&&home>.83)
@@ -161,5 +168,5 @@ export function makeLumi(scene,g,pilot){
     for(const resource of owned)resource.dispose()
   }
   reset()
-  return {update,reset,call,dispose}
+  return {update,reset,call,dispose,drawGuide:(ctx,w,h)=>drawEscapeGuide(g,ctx,w,h)}
 }

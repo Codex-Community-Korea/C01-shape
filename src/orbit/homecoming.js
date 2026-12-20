@@ -165,7 +165,7 @@ function transmission(root,report,skip){
   const el=document.createElement('div');
   el.className='homecoming';
   el.innerHTML=`<style>
-    .homecoming~.ending.finish{visibility:hidden}
+    .homecoming~.ending{visibility:hidden}
     .homecoming{position:absolute;inset:0;background:linear-gradient(transparent 62%,#030911c4);color:var(--k-bone);
       display:grid;align-items:end;text-align:center;padding:0 5vw 8vh;pointer-events:auto;text-shadow:0 2px 5px #000}
     .homecoming button{position:absolute;right:3vw;top:4vh;color:inherit;background:#080e15b8;
@@ -237,7 +237,7 @@ export function homecoming({rig,ix},environment,root,report){
   function skip(){
     elapsed=Math.max(elapsed,ARRIVAL);
     link?.close();link=null;
-    const result=root.querySelector('.ending.finish');
+    const result=root.querySelector('.ending');
     if(result)result.style.animation='none';
   }
   return {

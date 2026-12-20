@@ -58,7 +58,7 @@ import { prepareHull } from './game/recovery.js';
 import { waterDepth } from './game/immersion.js';
 import { UI } from './ui/hud.js';
 import { loading } from './ui/loading.js';
-import { readTestStart, installTestDeck, startTestStage } from './ui/test-deck.js';
+import { readTestStart, installTestDeck } from './ui/test-deck.js';
 import { testFlight } from './game/test-checkpoints.js';
 
 // Yield between indivisible setup tasks without waiting for a visible tab.
@@ -85,13 +85,6 @@ async function boot() {
   G.save = Save; Save.loadSettings();
   G.renderBudget = new RenderBudget(navigator);
   G.audio = new AudioEngine();
-  if (test?.shooting) {
-    G.renderBudget.select('orbit');
-    await stage(.1, '귀환 항로 준비 중');
-    await Promise.all([loadFont(), startTestStage(test)]);
-    loading.finish();
-    return;
-  }
   const canvas = document.getElementById('game');
   await stage(.01, '그래픽 장치 준비 중');
   // renderer
@@ -177,6 +170,10 @@ async function boot() {
   G.orbit = createOrbit(G, async (report,hull) => {
     G.input.enabled = true;
     if(!report)releaseEntry(G.scene);
+    if(G.cine.cur?.inFlight){
+      G.mode='play';applyQuality();G.cine.finishLaunch(report);
+      return loop(last,true);
+    }
     if(G.rally?.flying){
       G.mode='play';applyQuality();G.rally.returnFromFlight(report);
       return loop(last,true);

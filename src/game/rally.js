@@ -188,7 +188,7 @@ export class Rally {
     if(this.total>=2)flag('drill3');
     G.audio.play('build');this.save();
   }
-  launch(route){
+  launch(){
     if(!this.canFly || !this.near || this.flying || G.mode!=='play')return;
     this.serviceHull();
     this.save();
@@ -196,20 +196,6 @@ export class Rally {
     G.cine.departure('liftoff',()=>{
       const setup={stock:false,attempt:this.tries,surveySignals:this.surveySignals,levels:{...this.levels}};
       if(G.flight.shipIndex===0)setup.kit={...this.kit};
-      if(route==='shooting'){
-        return G.startStage({
-          stage:1,shipIndex:G.flight.shipIndex,test:false,levels:setup.levels,kit:setup.kit,
-          onFinish:result=>{
-            // Stage points must never be recorded as a lap time or a race attempt.
-            if(result?.win){
-              G.stats.playTime+=result.time;
-              G.fate.markSeen('escape');
-            }
-            this.returnFromFlight(null);
-            if(result?.win)G.ui.toast('지구 귀환 · '+result.score.toLocaleString()+'점 · '+result.kills+'기 격파','ok');
-          },
-        });
-      }
       G.mode='orbit';G.input.enabled=false;
       G.orbit.launch(G.flight.shipIndex,setup);
     });

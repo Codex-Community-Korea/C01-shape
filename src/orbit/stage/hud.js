@@ -1,6 +1,4 @@
-import {ENERGY_CAP} from './capacity.js';
 import { MathUtils, Vector3 } from 'three'
-import { arrivalCaption } from '../homecoming.js'
 import { stage1 } from './stage1.js'
 import { stage2 } from './stage2.js'
 
@@ -8,14 +6,14 @@ const cyan='#61fff1', white='#f5fdff', dim='#adc4d2', amber='#ffce78', pink='#ff
 const glass='rgba(5,16,29,.83)', track='rgba(196,234,255,.20)'
 const routes=[null,stage1.sections,stage2.sections]
 const touchTips=[null,
-  ['스타 코어 신호 송출 중 · 드래그로 이동 · 발사를 길게 눌러 연사',
+  ['화면 드래그로 이동 · 발사를 길게 눌러 연사',
    '기울어진 기둥을 피하세요 · 무기 버튼으로 확산탄 선택',
-   '추격하는 중장 개체를 조준하세요 · 무기 버튼으로 유도 미사일 선택'],
+   '중장 개체를 조준하세요 · 무기 버튼으로 유도 미사일 선택'],
   ['큰 암석은 두 번 갈라집니다 · 초록 고리 통과 시 배율 상승']
 ]
-const names=['','군락 돌파전','소행성대']
+const names=['','화성 탈출','소행성대']
 const weapons=['기본 연사','확산탄','유도 미사일']
-const {min,max,PI,ceil,floor}=Math
+const {min,max,PI,ceil,floor,sin}=Math
 const {clamp}=MathUtils
 const pad=n=>String(n).padStart(2,'0')
 const clock=t=>pad(floor(t/60))+':'+pad(floor(t%60))
@@ -28,15 +26,6 @@ export function createHUD(root,g,view) {
   const c=canvas.getContext('2d')
   const p=new Vector3(), aim=new Vector3()
   let w,h,sceneH,mid,margin,compact,short,touch
-  let tipWeapon=-1,tipStage=0,tipUntil=0
-  let impact,tracked,passed=-1,lastTime=-1
-  const ray=new Vector3()
-  function weaponTip(i){
-    if(i===0)return '기본 연사는 탄약도 에너지도 안 써요. '+(touch?'정면에 맞춰 쏴요!':'적에게 마우스를 대고 쏴요!')
-    if(i===1)return '확산탄은 에너지 10으로 '+(g.pod?3:5)+'발을 퍼뜨려요. 무리를 노려요!'
-    return g.ammo?'유도 미사일은 앞쪽 표적을 따라가요. 단단한 적에게 써요!':
-      '미사일을 다 썼어요. 기본 연사로 바꿔요!'
-  }
   function resize(){
     const width=root.clientWidth||innerWidth, height=root.clientHeight||innerHeight
     const ratio=min(devicePixelRatio,2)
@@ -164,9 +153,9 @@ export function createHUD(root,g,view) {
     const slot=touch?'':(g.weapon+1)+'  '
     text(slot+weapons[g.weapon]+ammo,right,y,small?15:18,
       g.weapon===2&&!g.ammo?pink:white,'right',len)
-    bar(x,y+13,len,6,g.energy/ENERGY_CAP,amber,12)
-    text('에너지 '+floor(g.energy)+'/'+ENERGY_CAP,x,y+35,14,amber,'left',len*.58)
-    text('미사일 '+g.ammo,right,y+35,13,white,'right',len*.4)
+    bar(x,y+13,len,6,g.energy/100,amber,10)
+    text('에너지  '+floor(g.energy),x,y+35,14,amber)
+    text('미사일  '+g.ammo,right,y+35,13,white,'right')
     const loss=[]
     if (g.damage.left>=.75||g.damage.right>=.75) loss.push('날개 파손')
     if (g.damage.engine>=.75) loss.push('엔진 고장')
@@ -176,8 +165,8 @@ export function createHUD(root,g,view) {
       if(x-mid>=70&&!g.warning?.edge)text('드래그로 이동',mid,y+29,14,dim,'center',126)
       return
     }
-    const controls=compact ? 'WASD 이동   마우스 조준   좌클릭 발사   Q/E 무기   Shift 대시   P 정지   Esc 나가기'
-      : 'WASD / 방향키  이동      마우스 조준   Space / 좌클릭 발사      Q E / 1 2 3  무기      Shift  대시      P  일시정지      Esc  나가기'
+    const controls=compact ? 'WASD 이동   Space 발사   Q/E 무기   Shift 대시   P 정지   Esc 나가기'
+      : 'WASD / 방향키  이동      Space / 클릭  발사      Q E / 1 2 3  무기      Shift  대시      P  일시정지      Esc  나가기'
     text(controls,mid,h-(small?14:20),small?12:13,dim,'center',w-2*margin,600)
   }
   function alertEdge(edge) {
@@ -190,7 +179,7 @@ export function createHUD(root,g,view) {
       c.scale(-1,1)
     }
     const len=edge==='bottom'?w:h
-    const a=.65*clamp(g.warning.left/.2,0,1)
+    const a=.6+.19*sin(g.t*15)
     const grad=c.createLinearGradient(0,0,74,0)
     grad.addColorStop(0,'rgba(255,75,49,'+a+')')
     grad.addColorStop(1,'rgba(255,75,49,0)')
@@ -207,16 +196,7 @@ export function createHUD(root,g,view) {
     if (warning?.edge) alertEdge(warning.edge)
     const intro=g.section && g.t-g.section.at<5 && !g.boss
     const tip=intro&&touch&&touchTips[g.stage]?.[routes[g.stage].indexOf(g.section)]
-    // Share the notice slot. Start the hint only once the route cue clears.
-    if(tipStage!==g.stage||tipWeapon!==g.weapon||g.t<tipUntil-2.7){
-      tipStage=g.stage
-      tipWeapon=g.weapon
-      tipUntil=0
-    }
-    const clear=!warning&&!intro&&!g.paused&&!g.boss
-    if(clear&&!tipUntil)tipUntil=g.t+2.7
-    const title=warning?.text||tip||(intro?g.section.hint:
-      clear&&g.t<tipUntil?'LUMI   '+weaponTip(g.weapon):'')
+    const title=warning?.text||tip||(intro?g.section.hint:'')
     if (!title) return
     c.font='700 15px Arial, "Malgun Gothic", sans-serif'
     const len=min(w-2*margin,c.measureText(title).width+42)
@@ -227,75 +207,16 @@ export function createHUD(root,g,view) {
     text(title,mid,y+1,15,warning?amber:white,'center',len-21)
   }
 
-  function incoming(top){
-    const t=g.time, f=g.feedback, shot=g.incoming, cam=view.camera
-    if(t<lastTime){tracked=impact=null;passed=-1}
-    lastTime=t
-    if(f&&f.type!=='hit')impact=f
-    // Remember only a shot that actually threatened the hull. A change of
-    // nearest target is not itself a dodge.
-    if(shot?.danger&&tracked?.id!==shot.id)tracked={id:shot.id}
-    if(tracked&&shot?.id===tracked.id){
-      tracked.at=t+shot.eta
-      tracked.clear=!shot.danger&&!shot.warning&&shot.eta<.12
-    }
-    if(tracked&&t>=tracked.at){
-      if(tracked.clear&&t-(impact?.time??-2)>.25)passed=t
-      tracked=null
-    }
-    aim.copy(g.p).project(cam)
-    const x=(1+aim.x)*mid,y=(1-aim.y)*sceneH/2
-    p.copy(g.p);p.x+=1.34;p.project(cam)
-    const r=Math.abs(p.x-aim.x)*mid
-    const age=t-(impact?.time??-2)
-    const urgent=shot?.danger, tone=urgent?pink:cyan
-    c.save()
-    c.shadowColor='#041224';c.shadowBlur=3
-    c.beginPath();c.arc(x,y,r,0,2*PI)
-    c.strokeStyle=shot?tone:'#b9fffb77';c.lineWidth=urgent?2.8:1.4;c.stroke()
-    if(shot){
-      p.copy(shot.pos).project(cam)
-      const u=(1+p.x)*mid,v=(1-p.y)*sceneH/2
-      const color=urgent?pink:amber
-      c.beginPath();c.arc(u,v,7,0,2*PI);c.strokeStyle=color;c.lineWidth=2;c.stroke()
-      line(u-4,v-4,u+4,v+4,color,2);line(u+4,v-4,u-4,v+4,color,2)
-    }
-    let label='',color=tone
-    if(age>=0&&age<.78){
-      const shield=impact.type==='shield'
-      color=shield?cyan:pink
-      label=shield?'방어막 −1':'선체 −'+Math.round(impact.loss*100)+'%'
-      if(age<.38){
-        p.copy(impact.normal).transformDirection(cam.matrixWorldInverse)
-        const a=Math.hypot(p.x,p.y)<.04?-PI/2:Math.atan2(-p.y,p.x)
-        c.globalAlpha=1-age/.38
-        c.beginPath();c.arc(x,y,r+9,a-.76,a+.76)
-        c.strokeStyle=color;c.lineWidth=6;c.stroke()
-        c.globalAlpha=1
-      }
-    }else if(urgent)label=(shot.warning?'조준됨 ':'위험 ')+max(0,shot.eta).toFixed(1)+'초'
-    else if(t-passed<.62)label='회피 성공'
-    if(label){
-      const cx=clamp(x,57,w-57),cy=clamp(y+r+22,top+31,h-(touch?84:124))
-      rect(cx-51,cy-11,102,22,glass)
-      text(label,cx,cy,14,color,'center',96)
-    }
-    c.restore()
-  }
-
   function aimAndLabels(top) {
     let aligned=false
     const labels=[]
-    const pointer=g.pointer
-    if(pointer)ray.set(pointer.x,pointer.y,.5).unproject(view.camera).sub(view.camera.position).normalize()
     for (const o of g.objects) {
       if (o.dead || !o.model.visible) continue
       const pos=o.model.position
-      if(pos.z<g.p.z && o.hp>0) {
-        if(pointer&&ray.z<0)p.copy(view.camera.position).addScaledVector(ray,(pos.z-view.camera.position.z)/ray.z)
-        else p.copy(g.p)
+      if(pos.z<g.p.z && (o.hp>0 || o.hit)) {
+        p.copy(g.p)
         p.z=pos.z
-        if(o.contains?o.contains(p,.22):p.distanceToSquared(pos)<=(o.r+.22)**2) aligned=true
+        if(o.contains?o.contains(p,0):p.distanceToSquared(pos)<=o.r*o.r) aligned=true
       }
       if (!o.dummy || !o.label) continue
       const label=o.label
@@ -316,7 +237,7 @@ export function createHUD(root,g,view) {
     aim.copy(g.p)
     aim.z-=40
     aim.project(view.camera)
-    const x=(1+(pointer??aim).x)*mid, y=(1-(pointer??aim).y)*sceneH/2
+    const x=(1+aim.x)*mid, y=(1-aim.y)*sceneH/2
     const tone=aligned?amber:cyan, r=aligned?14:18
     c.save()
     c.translate(x,y)
@@ -332,65 +253,39 @@ export function createHUD(root,g,view) {
       line(r-3,0,r+7,0,tone,2)
     }
     rect(-1.6,-1.6,3.2,3.2,white)
-    if(g.feedback?.type==='hit'&&g.time-g.feedback.time<.16){
-      for(const dx of [-1,1])for(const dy of [-1,1])
-        line(dx*5,dy*5,dx*10,dy*10,white,2.6)
-    }
     c.restore()
   }
 
   function intermission() {
     const phase=g.paused?'paused':g.phase
     if (phase==='ending') {
-      const cue=arrivalCaption(g.phaseTime)
-      rect(0,h-130,w,130,fade(0,h,0,h-130,.93))
-      text(cue.info,mid,h-76,15,cyan,'center',w-2*margin)
-      text(cue.who+'   “'+cue.text+'”',mid,h-40,compact?17:21,white,'center',w-2*margin)
-      if(!touch)text('Esc  건너뛰기',w-margin,margin+10,13,white,'right')
+      const line=g.phaseTime<4?'지구 · 착수 지점 접근':'착수 성공 · 지구에 돌아왔습니다'
+      rect(0,h-118,w,118,fade(0,h,0,h-118,.88))
+      text(line,mid,h-53,21,white,'center',w-2*margin)
       return
     }
     const summary='점수  '+score(g.score)+'     /     처치  '+g.kills+'     /     배율  ×'+g.mult
     if (phase==='victory') {
       if(g.phaseTime<2) return
       rect(0,h-210,w,210,fade(0,h,0,h-210,.95))
-      const mars=g.stage===1
-      text(mars?'여왕 핵 파괴':'지구 귀환 항로 확보',mid,h-104,31,cyan,'center',w-2*margin)
-      const radio=mars?'도시를 포위했던 무리가 우리 신호를 따라왔어요.':'선장님, 화성 관제에서 응답이 왔어요!'
-      text('LUMI  “'+radio+'”',mid,h-145,16,white,'center',w-2*margin)
+      text(names[g.stage]+' 완료',mid,h-104,31,cyan,'center')
       text(summary,mid,h-59,17,white,'center',w-2*margin)
       return
     }
     const service=phase==='service', lost=phase==='lost', paused=phase==='paused'
-    const size=paused?min(h-12,touch?264:296):touch ? min(h-12,service?206:162) : service?246:207
+    const size=touch ? min(h-12,service?206:162) : service?246:207
     const y=(h-size)/2
     const len=min(w-2*margin,536), x=mid-len/2, accent=lost?pink:cyan
     rect(0,0,w,h,'rgba(2,9,19,.37)')
     rect(x,y,len,size,glass)
     line(x,y,x+len,y,accent,2)
-    if(paused){
-      const row=size/10
-      text('일시정지  ·  '+names[g.stage]+'  /  '+g.section.name,mid,y+row,20,cyan,'center',len-28)
-      text(touch?'드래그 이동 · 무기 버튼으로 전환 · 발사를 길게 눌러요':
-        '마우스 조준 · 좌클릭 / Space 발사 · 1~3 / Q·E 전환 · K 유도탄',
-        mid,y+row*2,14,white,'center',len-28)
-      for(let i=0;i<3;i++)text((touch?'':(i+1)+'   ')+weaponTip(i),mid,y+row*(3.2+i),
-        14,g.weapon===i?cyan:white,'center',len-28)
-      text('에너지는 최대 120, 초당 9 회복해요. 얼음 혜성 본체를 깨면 40이 차요.',
-        mid,y+row*6.3,14,amber,'center',len-28)
-      text('기본 미사일 12발 · 십자 캡슐로 미사일 3발과 에너지 35를 채워요.',
-        mid,y+row*7.2,14,amber,'center',len-28)
-      text(g.upgraded?'무기 강화 완료 · 연사와 확산탄 위력 50% 증가 · 미사일 위력 9 → 13':
-        g.stage===1?'구간 정비 때 300점으로 선체 수리 또는 무기 강화를 골라요.':'적탄의 × 표시가 기체 원 밖으로 벗어나게 피하세요.',
-        mid,y+row*8.1,14,amber,'center',len-28)
-      if(!touch)text('P  계속하기      Esc  나가기',mid,y+row*9.2,16,cyan,'center',len-30)
-      return
-    }
-    const title=lost?'비행 실패':service?'궤도 정비  ·  '+ceil(max(0,9-g.phaseTime))+'초':'지구 귀환 완료'
+    const title=paused?'일시정지':lost?'비행 실패':service?'궤도 정비  ·  '+ceil(max(0,9-g.phaseTime))+'초':'지구 귀환 완료'
     text(title,mid,y+45,29,accent,'center',len-32)
-    const detail=lost?(g.reason||'선체 파손'):summary
+    const detail=lost?(g.reason||'선체 파손'):paused?names[g.stage]+'  /  '+g.section.name:summary
     text(detail,mid,y+92,17,white,'center',len-32)
     if(touch){
       const tip=service?'수리는 기체 복구 · 강화는 무기 공격력 증가':
+        paused?'드래그로 이동 · 발사를 길게 눌러 연사':
         lost?'재도전하면 현재 구간부터 다시 시작합니다':'복귀를 눌러 비행을 마치세요'
       text(tip,mid,y+130,15,cyan,'center',len-32)
       if(service)text(g.score>=300?'하나 선택 · 300점 사용':'정비에 300점이 필요합니다',mid,y+168,15,amber,'center',len-32)
@@ -400,7 +295,7 @@ export function createHUD(root,g,view) {
       text('1  선체 수리       2  무기 강화',mid,y+139,18,g.score>=300?white:dim,'center',len-24)
       text(g.score>=300?'한 가지 선택 · 300점 사용':'정비에 300점이 필요합니다',mid,y+170,14,amber,'center',len-24)
     }
-    const action=lost?'Enter  구간 재시작      Esc  나가기':
+    const action=paused?'P  계속하기      Esc  나가기':lost?'Enter  구간 재시작      Esc  나가기':
       service?'Enter  건너뛰기':'Enter  복귀'
     text(action,mid,y+size-38,16,cyan,'center',len-30)
   }
@@ -408,7 +303,6 @@ export function createHUD(root,g,view) {
     resize()
     if(g.phase==='play'&&!(touch&&g.paused)) {
       const top=header()
-      incoming(top)
       resources()
       aimAndLabels(top)
       notice(top)

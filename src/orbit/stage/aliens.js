@@ -77,8 +77,7 @@ export function spawnAliens(g, event) {
   for (let i = 0; i < count; i++) {
     const creature = g.roster(role);
     const { r, hp } = creature;
-    // Slow pursuit and strafing without detaching wall creatures from the canyon.
-    const speed = clamp(creature.speed, .5, 1.5) * (role === 'shooter' ? 1 : .89);
+    const speed = clamp(creature.speed, .5, 1.5);
     const model = new Group();
     model.add(creature.model);
     const pattern = role === 'swarm' ? formation(g, event, i, speed)
@@ -99,17 +98,15 @@ export function spawnAliens(g, event) {
         if (shot && age >= shot.at) {
           const angle = shot.angle || 0, targets = [];
           for (let k = -shot.width; k <= shot.width; k++) {
-            // Leave a full lane clear in each heavy fan, alternating its side.
-            if (role === 'heavy' && k === (next % 2 ? -1 : 1)) continue;
             targets.push(new Vector3(g.p.x + 3.5 * k * cos(angle), g.p.y + 3.5 * k * sin(angle), 0));
           }
-          g.volley(p.clone(), targets, .72, shot.speed, obj);
-          chargedUntil = g.t + .72;
+          g.volley(p.clone(), targets, .5, shot.speed, obj);
+          chargedUntil = g.t + .5;
           next++;
         }
         // Even a melee pass gives a full warning. A late spawn or a skipped
         // warning can never inflict contact damage on the same frame.
-        if (eta <= .72 && contactWarning === null) contactWarning = g.t;
+        if (eta <= .55 && contactWarning === null) contactWarning = g.t;
         ring.visible = contactWarning !== null && eta > 0;
         if (ring.visible) ring.scale.setScalar(r * (1.1 + eta));
         creature.animate?.(age, dt, ring.visible || g.t < chargedUntil ? 1 : 0);

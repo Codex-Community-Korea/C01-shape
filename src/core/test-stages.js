@@ -1,7 +1,9 @@
 // Planet sizing and the test menu must agree before any campaign is read.
 // Keep these definitions independent of world constants and renderer state.
-export function returnStage(value) {
-  return value === '1' || value === '2' ? Number(value) : null;
+export function testSource(params) {
+  // Old shared links enter the same isolated cockpit flight as test=low.
+  const legacy = params.get('stage');
+  return legacy === '1' || legacy === '2' ? 'low' : params.get('test');
 }
 
 export const checkpoints = [
@@ -17,6 +19,7 @@ export function resolveCheckpoint(id) {
   if (entry) return entry;
   if (id === 'descent' || id === 'impact') return { ...checkpoints[0], time: id === 'descent' ? 0 : 8.3 };
   if (id === 'ground') return { ...checkpoints[0], time: undefined };
+  if (id === 'low') return { ...resolveCheckpoint('reflight'), label: '저공 협곡' };
   if (id === 'reflight') return { ...checkpoints[1], patched: true };
   return null;
 }

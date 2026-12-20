@@ -38,6 +38,22 @@ test('C01 demo destinations force a read-only 288 m world without probing either
   assert.throws(()=>demoURL(link('1'),'upgrade'));
 });
 
+test('legacy flight links keep campaign slots and pending starts untouched', async t => {
+  let accesses = 0;
+  const storage = {getItem(){accesses++;},removeItem(){accesses++;},setItem(){accesses++;}};
+  temporary(t,'window',{});
+  temporary(t,'localStorage',storage);
+  temporary(t,'sessionStorage',storage);
+  temporary(t,'location',null);
+  for (const query of ['stage=1','stage=2&ship=4','test=low']) {
+    globalThis.location = new URL('file:///STARFALL.html?'+query);
+    const {planet,DEFAULT_WIDTH} = await import('../src/core/world-size.js?'+query);
+    assert.equal(planet.width,DEFAULT_WIDTH);
+    assert.equal(planet.pending,undefined);
+  }
+  assert.equal(accesses,0);
+});
+
 test('walkers can slide along the edge and the rover leaves room for dismount', () => {
   const actor = () => ({ p:new Vector3(96,2,96),v:new Vector3(3,1,4),
     body:{},model:{group:{position:new Vector3()}} });
@@ -85,7 +101,7 @@ test('the actual test-deck reader isolates demo destinations, filming, lab and t
     const target = readTestStart();
     assert.equal(target.stage.id,stage);
     assert.equal(target.ship,0);
-    assert.equal(target.shooting,undefined);
+    assert.equal(target.sourceId,stage);
     assert.equal(target.stage.terra,undefined);
     assert.ok(G.testMode && G.noSave && !G.unlimitedResources && !G.filmMode);
   }
@@ -96,7 +112,18 @@ test('the actual test-deck reader isolates demo destinations, filming, lab and t
   assert.equal(read(''),null);
   assert.equal(read('lab=1'),null);
   assert.equal(read('test=escape&ship=5&film=1&shot=garden').shot,'garden');
-  assert.equal(read('stage=2').shooting,2);
+  for (const query of ['stage=1','stage=2','test=low']) {
+    Object.assign(G,{testMode:false,noSave:false});
+    const target = read(query);
+    assert.equal(target.sourceId,'low');
+    assert.equal(target.stage.id,'repair');
+    assert.equal(target.stage.patched,true);
+    assert.equal(target.ship,0);
+    assert.ok(G.testMode && G.noSave);
+    assert.equal(read(query+'&ship=5').ship,5);
+  }
+  assert.equal(read('stage=3'),null);
+  assert.equal(read('stage=1&test=upgrade&ship=4').sourceId,'low');
   for (let n=1;n<=5;n++) assert.equal(read('test=upgrade&terra='+n).stage.terra,n);
   for (const extra of ['&film=1','&lab=1','&demo=invalid']) {
     assert.equal(read('test=upgrade&terra=1'+extra).stage.terra,undefined);

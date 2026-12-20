@@ -27,7 +27,6 @@ export async function startStage(options) {
   function clearInput() {
     keys.clear();
     mouseId = null;
-    if (run) run.g.pointer = null;
     touch?.clear();
   }
   function dispose() {
@@ -59,7 +58,6 @@ export async function startStage(options) {
     view = await createView(root, g, G);
     if (disposed) { view.dispose(); return; }
     g.scene = view.scene;
-    g.aimCamera = view.camera;
     g.burst = view.burst;
     g.resetFX = view.resetFX;
     hud = createHUD(root, g, view);
@@ -114,19 +112,7 @@ export async function startStage(options) {
     bind(window, 'keyup', input);
     if (!manual) touch = attachTouch(root, g, bind, press);
     const held = { has: code => keys.has(code) || touch?.has(code) };
-    function point(e) {
-      if (e.pointerType !== 'mouse' || g.paused || g.phase !== 'play') return;
-      const rect = root.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      g.pointer = { x: 2*(e.clientX-rect.left)/rect.width-1, y: 1-2*(e.clientY-rect.top)/rect.height };
-    }
-    bind(root, 'pointermove', point);
-    bind(root, 'pointerleave', e => {
-      if (e.target === root && e.pointerType === 'mouse') { g.pointer = null; releaseMouse(e); }
-    });
     bind(root, 'pointerdown', e => {
-      if (e.pointerType !== 'mouse') return;
-      point(e);
       if (!e.button && !g.paused && g.phase === 'play') {
         mouseId = e.pointerId;
         keys.add('Mouse0');

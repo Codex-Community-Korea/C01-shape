@@ -7,8 +7,7 @@ import { terrainU } from '../render/terrainmat.js';
 import { checkpoints, resolveCheckpoint, campView, canRewind, startCheckpoint } from '../game/test-checkpoints.js';
 import { ships, nameOf } from '../orbit/fleet.js';
 import { data as art } from '../orbit/binary.js';
-import { startStage } from '../orbit/stage/index.js';
-import { returnStage } from '../core/test-stages.js';
+import { testSource } from '../core/test-stages.js';
 
 const stageById = id => checkpoints.find(stage => stage.id === id);
 const terraLabels = ['온실 수확', '첫 파종', '혜성 착수', '첫 호흡', '이주 도시'];
@@ -24,19 +23,17 @@ export function readTestStart() {
     G.unlimitedResources = G.filmMode = false;
     return { demo, stage:resolveCheckpoint(sourceId), sourceId, ship:0 };
   }
-  const sourceId = params.get('test');
+  const sourceId = testSource(params);
   let stage = resolveCheckpoint(sourceId);
   if (stage?.id === 'upgrade' && /^[1-5]$/.test(params.get('terra')) &&
       !params.has('demo') && params.get('film') !== '1' && params.get('lab') !== '1' && !globalThis.__sfLab) {
     const terra = Number(params.get('terra'));
     stage = terraStage(terra);
   }
-  const shooting = params.has('stage') && returnStage(params.get('stage'));
-  if (!stage && !shooting) return null;
-  const index = params.get('ship') ?? (shooting ? '0' : null);
+  if (!stage) return null;
+  const index = params.get('ship') ?? (sourceId === 'low' ? '0' : null);
   const ship = /^[0-5]$/.test(index) ? Number(index) : 1;
   G.testMode = G.noSave = true;
-  if (shooting) return { shooting, ship };
   G.unlimitedResources = params.get('resources') === '1';
   G.filmMode = params.get('film') === '1';
   if (G.filmMode) document.body.classList.add('testFilm');
@@ -187,15 +184,8 @@ function exit() {
   location.replace(testURL(null));
 }
 
-// Stage links have no settlement to return to. Avoid allocating the terrain,
-// player, ground renderer and their animation loop only to suspend them.
-export async function startTestStage({ shooting, ship }) {
-  G.mode = 'landing';
-  await startStage({ stage: shooting, shipIndex: ship, test: true, onFinish: exit });
-}
-
 // A demo exposes only its three destinations. Do not construct the full
-// test picker or install film, unlimited-resource or stage-launch shortcuts.
+// test picker or install film and unlimited-resource shortcuts.
 function installDemo(initial, placeWreck) {
   const go = id => location.replace(demoURL(location.href,id));
   const replay = () => go(initial.demo);
@@ -247,7 +237,6 @@ function installDemo(initial, placeWreck) {
     else open();
   },true);
   G.input.allowKeys = () => !busy && !dialog.open && !G.paused && !document.hidden;
-  G.startStage = ({onFinish}) => onFinish(null);
   return {
     demo:true, open, replay, exit:() => go('1'), limit:demoBoundary(G,collides),
     get paused() { return busy || dialog.open; },
@@ -272,28 +261,6 @@ export function installTestDeck(initial, placeWreck) {
   let dialog, bar, busy = false, restoreLock = false;
   if (initial) G.input.allowKeys = () => !busy && !dialog?.open && !G.paused && !document.hidden;
 
-  // The stage owns its canvas and animation loop. Suspend both the surface
-  // and the checkpoint toolbar while the pilot is away from the settlement.
-  G.startStage = async ({ onFinish, ...options }) => {
-    G.mode = 'landing';
-    G.input.enabled = false;
-    G.input.keys.clear();
-    G.input.endFrame();
-    G.audio.quietField?.();
-    if (bar) bar.style.display = 'none';
-    const finish = result => {
-      if (bar) bar.style.removeProperty('display');
-      G.input.enabled = true;
-      onFinish(result);
-    };
-    try {
-      await startStage({ ...options, onFinish: finish });
-    } catch (error) {
-      finish(null);
-      console.error(error);
-      G.ui.toast('슈팅 스테이지를 열지 못했어요.', 'warn');
-    }
-  };
   function sync() {
     for (const root of [dialog, bar]) {
       if (!root) continue;
@@ -397,6 +364,15 @@ export function installTestDeck(initial, placeWreck) {
       G.audio.resume();
       G.audio.setVolumes({ master: G.settings.volume, music: G.settings.music, sfx: G.settings.sfx });
       await startCheckpoint(target, placeWreck);
+      // The lab skip hook may have launched already. In packaged builds
+      // use normal boarding and clean up the liftoff cut before opening flight.
+      if (target.sourceId === 'low' && G.testMode && G.noSave && G.mode === 'play' && !G.rally.flying) {
+        G.rally.launch();
+        if (G.cine.cur?.kind === 'liftoff') {
+          G.cine.skip();
+          G.cine.update(0);
+        }
+      }
     } finally {
       bar.inert = false;
       busy = false;

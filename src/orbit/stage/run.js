@@ -1,4 +1,3 @@
-import {ENERGY_CAP,MISSILE_STOCK} from './capacity.js';
 import { Vector3, Quaternion, MathUtils } from 'three';
 import { initSystems, strike, updateSystems } from '../damage.mjs';
 import { chargeBarrier } from '../kite-barrier.mjs';
@@ -7,7 +6,6 @@ import { spawnAliens } from './aliens.js';
 import { stage1 } from './stage1.js';
 import { stage2, spawnRock } from './stage2.js';
 import { createWeapons } from './weapons.js';
-import { ARRIVAL_TIME } from '../earth-arrival-time.js';
 
 const routes = [null, stage1, stage2];
 const { clamp, damp } = MathUtils;
@@ -30,9 +28,8 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
   const g = {
     stage, shipIndex, trial: { kit }, p: new Vector3(), v: new Vector3(), attitude: new Quaternion(),
     objects: [], roster, sound, score: 0, mult: 1, kills: 0, elapsed: 0, weapon: 0,
-    ammo: MISSILE_STOCK + equipment.ammo, shields: 3 + equipment.shields, energy: ENERGY_CAP, pod: false,
+    ammo: 8 + equipment.ammo, shields: 3 + equipment.shields, energy: 100, pod: false,
     time: 0, t: 0, paused: false, upgraded: false,
-    pointer: null, aimCamera: null, incoming: null, feedback: null,
     add(obj) {
       obj.maxHp = obj.hp;
       g.objects.push(obj);
@@ -54,8 +51,7 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
     hurt(normal, speed = 75, kind = 'rock') {
       if (g.phase !== 'play' || g.protection > 0 || g.time - g.lastStrike < .32) return;
       g.mult = 1;
-      const shield = g.shields > 0, before = g.damage.hull;
-      if (shield) {
+      if (g.shields > 0) {
         chargeBarrier(g, normal);
         g.warn('방어막 충격 흡수', .75);
       } else {
@@ -67,10 +63,8 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
         } else g.warn(g.alarm || '선체 피격', .8);
         if (g.wreck) g.lose('선체 파손');
       }
-      g.feedback = { type: shield ? 'shield' : 'damage', time: g.time, normal: normal.clone().negate(),
-        loss: g.damage.hull - before };
       g.sound('hit', .6);
-      g.burst(g.p, shield ? 0x28f9ef : 0xff7246, .65);
+      g.burst(g.p, g.protection > .64 ? 0x28f9ef : 0xff7246, .65);
     },
     win() {
       if (g.phase !== 'play') return;
@@ -98,7 +92,7 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
     for (const o of g.objects) g.remove(o);
     g.objects.length = 0;
     g.data = {};
-    g.warning = g.boss = g.feedback = g.incoming = null;
+    g.warning = g.boss = null;
   }
   function checkpoint(i) {
     index = i;
@@ -171,7 +165,7 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
     g.v.y = damp(g.v.y, y * scale, 16, dt);
     g.p.x = clamp(g.p.x + g.v.x * dt, -12, 12);
     g.p.y = clamp(g.p.y + g.v.y * dt, -6.4, 6.4);
-    g.energy = Math.min(ENERGY_CAP, g.energy + dt * 9);
+    g.energy = Math.min(100, g.energy + dt * 9);
   }
   function tick(dt, keys) {
     if (g.paused) return;
@@ -181,7 +175,7 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
         clear();
         change(g.stage === 1 ? 'service' : 'ending');
       } else if (g.phase === 'service' && g.phaseTime >= 9) service(0);
-      else if (g.phase === 'ending' && g.phaseTime + 1e-8 >= ARRIVAL_TIME) change('complete');
+      else if (g.phase === 'ending' && g.phaseTime >= 8) change('complete');
       return;
     }
     g.elapsed += dt;
@@ -210,8 +204,8 @@ export function createRun({ stage, shipIndex, levels = {}, kit }, roster, sound)
     if (!Number.isInteger(i) || !route.sections[i]) throw new RangeError('Invalid checkpoint');
     initSystems(g);
     g.shields = 3 + equipment.shields;
-    g.ammo = MISSILE_STOCK + equipment.ammo;
-    g.energy = ENERGY_CAP;
+    g.ammo = 8 + equipment.ammo;
+    g.energy = 100;
     g.pod = false;
     g.weapon = 0;
     g.mult = 1;

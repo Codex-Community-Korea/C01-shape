@@ -109,6 +109,22 @@ const chips = (cost, mult = 1, building = false) => Object.entries(cost).map(([k
   return `<span class="chip ${have >= need ? 'ok' : 'no'}"><img src="${itemIcon(k, 32)}">${ITEMS[k].name} ${stockLabel(have)}/${need}</span>`;
 }).join('');
 
+// A second press confirms only while the player stays on that action.
+// Safari may tap a button without focusing it, so blur alone is insufficient.
+function watchStartConfirmation(button, panel) {
+  const label = button.textContent;
+  const cancel = () => {
+    if (!button.dataset.sure) return;
+    delete button.dataset.sure;
+    button.textContent = label;
+  };
+  const leave = e => { if (!button.contains(e.target)) cancel(); };
+  button.addEventListener('blur', cancel);
+  panel.addEventListener('pointerdown', leave, true);
+  panel.addEventListener('focusin', leave, true);
+  return cancel;
+}
+
 export class UI {
   constructor() {
     this.root = document.getElementById('ui');
@@ -742,6 +758,7 @@ export class UI {
   key(e) {
     const c = e.code;
     if (G.mode === 'title' && !this.overlay) {
+      if (c === 'Escape') this.cancelStart?.();
       this.navigation.title(e);
       return;
     }
@@ -1951,6 +1968,7 @@ export class UI {
       }
       cb('new');
     });
+    this.cancelStart = watchStartConfirmation(nb, t);
     action(menu,'비행 훈련',()=>cb('training'));
     action(menu,'챕터 선택',()=>this.chapterSelect(cb));
     action(utility,'여정 미리보기',()=>this.openJourney());
@@ -2001,7 +2019,9 @@ export class UI {
       this.closeAll(false);
       cb('chapter', i);
     }, classic);
-    this.open('chsel', this.panel('챕터 선택', body, 'chapterWindow'));
+    const panel = this.panel('챕터 선택', body, 'chapterWindow');
+    watchStartConfirmation(classic, panel);
+    this.open('chsel', panel);
   }
   hideTitle() { if (this.titleEl) { this.titleEl.inert=true;this.titleEl.style.pointerEvents='none';this.titleEl.style.transition = 'opacity 1s'; this.titleEl.style.opacity = 0; setTimeout(() => this.titleEl && this.titleEl.remove(), 1000); } }
   ending(kind = 'escape') {

@@ -84,6 +84,8 @@ export function openFieldActions(ui){
   }
 
   add('KeyM',G.routeAtlas?.survey?'주변 지도':'지도');
+  // The board assigns the normal Use button to dismount. F still works on deck.
+  if(!riding&&p.boarding&&!G.buildings.ghost)add('KeyF','이용','캡슐 · 시설 · 루미');
   if(!riding&&!G.buildings.ghost)add('KeyB','건설');
   const farm=walkingFarm();
   if(farm){
@@ -114,6 +116,8 @@ export function openFieldActions(ui){
     ?'빈 땅을 가리킨 뒤 작물을 고르고 심으세요. 자란 작물을 가리키면 수확 버튼이 나타납니다. 전력이 공급되는 온실 32m 안에 밭을 두고 물 추출기를 가동하면 자동으로 재배합니다.'
     :riding||p.boarding
     ?'왼쪽 패드로 조종하고 위로 끝까지 밀어 가속하세요. 멈추려면 제동을 길게 누르세요.'
+    :p.swimming
+    ?'왼쪽 패드로 헤엄치세요. 상승을 길게 누르면 수면으로 올라옵니다. 잠수 버튼이 보이면 길게 눌러 내려가세요.'
     :'왼쪽 패드로 이동하고 위로 끝까지 밀어 달리세요. 배경을 드래그해 둘러보세요. 채광하려면 채광 버튼을 길게 누르세요. 추진팩은 점프를 길게 누르면 작동합니다.';
   body.append(actions,guide);
   ui.open('fieldActions',ui.panel('추가 조작',body,'fieldActions'));

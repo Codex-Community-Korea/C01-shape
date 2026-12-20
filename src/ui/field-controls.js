@@ -79,8 +79,14 @@ export function touchPrompt(text) {
   const riding = G.player.boarding;
   // At ankle depth the suit can launch the board before swimming starts.
   // The pad has no ascent or dive button there.
-  if (text.startsWith('<b>R</b>수상 보드') && !G.player.swimming)
-    return '<b>더보기</b>수상 보드 타기';
+  if (text.startsWith('<b>R</b>수상 보드')) {
+    return '<b>더보기</b>수상 보드 타기' + (G.player.swimming ? '　상승·잠수는 길게' : '');
+  }
+  if (riding && text.startsWith('수상 보드 · ')) {
+    return text.split('　')[0] + '　<b>스틱 위</b>가속　<b>더보기</b>이용';
+  }
+  if (text === '<b>Space</b>수면으로　<b>Z</b>잠수') return '상승 또는 잠수 버튼을 길게 누르세요';
+  if (text === '<b>Z</b>길게 눌러 잠수') return '<b>잠수</b>길게 눌러 내려가기';
   return text.replace(/<b>([^<]+)<\/b>/g, (full, key) => {
     let label = cues[key];
     if (key === 'R') label = riding ? '하차' : G.expedition?.nearby && !G.player.swimming ? '탑승' : '더보기';

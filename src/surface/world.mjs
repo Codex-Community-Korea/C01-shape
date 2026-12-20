@@ -87,6 +87,7 @@ export function createWorld({radio,tune,open,canvas}){
   const ramp=createRamp(boarding.ramp), fill=new HemisphereLight(0xcbdfff,0x904877,.3)
   scene.add(kite.root,crew.pilot,crew.lumi,ramp,fill)
   function reset(saved){
+    scenery.resetShadow()
     launch.reset()
     clearInput()
     work.reset(saved?.economy)
@@ -435,7 +436,7 @@ export function createWorld({radio,tune,open,canvas}){
     const marker=wild?null:guide?.target??local?.target??goal
     pinpoint(camera,ground,p,walking?marker:null,marker?.name??goal?.label??labels[goal?.kind],rig.heading)
   }
-  function render(time,low=false){
+  function render(time,low=false,launching=false){
     const dt=Math.max(0,Math.min(.15,time-previousTime))
     previousTime=time
     // Preserve the horizontal view on narrow screens during a walking approach.
@@ -472,11 +473,16 @@ export function createWorld({radio,tune,open,canvas}){
     base.render(work.economy,time,hour)
     const observing=!work.tracking&&nature.state.range<=6.6&&(!nature.state.observed||nature.state.canGreet)
     scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>work.canMine(r.id)),visible:boarding.phase==='walking'&&!trip.riding&&!observing})
-    outpost.update(work.economy,time,trip.riding?null:target?.id)
+    outpost.update(work.economy,time,trip.riding||observing?null:target?.id)
+    if(!low){
+      const idle=!launching&&!trip.riding&&!height&&!observing&&!work.job&&
+        boarding.phase==='walking'&&p.grounded&&p.speed<.01
+      scenery.updateShadow(time,hour,idle?stamp():null)
+    }
     instruments()
   }
   function liftoff(progress,time,index,low){
-    render(time,low)
+    render(time,low,true)
     ramp.visible=crew.pilot.visible=crew.lumi.visible=false
     scanner.reset()
     outpost.update(work.economy,time,null)

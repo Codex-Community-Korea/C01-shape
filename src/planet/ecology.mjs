@@ -56,9 +56,9 @@ export function createWildlife(scene,ground,radio){
     state.hint=hint(state,riding,grounded)
     return state
   }
-  function render(player,time,dt){
+  function render(player,time,dt,filming=false){
     if(chime)chime.muted=!!radio.muted
-    for(let i=0;i<views.length;i++)views[i].update(state.animals[i],player,time,dt)
+    for(let i=0;i<views.length;i++)views[i].update(state.animals[i],player,time,dt,filming)
   }
   function observe(player,riding=false,water=-Infinity){
     step(player,0,riding,water)

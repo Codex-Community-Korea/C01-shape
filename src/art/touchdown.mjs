@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {delta, random, wrap} from '../planet/terrain.mjs'
 
-// Camera-facing ellipses. The unused Z scale of each quad carries its opacity.
+// Camera-facing ellipses only need a centre, two radii and opacity.
 function dustMaterial() {
   return new T.ShaderMaterial({
     transparent:true, depthWrite:false, fog:true,
@@ -9,10 +9,12 @@ function dustMaterial() {
     vertexShader:`
       #include <fog_pars_vertex>
       varying vec3 puff;
+      attribute vec3 centre;
+      attribute vec3 radiiAlpha;
       void main() {
-        vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
-        mvPosition.xy += position.xy * vec2(instanceMatrix[0].x, instanceMatrix[1].y);
-        puff = vec3(position.xy, instanceMatrix[2].z);
+        vec4 mvPosition = modelViewMatrix * vec4(centre,1.);
+        mvPosition.xy += position.xy * radiiAlpha.xy;
+        puff = vec3(position.xy, radiiAlpha.z);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -46,19 +48,20 @@ function sole() {
 }
 
 export function createDust(scene,ground) {
-  function batch(geometry,material,capacity) {
-    const mesh = new T.InstancedMesh(geometry,material,capacity)
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    mesh.frustumCulled = false
-    scene.add(mesh)
-    return mesh
-  }
   const pool = Array.from({length:96},()=>({}))
-  const dust = batch(new T.PlaneGeometry(2,2),dustMaterial(),pool.length)
-  const tracks = batch(sole(),new T.MeshBasicMaterial({
+  const quads = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2))
+  const puffs = new T.InstancedInterleavedBuffer(new Float32Array(pool.length*6),6)
+  puffs.setUsage(T.DynamicDrawUsage)
+  quads.setAttribute('centre',new T.InterleavedBufferAttribute(puffs,3,0))
+  quads.setAttribute('radiiAlpha',new T.InterleavedBufferAttribute(puffs,3,3))
+  const dust = new T.Mesh(quads,dustMaterial())
+  const tracks = new T.InstancedMesh(sole(),new T.MeshBasicMaterial({
     color:0x552621, transparent:true, opacity:.56, depthWrite:false,
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1
   }),64)
+  tracks.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  tracks.frustumCulled = dust.frustumCulled = false
+  scene.add(dust,tracks)
   dust.renderOrder = 1
   const matrix = new T.Matrix4()
   const floor = (x,z) => ground.height(wrap(x),wrap(z))
@@ -67,7 +70,8 @@ export function createDust(scene,ground) {
   function reset() {
     rng = random(1404)
     last = altitude = prevX = prevZ = undefined
-    live = slot = dust.count = tracks.count = 0
+    live = slot = quads.instanceCount = tracks.count = 0
+    tracks.instanceMatrix.clearUpdateRanges()
     dust.visible = tracks.visible = false
     side = -1
   }
@@ -101,6 +105,8 @@ export function createDust(scene,ground) {
     const back = (floor(fx-.15*s,fz+.15*c)-floor(fx+.15*s,fz-.15*c))/.3
     matrix.set(c,0,-s,fx, across,1,back,y+.012, s,0,c,fz, 0,0,0,1)
     tracks.setMatrixAt(slot,matrix)
+    // A new footprint usually changes just one of the 64 stored transforms.
+    tracks.instanceMatrix.addUpdateRange(slot*16,16)
     slot = (slot+1)%tracks.instanceMatrix.count
     tracks.count = Math.min(tracks.count+1,tracks.instanceMatrix.count)
     tracks.visible = true
@@ -139,6 +145,7 @@ export function createDust(scene,ground) {
       if (Math.abs(a[i]-x)>144 || Math.abs(a[i+2]-z)>144) {
         a[i] = x+delta(a[i]-x)
         a[i+2] = z+delta(a[i+2]-z)
+        tracks.instanceMatrix.addUpdateRange(i,3)
         tracks.instanceMatrix.needsUpdate = true
       }
     }
@@ -168,13 +175,21 @@ export function createDust(scene,ground) {
       }
       const u = t*(2-t), size = p.size*(.32+.86*u)
       const px = x+delta(p.x+p.dx*u-x), pz = z+delta(p.z+p.dz*u-z)
-      matrix.makeScale(size,size*.56,p.alpha*(1-t*t))
-      matrix.setPosition(px,floor(px,pz)+size*(.19+.28*t),pz)
-      dust.setMatrixAt(i++,matrix)
+      const k=i++*6, a=puffs.array
+      a[k]=px
+      a[k+1]=floor(px,pz)+size*(.19+.28*t)
+      a[k+2]=pz
+      a[k+3]=size
+      a[k+4]=size*.56
+      a[k+5]=p.alpha*(1-t*t)
     }
-    dust.count = live
+    quads.instanceCount = live
     dust.visible = live>0
-    if (live) dust.instanceMatrix.needsUpdate = true
+    if (live) {
+      puffs.clearUpdateRanges()
+      puffs.addUpdateRange(0,live*6)
+      puffs.needsUpdate = true
+    }
   }
 
   reset()

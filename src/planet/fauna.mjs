@@ -10,8 +10,8 @@ export function createGrazer(scene,ground,key='red'){
   pivot.scale.setScalar(key==='horn'?.79:.82)
   pivot.visible=false
   scene.add(pivot)
-  let animal,unfold=0,last=-Infinity
-  function update(state,player,time,dt){
+  let animal,far,unfold=0
+  function update(state,player,time,dt,filming=false){
     const visible=pivot.visible
     pivot.visible=!!state.anchor&&state.range<46
     if(!pivot.visible){unfold=0;return}
@@ -28,8 +28,21 @@ export function createGrazer(scene,ground,key='red'){
     const {x,z}=state.anchor
     const dx=delta(x-player.x),dz=delta(z-player.z)
     pivot.position.set(player.x+dx,ground.height(x,z),player.z+dz)
-    if(state.range>14&&visible&&time>=last&&time-last<.12)return
-    last=time
+    // Hysteresis prevents flicker at the boundary. The director can zoom in
+    // from any range, so retain the full rig for all filming shots.
+    const coarse=!filming&&state.range>(far?.visible&&visible?14:16)
+    animal.root.visible=!coarse
+    if(coarse&&!far){
+      far=animal.distant()
+      pivot.add(far)
+    }
+    if(far)far.visible=coarse
+    if(coarse){
+      far.scale.y=1+.017*Math.sin(2.5*time)
+      pivot.rotation.y=-.46
+      unfold=0
+      return
+    }
     const facing=state.range<=7?Math.atan2(-dx,-dz)+.39:-.46
     const diff=facing-pivot.rotation.y
     pivot.rotation.y=visible?pivot.rotation.y+Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-6*dt)):facing
@@ -46,7 +59,7 @@ export function createGrazer(scene,ground,key='red'){
     })
     resources.forEach(r=>r.dispose())
     pivot.clear()
-    animal=null
+    animal=far=null
   }
   return {update,dispose}
 }

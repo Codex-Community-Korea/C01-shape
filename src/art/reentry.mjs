@@ -219,7 +219,7 @@ function fragments(group,rand){
       const age=(time/p.lifetime+p.offset)%1
       const emit=age*p.lifetime
       const glow=(1-age)**2
-      for(const j of [0,1]){
+      for(let j=0;j<2;j++){
         const a=emit+j*.043
         const k=i*2+j
         xyz.setXYZ(k,p.x+p.vx*a,p.y+p.vy*a-1.8*a*a,p.z+p.vz*a)
@@ -233,10 +233,19 @@ function fragments(group,rand){
         debris.setMatrixAt(n++,item.matrix)
       }
     }
-    geo.setDrawRange(0,(low?104:count)*2)
+    const active=(low?104:count)*2
+    geo.setDrawRange(0,active)
     sparks.material.opacity=heat
+    xyz.clearUpdateRanges()
+    rgb.clearUpdateRanges()
+    if(low){
+      xyz.addUpdateRange(0,active*3)
+      rgb.addUpdateRange(0,active*3)
+    }
     xyz.needsUpdate=rgb.needsUpdate=true
     debris.count=n
+    debris.instanceMatrix.clearUpdateRanges()
+    if(low)debris.instanceMatrix.addUpdateRange(0,16*n)
     debris.instanceMatrix.needsUpdate=true
   }
 }
@@ -246,7 +255,9 @@ export function createReentry(scene,camera,kite){
   const sky=scene.getObjectByName('Mars · sunrise')
   let seed=8421
   const rand=()=>((seed=Math.imul(seed,22695477)+1>>>0)/4294967296)
-  const grains=new T.DataTexture(Uint8Array.from({length:256*256*4},()=>rand()*256),256,256)
+  const pixels=new Uint8Array(256*256*4)
+  for(let i=0;i<pixels.length;i++)pixels[i]=rand()*256
+  const grains=new T.DataTexture(pixels,256,256)
   grains.wrapS=grains.wrapT=T.RepeatWrapping
   grains.minFilter=grains.magFilter=T.LinearFilter
   grains.needsUpdate=true
@@ -260,6 +271,7 @@ export function createReentry(scene,camera,kite){
   scene.add(air)
   pivot.add(entry)
   const original=new T.Vector3(),orientation=new T.Quaternion()
+  const damage={time:0,repaired:false,gear:0,thrust:0}
   let prior=true,last=0
   function render(progress,time,low=false){
     if(!entry.visible){
@@ -291,7 +303,9 @@ export function createReentry(scene,camera,kite){
     pivot.position.set((x-cx)*height*ratio,(cy-y)*height,camera.position.z-depth)
     uniforms.frame.value.set(t,ratio,heat,time)
     plasma.intensity=heat*32
-    kite.update({time,repaired:false,gear:0,thrust:.042+.89*recover+.11*hot})
+    damage.time=time
+    damage.thrust=.042+.89*recover+.11*hot
+    kite.update(damage)
     updateFragments(time,heat,low)
   }
   function reset(){

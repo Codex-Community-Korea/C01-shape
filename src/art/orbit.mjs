@@ -16,19 +16,29 @@ function makeAtlas() {
   }
   const count = size * size
   const bytes = new Uint8ClampedArray(4 * count)
-  const relief = new Float32Array(2 * count)
+  // Keep a single scanline of relief. Preserve the summation order and the
+  // seeded lattice sequence so the resulting atlas stays byte-identical.
+  const relief = new Float32Array(2 * size)
   const fade = x => x * x * (3 - 2 * x)
+  const layers = []
   for (let grid = 8, gain = 0.55; grid <= 256; grid *= 2, gain *= 0.58) {
-    const field = Float32Array.from({ length: grid * grid * 2 }, () => random() - 0.5)
+    const field = new Float32Array(grid * grid * 2)
+    for (let i = 0; i < field.length; i++) field[i] = random() - 0.5
     const spacing = size / grid
-    for (let y = 0; y < size; y++) {
+    const blend = new Float64Array(spacing)
+    for (let x = 0; x < spacing; x++) blend[x] = fade(x / spacing)
+    layers.push({field, spacing, grid, gain, blend})
+  }
+  for (let y = 0; y < size; y++) {
+    relief.fill(0)
+    for (const {field, spacing, grid, gain, blend} of layers) {
       const row = Math.floor(y / spacing)
       const bottom = grid * row, top = grid * ((row + 1) % grid)
-      const v = fade(y / spacing - row)
-      let k = y * size * 2
+      const v = blend[y % spacing]
+      let k = 0
       for (let x = 0; x < size; x++) {
         const a = Math.floor(x / spacing), b = (a + 1) % grid
-        const u = fade(x / spacing - a)
+        const u = blend[x % spacing]
         for (let j = 0; j < 2; j++) {
           const lo = (1 - u) * field[(bottom + a) * 2 + j] + u * field[(bottom + b) * 2 + j]
           const hi = (1 - u) * field[(top + a) * 2 + j] + u * field[(top + b) * 2 + j]
@@ -36,12 +46,12 @@ function makeAtlas() {
         }
       }
     }
-  }
-  for (let i = 0; i < count; i++) {
-    bytes[i * 4] = 128 + relief[i * 2] * 275
-    bytes[i * 4 + 1] = 128 + relief[i * 2 + 1] * 275
-    bytes[i * 4 + 2] = 128
-    bytes[i * 4 + 3] = random() * 255
+    for (let x = 0, i = 4 * y * size; x < size; x++, i += 4) {
+      bytes[i] = 128 + relief[x * 2] * 275
+      bytes[i + 1] = 128 + relief[x * 2 + 1] * 275
+      bytes[i + 2] = 128
+      bytes[i + 3] = random() * 255
+    }
   }
   for (let i = 0; i < 460; i++) {
     const cx = Math.floor(random() * size), cy = Math.floor(random() * size)

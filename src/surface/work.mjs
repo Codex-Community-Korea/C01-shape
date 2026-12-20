@@ -38,6 +38,12 @@ function describe(item,d){
 }
 export function chooseTarget(e,p,ramp,tracking){
   const nearRamp=distance(p,ramp)<=reach
+  // The polar survey needs a real ice sample even before the ship is repaired.
+  if(!e.repaired){
+    const ice=byId.get('ice-10')
+    const d=ice?distance(p,ice):Infinity
+    if(d<=reach&&!e.depleted.includes(ice.id))return describe(ice,d)
+  }
   if(!e.repaired&&affordable(e,'repair'))return {...ramp,id:'repair',label:'기체 수리',near:nearRamp}
   const next=e.repaired?tracking:'repair'
   if(e.repaired&&next&&affordable(e,next)){

@@ -13,11 +13,17 @@ function randomSource(){
 
 // Tileable turbulence shared by the high clouds, coastlines, dust and ocean.
 function weather(rand){
-  const size=256, field=new Float32Array(size*size), pixels=new Uint8Array(size*size*4)
+  const size=256,field=new Float32Array(size),pixels=new Uint8Array(size*size*4)
+  const layers=[]
   for(let n=4;n<=size;n*=2){
-    const a=Float32Array.from({length:n*n},()=>rand()-.5)
+    const a=new Float32Array(n*n)
+    for(let i=0;i<a.length;i++)a[i]=rand()-.5
     const weight=.77*Math.pow(4/n,.63)
-    for(let y=0;y<size;y++){
+    layers.push({a,n,weight})
+  }
+  for(let y=0;y<size;y++){
+    field.fill(0)
+    for(const {n,a,weight} of layers){
       const v=y*n/size,j=Math.floor(v),b=(j+1)%n
       const s=(v-j)**2*(3-2*(v-j))
       for(let x=0;x<size;x++){
@@ -25,15 +31,16 @@ function weather(rand){
         const t=(u-i)**2*(3-2*(u-i))
         const lo=a[j*n+i]*(1-t)+a[j*n+k]*t
         const hi=a[b*n+i]*(1-t)+a[b*n+k]*t
-        field[y*size+x]+=weight*(lo+(hi-lo)*s)
+        field[x]+=weight*(lo+(hi-lo)*s)
       }
     }
-  }
-  for(let i=0;i<field.length;i++){
-    pixels[4*i]=255*clamp(.5+field[i])
-    pixels[4*i+1]=255*clamp(.5+field[(i+21707)%field.length])
-    pixels[4*i+2]=255*rand()
-    pixels[4*i+3]=255
+    // Write the offset green channel at its destination as each row arrives.
+    for(let x=0,i=y*size;x<size;x++,i++){
+      pixels[4*i]=255*clamp(.5+field[x])
+      pixels[4*((i-21707)&(size*size-1))+1]=pixels[4*i]
+      pixels[4*i+2]=255*rand()
+      pixels[4*i+3]=255
+    }
   }
   const map=new T.DataTexture(pixels,size,size)
   map.wrapS=map.wrapT=T.RepeatWrapping
@@ -140,7 +147,7 @@ function panorama(map){
   return mesh
 }
 
-// One draw per gate. The two amber wing marks rotate with the actual scoring bank.
+// The two amber wing marks rotate with the actual scoring bank.
 function hoop(){
   const xyz=[],rgba=[],indices=[]
   function band(a,b,start,span,steps,color,alpha=1,outer=alpha){
@@ -174,6 +181,101 @@ function hoop(){
   geo.setAttribute('color',new T.Float32BufferAttribute(rgba,4))
   geo.setIndex(indices)
   return geo
+}
+
+// Render from the most distant marker to the nearest for alpha compositing.
+// Only crossing a marker, changing course or switching radius changes the batch.
+function courseMarkers(scene){
+  const geometry=hoop(),opacity=[1,.56,.33,.18,.11]
+  const alpha=new T.InstancedBufferAttribute(new Float32Array(opacity.length),1)
+  geometry.setAttribute('gateOpacity',alpha)
+  const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float gateOpacity;\n'+shader.vertexShader.replace(
+      '#include <color_vertex>','#include <color_vertex>\nvColor.a *= gateOpacity;')
+  }
+  const markers=new T.InstancedMesh(geometry,material,opacity.length)
+  markers.frustumCulled=false
+  markers.renderOrder=6
+  scene.add(markers)
+  let source,first,radius
+  const matrix=new T.Matrix4()
+  return (race,eyeZ)=>{
+    const {gates,next}=race
+    const end=Math.min(next+opacity.length,gates.length)
+    let start=next
+    while(start<end&&gates[start].z>=eyeZ)start++
+    if(source===gates&&first===next&&radius===race.radius&&markers.count===end-start)return
+    source=gates
+    first=next
+    radius=race.radius
+    markers.count=0
+    for(let i=end-1;i>=start;i--){
+      const g=gates[i],c=Math.cos(g.bank)*radius,s=Math.sin(g.bank)*radius
+      matrix.set(c,-s,0,g.x,s,c,0,g.y,0,0,radius,g.z,0,0,0,1)
+      alpha.setX(markers.count,opacity[i-next])
+      markers.setMatrixAt(markers.count++,matrix)
+    }
+    markers.visible=markers.count>0
+    markers.instanceMatrix.needsUpdate=alpha.needsUpdate=true
+  }
+}
+
+// The four nozzles share one lathed profile at different radii. Their original
+// controllers still supply ignition, plume width and length for each hull.
+function flightModel(index){
+  const model=createCraft(index),bank=model.root.getObjectByName('bank')
+  const jets=bank?.children.filter(part=>part.name==='exhaust')
+  if(!jets?.length||!jets.every(part=>part.geometry.type==='LatheGeometry'&&part.material===jets[0].material))
+    return model
+  const first=jets[0]
+  const batch=new T.InstancedMesh(first.geometry,first.material,jets.length)
+  batch.frustumCulled=false
+  const radii=jets.map(jet=>jet.geometry.parameters.points[0].x/first.geometry.parameters.points[0].x)
+  for(const jet of jets){
+    bank.remove(jet)
+    if(jet.geometry!==first.geometry){
+      jet.geometry.dispose()
+      jet.geometry=first.geometry
+    }
+  }
+  bank.add(batch)
+  const matrix=new T.Matrix4()
+  let width,length
+  function update(pose){
+    model.update(pose)
+    batch.visible=first.visible
+    if(!batch.visible||width===first.scale.x&&length===first.scale.z)return
+    width=first.scale.x
+    length=first.scale.z
+    for(let i=0;i<jets.length;i++){
+      const r=width*radii[i]
+      matrix.makeScale(r,r,length).setPosition(jets[i].position)
+      batch.setMatrixAt(i,matrix)
+    }
+    batch.instanceMatrix.needsUpdate=true
+  }
+  return {root:model.root,update,dispose(){batch.dispose();model.dispose()}}
+}
+
+// Three clears updateRanges after a transfer. Keep one reusable descriptor per
+// buffer, covering only the packed prefix which is actually drawn this frame.
+const prefixes=new WeakMap()
+function limitUpload(attribute,n){
+  if(!attribute||!n)return
+  let range=prefixes.get(attribute)
+  if(!range){
+    range={start:0,count:0}
+    prefixes.set(attribute,range)
+  }
+  range.count=n*attribute.itemSize
+  attribute.clearUpdateRanges()
+  attribute.updateRanges.push(range)
+}
+function activeRange(attribute,n){
+  if(!n)return
+  limitUpload(attribute,n)
+  attribute.needsUpdate=true
 }
 
 function asteroid(rand){
@@ -221,7 +323,7 @@ function burst(rand){
       if(low&&count===44)break
     }
     pieces.count=count
-    pieces.instanceMatrix.needsUpdate=true
+    activeRange(pieces.instanceMatrix,count)
   }
   return {pieces,update}
 }
@@ -301,9 +403,9 @@ function interception(scene){
     }
     for(const item of batches){
       item.visible=item.count>0
-      if(item.visible)item.instanceMatrix.needsUpdate=true
+      if(item.visible)activeRange(item.instanceMatrix,item.count)
     }
-    if(brackets.visible)brackets.instanceColor.needsUpdate=true
+    if(brackets.visible)activeRange(brackets.instanceColor,brackets.count)
     const hit=r.lastImpact
     const age=hit?r.elapsed-hit.at:Infinity
     flash.visible=!r.result&&age>=0&&age<.24
@@ -317,6 +419,39 @@ function interception(scene){
   return update
 }
 
+// Each pair of vertices keeps the same random offset throughout the race.
+// Animate that fixed field with a uniform instead of rebuilding 216 positions.
+function slipstream(rand){
+  const traces=new T.BufferGeometry(),points=new T.BufferAttribute(new Float32Array(108*6),3)
+  for(let i=0;i<points.count;i+=2){
+    const angle=rand()*tau,r=11+rand()*31
+    points.setXYZ(i,r*Math.cos(angle),r*Math.sin(angle),rand()*122)
+    points.copyAt(i+1,points,i)
+  }
+  traces.setAttribute('position',points)
+  const origin=new T.Vector3(),flow=new T.Vector2()
+  const material=new T.LineBasicMaterial({color:0xb6eaff,transparent:true,depthWrite:false})
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.traceOrigin={value:origin}
+    shader.uniforms.traceFlow={value:flow}
+    shader.vertexShader='uniform vec3 traceOrigin;\nuniform vec2 traceFlow;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        float depth = mod(position.z + traceFlow.x, 122.);
+        vec3 transformed = traceOrigin + vec3(position.xy, -depth);
+        transformed.z += float(gl_VertexID % 2) * traceFlow.y;
+      `)
+  }
+  const lines=new T.LineSegments(traces,material)
+  lines.frustumCulled=false
+  return {lines,update(ship,speed){
+    lines.visible=speed>.09
+    if(!lines.visible)return
+    material.opacity=speed*(ship.boosting?.56:.28)
+    origin.copy(ship)
+    flow.set(ship.z%122,speed*(ship.boosting?11:4))
+  }}
+}
+
 export function createOrbit(){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.1,1700),rand=randomSource()
   const map=weather(rand), sky=panorama(map)
@@ -324,32 +459,22 @@ export function createOrbit(){
   sun.position.set(13,8,7)
   fill.position.set(-5,3,-7)
   const ambient=new T.HemisphereLight(0xd8e7ff,0xf18055,1.32)
-  const rings=[],geometry=hoop(),opacity=[1,.56,.33,.18,.11]
-  for(let i=0;i<5;i++){
-    const gate=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}))
-    gate.renderOrder=6-i
-    rings.push(gate)
-    scene.add(gate)
-  }
+  const markers=courseMarkers(scene)
   const boulders=new T.InstancedMesh(asteroid(rand),new T.MeshLambertMaterial({vertexColors:true,flatShading:true}),64)
   boulders.frustumCulled=false
+  boulders.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const dummy=new T.Object3D()
   const effect=burst(rand)
   const aiming=interception(scene)
   const sectors=createSectors(scene)
-  const traces=new T.BufferGeometry(),points=new T.BufferAttribute(new Float32Array(108*6),3)
-  traces.setAttribute('position',points)
-  const streaks=new T.LineSegments(traces,new T.LineBasicMaterial({color:0xb6eaff,transparent:true,depthWrite:false}))
-  streaks.frustumCulled=false
-  const distribution=Array.from({length:108},()=>{
-    const angle=rand()*tau,r=11+rand()*31
-    return [r*Math.cos(angle),r*Math.sin(angle),rand()*122]
-  })
-  scene.add(sky,ambient,sun,fill,boulders,streaks,effect.pieces)
-  let model,index,previous,hits,lastImpact,ascent
+  const layers=scene.getObjectByName('sectors')
+  const streaks=slipstream(rand)
+  scene.add(sky,ambient,sun,fill,boulders,streaks.lines,effect.pieces)
+  let model,index,previous,hits,lastImpact,ascent,aspect
   const waterline=new T.Vector3(),lightRay=new T.Vector3(),inverse=new T.Quaternion()
+  const pose={speed:0,boosting:false,bank:0}
   function render(flight,time,low,arrival=0){
-    const race=flight.race,{ship:s,gates,rocks,next,distance,lastGate}=race
+    const race=flight.race,{ship:s,rocks,distance,lastGate}=race
     if(previous!==race){
       ascent?.dispose()
       ascent=createAscent(scene,race)
@@ -364,7 +489,7 @@ export function createOrbit(){
     if(s.index!==index){
       model?.dispose()
       index=s.index
-      model=createCraft(index)
+      model=flightModel(index)
       scene.add(model.root)
     }
     const travel=clamp(-s.z/distance),speed=clamp(s.speed/335)*(1-arrival)
@@ -377,20 +502,32 @@ export function createOrbit(){
     const bob=.064*Math.sin(time*5)+.32*Math.sin(splash*tau)*Math.exp(-2.5*splash)
     model.root.position.set(s.x,s.y+bob,s.z)
     model.root.rotation.set(.028+.14*arrival*(1-splash),-s.bearing*fade,0,'YXZ')
-    model.update({speed:s.speed*(1-arrival),boosting:s.boosting&&!arrival,bank:roll})
+    pose.speed=s.speed*(1-arrival)
+    pose.boosting=s.boosting&&!arrival
+    pose.bank=roll
+    model.update(pose)
     const yaw=s.course*fade,back=(12.6+arrival*3)*Math.max(1,.84/camera.aspect)
     const high=back*(.27+arrival*.04)
     const pitch=.108+arrival*.062
     camera.position.set(s.x-back*Math.sin(yaw),s.y+high,s.z+back*Math.cos(yaw))
     camera.rotation.set(-pitch,-yaw,s.bank*.062*fade+.042*impact*Math.sin(time*49),'YXZ')
-    camera.fov=50+speed*8+(s.boosting?4:0)*fade
-    camera.updateProjectionMatrix()
+    const fov=50+speed*8+(s.boosting?4:0)*fade
+    if(camera.fov!==fov||camera.aspect!==aspect){
+      camera.fov=fov
+      aspect=camera.aspect
+      camera.updateProjectionMatrix()
+    }
     const lens=Math.tan(camera.fov*Math.PI/360)
     sky.material.uniforms.view.value.set(lens*camera.aspect,lens,yaw,pitch)
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
     ascent.update(race)
     sectors.update(race,time,low)
+    if(layers?.visible)for(const batch of layers.children){
+      if(!batch.visible||!batch.isInstancedMesh)continue
+      limitUpload(batch.instanceMatrix,batch.count)
+      limitUpload(batch.instanceColor,batch.count)
+    }
     const haze=distance===5160?1-T.MathUtils.smoothstep(-s.z,140,1090):0
     // Match the sun vector in ascent.mjs until its haze clears. Project it
     // through the rolled camera, then drift toward the orbital sun.
@@ -401,15 +538,7 @@ export function createOrbit(){
       T.MathUtils.lerp(-lightRay.y/lightRay.z-pitch,.135,mix))
     sky.material.uniforms.water.value.set(high+altitude,back,impact,haze)
     ambient.intensity=1.41+pulse*1.48+arrival
-    for(let i=0;i<rings.length;i++){
-      const gate=gates[next+i],ring=rings[i]
-      ring.visible=!!gate&&gate.z<s.z+back
-      if(!ring.visible)continue
-      ring.position.copy(gate)
-      ring.rotation.z=gate.bank
-      ring.scale.setScalar(race.radius)
-      ring.material.opacity=opacity[i]
-    }
+    markers(race,s.z+back)
     let count=0
     for(let i=0;i<rocks.length;i++){
       const rock=rocks[i]
@@ -422,7 +551,7 @@ export function createOrbit(){
       boulders.setMatrixAt(count++,dummy.matrix)
     }
     boulders.count=count
-    boulders.instanceMatrix.needsUpdate=true
+    activeRange(boulders.instanceMatrix,count)
     aiming(race,camera)
     if(arrival>0){
       waterline.set(s.x,s.y-altitude,s.z)
@@ -431,17 +560,7 @@ export function createOrbit(){
       const hit=race.lastImpact
       effect.update(hit,hit?(race.elapsed-hit.at)*2.75:0,false,low)
     }
-    streaks.visible=speed>.09
-    if(streaks.visible){
-      streaks.material.opacity=speed*(s.boosting?.56:.28)
-      let j=0
-      for(const [dx,dy,dz] of distribution){
-        const z=s.z-(dz+s.z%122+122)%122
-        points.setXYZ(j++,s.x+dx,s.y+dy,z)
-        points.setXYZ(j++,s.x+dx,s.y+dy,z+speed*(s.boosting?11:4))
-      }
-      points.needsUpdate=true
-    }
+    streaks.update(s,speed)
   }
   function dispose(){
     model?.dispose()

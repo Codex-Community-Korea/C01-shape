@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {addTerrain} from './terrain-chunks.mjs'
 import {createGeology} from './geology.mjs'
 import {crystalMaterial} from './minerals.mjs'
 import {createTracks} from './tracks.mjs'
@@ -53,6 +54,28 @@ export function createScenery(scene, ground) {
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.normalBias=.028
   key.shadow.bias=-.00035
+
+  // The sun barely moves during four idle frames. Reuse its last full-resolution
+  // depth map between changes. A null revision keeps live actors and filming exact.
+  const shadowCenter=new T.Vector3()
+  let shadowTime=-Infinity, shadowHour=0, shadowRevision, wasLit=false
+  function updateShadow(time,hour,revision){
+    const lit=key.intensity>0
+    const shadow=key.shadow
+    shadow.autoUpdate=false
+    if(!shadow.map || (lit && (
+      !wasLit || revision==null || shadowRevision!==revision ||
+      time<shadowTime || time-shadowTime>=1/15-1e-6 ||
+      Math.abs(hour-shadowHour)>.01 || shadowCenter.distanceToSquared(key.target.position)>.0025
+    ))){
+      shadow.needsUpdate=true
+      shadowTime=time
+      shadowHour=hour
+      shadowRevision=revision
+      shadowCenter.copy(key.target.position)
+    }
+    wasLit=lit
+  }
   const fill = new T.HemisphereLight(0xffefe5,0xcf745a)
   const fog = new T.FogExp2(0xffffff,.016)
   const previousFog = scene.fog
@@ -96,7 +119,7 @@ export function createScenery(scene, ground) {
     `)
   }
   const tile=new T.Group()
-  tile.add(new T.Mesh(land,surface))
+  addTerrain(tile,land,surface)
   const matrix = new T.Object3D()
   function scatter(geometry, material, poses) {
     const mesh = new T.InstancedMesh(geometry,material,poses.length)
@@ -192,7 +215,7 @@ export function createScenery(scene, ground) {
     fog.density=density
     habitats.update(camera,player,time,{day,horizon,zenith:uniforms.zenith.value,fill,fog},anchor)
   }
-  return {update, dispose(){
+  return {update, updateShadow, resetShadow(){wasLit=false}, dispose(){
     habitats.dispose()
     tracks.dispose()
     scene.remove(root,sky,key,key.target,fill)

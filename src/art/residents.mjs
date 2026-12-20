@@ -27,12 +27,12 @@ function schedule(hab,solar,dome){
 function uniforms(scene,ground){
   const fabric=new T.MeshStandardMaterial({roughness:.61})
   const lamps=new T.MeshBasicMaterial({toneMapped:false})
+  const positions=roles.map(()=>new T.Vector3())
   function batch(geo,material,capacity){
     const mesh=new T.InstancedMesh(geo,material,capacity)
     mesh.name='Settlement · crew'
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.castShadow=mesh.receiveShadow=material===fabric
-    mesh.frustumCulled=false
     mesh.count=0
     mesh.visible=false
     scene.add(mesh)
@@ -42,25 +42,31 @@ function uniforms(scene,ground){
   const oval=batch(sphere,fabric,48), block=batch(cube,fabric,75), lamp=batch(cube,lamps,12)
   const batches=[oval,block,lamp]
   let roster=-1, evening=false, repaint=true
-  const m=new T.Matrix4(), base=new T.Matrix4(), tint=new T.Color()
-  function part(mesh,color,x,y,z,w,h,d,tilt=0){
-    const s=Math.sin(tilt), c=Math.cos(tilt)
-    m.set(w,0,0,x, 0,h*c,-d*s,y, 0,h*s,d*c,z, 0,0,0,1)
-    mesh.setMatrixAt(mesh.count,m.premultiply(base))
+  const tint=new T.Color()
+  let px,py,pz,cosYaw,sinYaw
+  // Compose yaw and pitch directly in the instance buffer. Torso, boots
+  // and helmet need no per-part trigonometry or general matrix product.
+  function part(mesh,color,x,y,z,w,h,d,s=0,c=1){
+    const a=mesh.instanceMatrix.array,i=mesh.count*16
+    a[i]=cosYaw*w; a[i+1]=0; a[i+2]=-sinYaw*w; a[i+3]=0
+    a[i+4]=sinYaw*h*s; a[i+5]=h*c; a[i+6]=cosYaw*h*s; a[i+7]=0
+    a[i+8]=sinYaw*d*c; a[i+9]=-d*s; a[i+10]=cosYaw*d*c; a[i+11]=0
+    a[i+12]=px+cosYaw*x+sinYaw*z; a[i+13]=py+y; a[i+14]=pz-sinYaw*x+cosYaw*z; a[i+15]=1
     if(repaint)mesh.setColorAt(mesh.count,tint.setHex(color))
     mesh.count++
   }
   const bone=(color,x,y,z,endY,endZ,w)=>{
-    const dy=endY-y,dz=endZ-z
-    part(block,color,x,(endY+y)/2,(endZ+z)/2,w,Math.hypot(dy,dz)+.018,w,Math.atan2(dz,dy))
+    const dy=endY-y,dz=endZ-z,len=Math.hypot(dy,dz)
+    part(block,color,x,(endY+y)/2,(endZ+z)/2,w,len+.018,w,len?dz/len:0,len?dy/len:1)
   }
   const white=0xe8e7dc, black=0x18283d, rubber=0x283441, glow=0x8afff7
   function suit(c,time,night){
     const trim=c.role.trim, swing=Math.sin(c.phase)*c.gait
     const wave=c.greet>0?Math.sin(Math.PI*c.greet/1.68):0
     const task=c.wait>0&&!night?1-wave:0
-    const groundY=ground.height(c.x,c.z)
-    base.makeRotationY(c.facing).setPosition(c.x,groundY,c.z)
+    px=c.x; pz=c.z; py=ground.height(px,pz)
+    cosYaw=Math.cos(c.facing); sinYaw=Math.sin(c.facing)
+    positions[c.index].set(px,py+.8,pz)
     const hips=.657+Math.abs(swing)*.037
     const y=hips+Math.sin(2.6*time+c.index)*.008
     part(oval,black,0,hips,0,.198,.115,.14)
@@ -81,8 +87,7 @@ function uniforms(scene,ground){
       part(oval,trim,.219*side,y+.635,0,.048,.098,.094)
       const x=.104*side, z=side*.215*swing
       const lift=Math.max(0,side*Math.cos(c.phase))*c.gait
-      const toe=ground.height(c.x+x*Math.cos(c.facing)+z*Math.sin(c.facing),
-        c.z-x*Math.sin(c.facing)+z*Math.cos(c.facing))-groundY+.104*lift
+      const toe=ground.height(px+x*cosYaw+z*sinYaw,pz-x*sinYaw+z*cosYaw)-py+.104*lift
       const kneeY=(hips+toe)*.5+.025, kneeZ=z*.51+.047+lift*.087
       bone(black,x,hips-.01,0,kneeY,kneeZ,.141)
       bone(white,x,kneeY,kneeZ,toe+.113,z,.144)
@@ -107,6 +112,12 @@ function uniforms(scene,ground){
     for(const b of batches){
       b.visible=b.count>0
       if(!b.visible)continue
+      // Keep the initial sort centres but fit the radius to the current route.
+      // A 1.18 m margin covers helmet, foot lift and the greeting gesture.
+      if(!b.boundingSphere)b.computeBoundingSphere()
+      let reach=0
+      for(const c of staff)reach=Math.max(reach,b.boundingSphere.center.distanceToSquared(positions[c.index]))
+      b.boundingSphere.radius=Math.sqrt(reach)+1.18
       b.instanceMatrix.needsUpdate=true
       if(repaint)b.instanceColor.needsUpdate=true
     }

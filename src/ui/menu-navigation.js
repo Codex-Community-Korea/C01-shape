@@ -134,7 +134,7 @@ export class MenuNavigation {
     let initial = prior || selected || first || body || items[0];
     // The first destination can be below the chart on small screens. Keep
     // the chart visible and let Tab scroll to the first action from there.
-    if (!prior && initial && body?.contains(initial) && panel.matches('.mapWindow,.surveyWindow,.routeMap,.raceWindow')) {
+    if (!prior && initial && body?.contains(initial) && panel.matches('.mapWindow,.surveyWindow,.routeMap,.raceWindow,.journeyWindow')) {
       const box = body.getBoundingClientRect(), target = initial.getBoundingClientRect();
       const footer = panel.querySelector('.refit footer');
       const bottom = footer && !footer.contains(initial) ? Math.min(box.bottom, footer.getBoundingClientRect().top) : box.bottom;

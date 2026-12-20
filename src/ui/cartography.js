@@ -396,11 +396,22 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
       if(pinchFrame!==null)draw(focus);
     }
   }
-  const hit=([x,y])=>labels.find(l=>Math.abs(x-l.u)<=l.w/2&&Math.abs(y-l.v)<=10)?.p||
-    points.find(s=>{
-      const [u,v]=xy(s);
-      return Math.hypot(x-u,y-v)<(s.id.startsWith('post-')?7:14);
-    });
+  function hit([x,y]){
+    const label=labels.findLast(l=>Math.abs(x-l.u)<=l.w/2&&Math.abs(y-l.v)<=10);
+    if(label)return label.p;
+    // At planetary scale several markers can share a hit area.
+    let best, distance=Infinity, flag;
+    for(const s of points){
+      const [u,v]=xy(s), dx=x-u, dy=y-v;
+      const d=Math.hypot(dx,dy);
+      if(d<distance && d<(s.id.startsWith('post-')?7:14)){
+        best=s;distance=d;
+      }
+      // The pennant drawn by pin() extends beyond its base's tap radius.
+      if(s.id==='pin' && dx>=-2 && dx<=16 && dy>=-19 && dy<=-7)flag=s;
+    }
+    return best||flag;
+  }
   canvas.onwheel=e=>{
     e.preventDefault();e.stopPropagation();zoom(Math.exp(-clamp(e.deltaY,-200,200)*.004),...mouse(e));
   };

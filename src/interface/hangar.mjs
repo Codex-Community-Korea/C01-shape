@@ -1,0 +1,67 @@
+import {button,dialog,el} from './ui.mjs'
+import {ships} from '../pilot/flight.mjs'
+import {createRace} from '../race/race.mjs'
+import './hangar.css'
+
+// Small plan views keep the six craft visible without six additional WebGL views.
+// Wing outline, livery, trim, engine station and Korean handling note.
+const plans=[
+  ['M0 15L25 24L33 31V48L0 55Z','#f99032','#faefd8',20,'안정형'],
+  ['M0 12L24 37L34 47V58L0 53Z','#ed3748','#fff1d2',21,'균형형'],
+  ['M0 11L22 41L29 53V61L0 51Z','#ab65ff','#95f6ff',16,'민첩한 선회'],
+  ['M0 19L26 12L35 17V30L0 51Z','#687f99','#ff9527',19,'최고 속도'],
+  ['M0 14L23 27L35 35V48L0 53Z','#fff0ca','#db9033',24,'빠른 가속'],
+  ['M0 14L20 35L31 45V55L0 52Z','#c4df36','#273c50',17,'긴 드리프트']
+]
+function profile(i){
+  const [wing,paint,trim,station]=plans[i]
+  const halves=[-1,1].map(side=>{
+    const wide=i===5&&side===1
+    const tip=wide?'M0 14L21 21L31 29V55L0 52Z':wing
+    const x=station+(wide?4:0)
+    return `<g transform="scale(${side} 1)">
+      <path d="${tip}" fill="${paint}" stroke="${trim}" stroke-width="1.3"/>
+      <path d="M6 23L${x} 43L${x} 52L7 50Z" fill="#061424" opacity=".44"/>
+      <g transform="translate(${x} 0) scale(${wide?1.35:1} 1)">
+        <path d="M0 ${i===3||i===4?13:21}L5 32V56H-5V32Z" fill="${paint}" stroke="#101e31"/>
+        <path d="M-3 34H3M-3 37H3M-3 40H3M-5 49H5" stroke="${trim}" stroke-width="2"/>
+        <path d="M-4 57H4" stroke="#92faff" stroke-width="3"/>
+      </g>
+    </g>`
+  }).join('')
+  return `<svg aria-hidden="true" viewBox="-38 0 76 65">${halves}
+    <g transform="translate(${i===5?-4:0} 0)">
+      <path d="M0 2L6 16L11 45L8 59H-8L-11 45L-6 16Z" fill="${paint}" stroke="#11223a"/>
+      <path d="M0 6V19M-7 45H7M-7 49H7" stroke="${trim}" stroke-width="2.5"/>
+      <path d="M0 17Q7 22 5 36H-5Q-7 22 0 17Z" fill="#132a43" stroke="#92dbec"/>
+      <path d="M-8 60H-1M1 60H8" stroke="#92faff" stroke-width="3"/>
+    </g></svg>`
+}
+
+export function hangar(index=0,modules={},practice=false,startGate=0){
+  const {ship:active,gates,limit,distance}=createRace({index,modules,practice,startGate,distance:5160})
+  const cards=ships.map(({name},i)=>
+    `<button class="bay" data-act="ship-${i}" aria-pressed="${index===i}">
+      ${profile(i)}<span><b>${name}</b><small>${plans[i][4]}${i===0?'<em>추천</em>':''}</small></span>
+    </button>`).join('')
+  const stats=[['최고 속도',Math.round(active.maxSpeed)+' m/s'],['가속',Math.round(active.acceleration)+' m/s²'],
+    ['선회',Math.round(active.turn*180/Math.PI)+'°/s'],['방어',active.shield+'회']]
+  const selectGate=practice?`<div class="gate-step">
+    <button data-act="gate-prev" aria-label="이전 게이트">−</button>
+    <span>출발 게이트 <b>${String(startGate+1).padStart(2,'0')}</b> / ${gates.length}</span>
+    <button data-act="gate-next" aria-label="다음 게이트">+</button>
+    </div>`:''
+  const hints=document.body.classList.contains('touch')
+    ? ['<strong>가속 + 정렬</strong>을 계속 누르세요.','◁ ▷ 선회','↶ ↷ 롤','부스트는 짧게',active.ammo&&'미사일 '+active.ammo+'발']
+    : ['<strong>W + G 유지</strong> 자동 정렬','A/D 선회','Q/E 롤','Shift 짧게 가속',active.ammo&&'K 미사일 '+active.ammo+'발','C 중단']
+  const body=`<div class="hangar">
+    <div class="route">${distance.toLocaleString('ko-KR')} m · 게이트 ${gates.length}개 · ${limit}초${practice?'<span>기록 저장 안 함</span>':''}</div>
+    ${selectGate}
+    <div class="bays">${cards}</div>
+    <div class="specs">${stats.map(([label,value])=>`<span>${label}<b>${value}</b></span>`).join('')}</div>
+    <div class="flight-keys">${hints.filter(Boolean).map(t=>'<span>'+t+'</span>').join('')}</div>
+  </div>`
+  dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
+    button('launch',practice?'연습 시작':'출격',ships[index].name,'primary')+button('close','취소','Esc'),true)
+  el('sheet').querySelector('[data-act="launch"]').focus({preventScroll:true})
+}

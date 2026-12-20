@@ -1,6 +1,7 @@
-import {delta,distance,wrap} from '../planet/terrain.mjs'
+import {delta,distance,wrap,SIZE} from '../planet/terrain.mjs'
 import {createSurvey,changeRide} from '../planet/survey.mjs'
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
+const roverRadius=1.08
 const depot={x:134.55,z:142.4}
 const home={x:144,z:144}
 export const sites=[
@@ -10,6 +11,11 @@ export const sites=[
 ]
 const checkSites=a=>sites.map((_,i)=>i).filter(i=>Array.isArray(a)&&a.includes(i))
 const validPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)
+function coordinate(v){
+  // A tiny negative step can round up to SIZE when wrapped.
+  const n=wrap(v)
+  return n===SIZE?0:n
+}
 function clearOfShip(p,margin){
   const x=Math.abs(delta(p.x-home.x)),z=Math.abs(delta(p.z-home.z))
   return (x>=1.5+margin||z>=4+margin)&&(x>=3.12+margin||z>=2.5+margin)
@@ -18,7 +24,7 @@ export function createExpedition(ground,notify){
   let survey,park,riding,yaw,speed,charge,carried,returned,steer,travel,animal
   function reset(saved){
     survey=createSurvey(ground,saved?.survey)
-    park=validPoint(saved?.park)?{x:wrap(saved.park.x),z:wrap(saved.park.z)}:{...depot}
+    park=validPoint(saved?.park)?{x:coordinate(saved.park.x),z:coordinate(saved.park.z)}:{...depot}
     riding=saved?.riding===true
     yaw=Number.isFinite(saved?.yaw)?saved.yaw:0
     charge=Number.isFinite(saved?.charge)?clamp(saved.charge,0,100):100
@@ -30,18 +36,25 @@ export function createExpedition(ground,notify){
   function save(){
     return {survey:survey.save(),park:{...park},riding,yaw,charge,carried:[...carried],returned:[...returned]}
   }
-  function free(p,board,e,m=0){
+  function free(p,board,e,m=0,from){
     const ramp=board.ramp
+    // A rover already overlapping an obstacle may only move out of it.
+    const rampDepth=q=>Math.min(.85+m-Math.abs(q.z-ramp.end.z),1.61+m-Math.abs(q.x-(ramp.start.x+ramp.end.x)/2))
+    const depth=rampDepth(p)
+    const hits=(center,radius)=>{
+      const d=distance(p,center)
+      return d<radius+m&&(!from||d<=distance(from,center))
+    }
     return clearOfShip(p,m)&&
-      !(Math.abs(p.z-ramp.end.z)<.85+m&&Math.abs(p.x-(ramp.start.x+ramp.end.x)/2)<1.61+m)&&
-      !e.buildings.some(b=>distance(p,b)<1.72+m)&&
-      !(animal&&distance(p,animal)<1.6+m)&&
-      !survey.state.posts.some(post=>distance(p,post)<.63+m)
+      (depth<=0||from&&depth<rampDepth(from))&&
+      !e.buildings.some(b=>hits(b,1.72))&&
+      !(animal&&hits(animal,1.6))&&
+      !survey.state.posts.some(post=>hits(post,.63))
   }
   function place(board,p){
-    const y=ground.height(p.x,p.z)
-    Object.assign(board.pilot,{x:p.x,z:p.z,y,grounded:true,vy:0,speed:0,heading:yaw})
-    Object.assign(board.lumi,{x:p.x+.93,z:p.z-.45,y:y+1.65})
+    const x=coordinate(p.x),z=coordinate(p.z),y=ground.height(x,z)
+    Object.assign(board.pilot,{x,z,y,grounded:true,vy:0,speed:0,heading:yaw})
+    Object.assign(board.lumi,{x:x+.93,z:z-.45,y:y+1.65})
     board.canBoard=!riding&&distance(p,board.ramp.end)<=1.35
   }
   function toggle(board,e){
@@ -54,18 +67,23 @@ export function createExpedition(ground,notify){
       riding=r.riding
       park=r.park
       speed=0
-      place(board,r.player)
+      place(board,riding?park:r.player)
       notify(riding?'로버 탑승 · W 가속, Space 제동':'도보 탐사')
       return true
     }
     notify('문 옆이 막혀 있습니다. 조금 이동해 주세요.')
     return false
   }
-  function recover(board){
+  function recover(board,e={buildings:[]}){
     riding=false
     speed=yaw=0
     charge=100
-    park={...depot}
+    // Both alternatives are within boarding range and 6 m apart, so one
+    // station cannot obstruct both. Stations must be at least 20 m apart.
+    const {end,side}=board.ramp
+    const x=end.x+side*2.5
+    const spots=[depot,{x,z:end.z-3},{x,z:end.z+3}]
+    park={...(spots.find(p=>free(p,board,e,roverRadius))??depot)}
     place(board,board.ramp.end)
     notify('조종사와 로버가 착륙지로 복귀했습니다.')
   }
@@ -93,7 +111,7 @@ export function createExpedition(ground,notify){
     if(input.pressed.has('KeyY'))notify(survey.toggle()?'탐사 경로 기록 시작':'탐사 경로 기록 정지')
     if(input.pressed.has('KeyU')){
       const angle=riding?yaw:p.heading
-      const site={x:wrap(p.x+2.15*Math.cos(angle)+Math.sin(angle)),z:wrap(p.z+2.15*Math.sin(angle)-Math.cos(angle))}
+      const site={x:coordinate(p.x+2.15*Math.cos(angle)+Math.sin(angle)),z:coordinate(p.z+2.15*Math.sin(angle)-Math.cos(angle))}
       const retrieve=survey.state.posts.some(post=>distance(p,post)<=4)
       if(!retrieve&&(!free(site,board,e)||(!riding&&distance(park,site)<1.85)))notify('시설을 피해 평지에 설치하세요.')
       else notify(survey.station(p,riding?speed:p.speed,undefined,site))
@@ -108,9 +126,9 @@ export function createExpedition(ground,notify){
     speed+=clamp((brake?0:thrust)-speed,-rate,rate)
     steer=input.x
     yaw+=steer*dt*(1.55-.039*Math.abs(speed))
-    const x=wrap(p.x+Math.sin(yaw)*speed*dt),z=wrap(p.z-Math.cos(yaw)*speed*dt)
+    const x=coordinate(p.x+Math.sin(yaw)*speed*dt),z=coordinate(p.z-Math.cos(yaw)*speed*dt)
     const y=ground.height(x,z)
-    if(!free({x,z},board,e,1.08)||Math.abs(y-p.y)>Math.abs(speed)*dt*1.2+.02)speed=0
+    if(!free({x,z},board,e,roverRadius,p)||Math.abs(y-p.y)>Math.abs(speed)*dt*1.2+.02)speed=0
     else{
       Object.assign(p,{x,y,z})
       travel+=speed*dt

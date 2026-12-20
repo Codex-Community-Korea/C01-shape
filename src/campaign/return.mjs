@@ -19,11 +19,11 @@ export function createReturn(saved=null){
   }
 
   if(saved?.seed===1220 && typeof saved.flightLedger==='string' &&
-     (saved.stage==='launch'||saved.stage==='return')){
+     ['surface','launch','return'].includes(saved.stage)){
     entries.set(key,saved.flightLedger)
     // Let the ledger check its own version, checksum, ticket and receipt.
     // A damaged entry must not block a later launch from the ground.
-    if(stage()!==saved.stage)entries.clear()
+    if(stage()!==(saved.stage==='surface'?'return':saved.stage))entries.clear()
   }
 
   function pack(ground){

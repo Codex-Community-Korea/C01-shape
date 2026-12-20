@@ -1,0 +1,70 @@
+.dialog:has(.hangar){width:min(760px,100%);padding:clamp(14px,3vh,28px);display:flex;flex-direction:column;overflow:hidden}
+.dialog:has(.hangar) h2{margin:0 0 6px}
+.hangar{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+.hangar .route,.hangar .flight-keys{font-size:14px;line-height:1.6;color:#c5d9e7}
+.hangar .route span{display:inline-block;margin-left:14px;color:var(--aqua)}
+.hangar .bays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.hangar .bay{position:relative;display:flex;align-items:center;gap:8px;padding:14px 8px;text-align:left;border:1px solid #b3daed35;background:linear-gradient(120deg,#3d5e794a,#2642613d)}
+.hangar .bay:hover{background-color:#80c9ff27}
+.hangar .bay:focus-visible,.dialog:has(.hangar) .actions button:focus-visible{outline-offset:-3px}
+.hangar .bay[aria-pressed=true]{border-color:var(--aqua);background-color:#33838654}
+.hangar .bay[aria-pressed=true]:after{content:'';position:absolute;right:0;top:0;border:6px solid transparent;border-top-color:var(--aqua);border-right-color:var(--aqua)}
+.hangar .bay svg{width:39%;max-width:82px;filter:drop-shadow(0 4px 3px #0005)}
+.hangar .bay b{font:700 clamp(13px,2vw,17px) var(--mono);white-space:nowrap}
+.hangar .bay small{display:block;color:#c6d9ed;margin-top:4px;font-size:12px}
+.hangar .bay em{font-style:normal;margin-left:5px;color:var(--aqua);font-weight:700}
+.hangar .specs{display:flex;justify-content:space-between;padding:12px 4px;margin-bottom:12px;border-block:1px solid #b3daed35;color:#b1c9dd;font-size:13px}
+.hangar .specs b{display:block;color:white;margin-top:5px;font:700 16px var(--mono)}
+.hangar .flight-keys{display:flex;flex-wrap:wrap;column-gap:1.2em}
+.hangar .flight-keys strong{color:var(--aqua)}
+.dialog:has(.hangar) .actions{grid-template-columns:2fr 1fr;margin-top:14px}
+.dialog:has(.hangar) .actions button.primary:focus-visible{background:var(--orange);outline-color:#ffd5b9}
+@media(max-width:590px){
+ .hangar .bays{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}
+ .hangar .bay{padding:9px 5px;gap:4px}
+ .hangar .bay b{font-size:12px}
+ .hangar .bay small{font-size:11px}
+ .hangar .specs,.hangar .specs b{font-size:12px}
+ .hangar .route,.hangar .flight-keys{font-size:13px}
+ .hangar .route span{margin-left:6px}
+ .dialog:has(.hangar) .actions button{padding:8px 10px;font-size:14px;gap:4px}
+}
+@media(max-height:610px) and (min-width:540px){
+ .dialog:has(.hangar){padding:12px 18px}
+ .dialog:has(.hangar) h2{font-size:20px}
+ .dialog:has(.hangar) .eyebrow{display:none}
+ .hangar .bays{margin:8px 0;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .hangar .bay{padding:5px;gap:5px}
+ .hangar .bay svg{max-width:clamp(37px,12vh,65px)}
+ .hangar .bay b{font-size:14px}
+ .hangar .bay small{margin-top:1px;font-size:11px}
+ .hangar .specs{padding:5px 0;margin-bottom:5px;font-size:12px}
+ .hangar .specs b{display:inline;font-size:13px;margin-left:4px}
+ .hangar .route,.hangar .flight-keys{font-size:12px}
+ .dialog:has(.hangar) .actions{margin-top:8px}
+ .dialog:has(.hangar) .actions button{padding:6px 12px;min-height:40px}
+}
+.hangar .gate-step{display:flex;align-items:center;justify-content:space-between;background:#0714208a;margin-top:8px;color:#c6d9ed;font-size:13px}
+.hangar .gate-step b{font:700 16px var(--mono);color:var(--aqua)}
+.hangar .gate-step button{width:52px;height:40px;font:600 20px var(--mono);background:#b3daed20;outline-offset:-3px}
+.hangar .gate-step button:hover{background:#3c6578;color:var(--aqua)}
+@media(max-height:440px) and (min-width:540px){
+ .hangar .gate-step button{height:32px}
+ .hangar .gate-step{margin-top:4px}
+ .hangar .bays{margin:5px 0}
+}
+@media(max-height:339px) and (min-width:540px){
+ .dialog:has(.hangar){padding:8px 14px}
+ .dialog:has(.hangar) h2{font-size:17px;margin:0}
+ .hangar .bays{gap:4px}
+ .hangar .bay{padding:2px 5px}
+ .hangar .flight-keys{column-gap:.7em}
+ .hangar .specs{margin-bottom:3px;padding:3px 0}
+ .dialog:has(.hangar) .actions{margin-top:4px}
+}
+@media(max-width:380px) and (max-height:590px){
+ .dialog:has(.hangar){padding:12px}
+ .hangar .bays{margin:8px 0}
+ .hangar .specs{padding:8px 0;margin-bottom:8px}
+ .hangar .bay{padding:6px}
+}

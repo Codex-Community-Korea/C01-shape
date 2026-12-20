@@ -5,7 +5,7 @@ export function slots(journey,restart){
     const save=journey[id]
     if(!save)return ''
     const e=save.economy
-    const status=e.repaired?'기체 수리 완료':'채취 '+e.depleted.length+'개'
+    const status=save.stage==='launch'?'출격 지점':save.stage==='return'?'비행 결과':e.repaired?'기체 수리 완료':'채취 '+e.depleted.length+'개'
     return button('load-'+id,modeName[id],status+' · 시설 '+e.buildings.length)
   }
   if(restart){

@@ -8,6 +8,13 @@ const total = r => r.elapsed+r.penalty
 const better = (r,prev) => !prev || r.score>prev.score || (r.score===prev.score && total(r)<total(prev))
 const levels = modules => object(modules) && slots.every(k=>count(modules[k]) && modules[k]<=2)
 
+// Playtest hosts on a local network may lack crypto.randomUUID.
+function launchId(){
+  if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID()
+  const bytes=globalThis.crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+}
+
 function snapshot(value) {
   // Reject lossy JSON conversions instead of silently dropping part of a bag or save.
   return JSON.parse(JSON.stringify(value,(_,v)=>{
@@ -95,7 +102,7 @@ export function createLedger(storage,key='starfall.escape.v1') {
     const {state,status}=read()
     if (status==='newer' || status==='corrupt') throw new Error('Cannot overwrite '+status+' flight save')
     const active=state.last ? null : state.ticket
-    const ticket={id:active?.id ?? globalThis.crypto.randomUUID(),index,
+    const ticket={id:active?.id ?? launchId(),index,
       modules:Object.fromEntries(slots.map(k=>[k, Object.hasOwn(modules,k)?modules[k]:0])),
       repaired,practice,startGate,distance,radius,phase,seed,progress:snapshot(progress)}
     if (!validLaunch(ticket)) throw new TypeError('Invalid or unrepaired launch')

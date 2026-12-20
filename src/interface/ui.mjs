@@ -47,7 +47,11 @@ export function bindMenu(act,radio){
     if(e.target.closest?.('input,textarea,select,[data-debug]')||e.metaKey||e.ctrlKey||e.altKey)return
     if(!el('sheet').hidden){
       const buttons=Array.from(el('sheet').querySelectorAll('button:not(:disabled)'))
-      if(e.code==='KeyY'&&el('chart')){
+      if(e.code==='KeyR'&&el('sheet').querySelector('[data-act="retry"]')){
+        if(!e.repeat)act('retry')
+      }else if(/^Digit[1-6]$/.test(e.code)&&el('sheet').querySelector('.hangar')){
+        if(!e.repeat)act('ship-'+(Number(e.code.slice(-1))-1))
+      }else if(e.code==='KeyY'&&el('chart')){
         if(!e.repeat)act('record')
       }else if(e.code==='Escape'||(e.code==='KeyN'&&el('chart'))){
         if(!e.repeat)act('close')

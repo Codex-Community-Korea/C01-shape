@@ -65,7 +65,7 @@ export function createWorld({radio,tune,open}){
     trip.reset(saved?.expedition)
     residents.reset()
     base.reset()
-    nature.reset(saved?.nature)
+    nature.reset(saved?.nature,trip,saved?.player)
     scanner.reset()
     garage.view.reset()
     dust.reset()
@@ -120,6 +120,11 @@ export function createWorld({radio,tune,open}){
     hour=(hour+dt/60+(input.pressed.has('KeyT')?12:0))%24
     const prev=boarding.phase,p=boarding.pilot
     const e=work.economy
+    if(e.repaired&&!trip.riding&&input.pressed.has('Enter')&&['walking','seated'].includes(prev)){
+      if(nearShip()){work.cancel();open('hangar')}
+      else toast('기체 옆 발판으로 돌아가면 지구로 출격할 수 있습니다.')
+      return
+    }
     base.step(e,dt,hour)
     nature.step(p,dt,trip.riding)
     trip.setAnimal(nature.state.anchor)
@@ -215,8 +220,9 @@ export function createWorld({radio,tune,open}){
       goals=e.buildings.length?'<span>'+residents.count+'명 · '+e.power+' kW</span><span>녹화 '+Math.floor(e.green*100)+'%</span>':'<span>B 기지 건설</span><span>M 정비</span>'
     }
     const wild=walking&&!tracking&&nature.state.range<=6.6&&!nature.state.observed
-    if(wild){title='붉은판등';goals=nature.state.hint}
-    if(!walking){title=seated?'KITE 01':boarding.phase==='boarding'?'탑승 중':'하선 중';goals=e.repaired?'엔진 정상':'좌측 엔진 손상'}
+    if(wild){title=nature.state.name;goals=nature.state.hint}
+    if(e.repaired&&walking&&!tracking&&!wild)goals+='<span>발판에서 Enter 귀환</span>'
+    if(!walking){title=seated?'KITE 01':boarding.phase==='boarding'?'탑승 중':'하선 중';goals=e.repaired?'엔진 정상 · 지구 귀환 가능':'좌측 엔진 손상'}
     text('headline',title)
     html('goals',goals)
     html('cargo',cargo(e))
@@ -227,9 +233,10 @@ export function createWorld({radio,tune,open}){
     const roverNear=walking&&distance(p,trip.park)<=4
     const seat=(boarding.canBoard?'　<kbd>F</kbd> 탑승':'')+(roverNear?'　<kbd>R</kbd> 로버':'')
     show('nearby',walking||seated)
-    html('prompt',seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):prompt+seat)
+    const canLaunch=e.repaired&&nearShip()
+    html('prompt',(seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):prompt+seat)+(canLaunch?'　<kbd>Enter</kbd> 귀환':''))
     el('progress').style.width=((work.job?.progress??0)*100)+'%'
-    keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],wild?['KeyL','관찰']:['Space','점프'],boarding.canBoard?['KeyF','탑승']:['KeyM','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyM','정비']]:[])
+    keys(walking?[['KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],wild?['KeyL','관찰']:canLaunch?['Enter','귀환']:['Space','점프'],boarding.canBoard?['KeyF','탑승']:['KeyM','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyM','정비'],...(e.repaired?[['Enter','귀환']]:[])]:[])
     pinpoint(camera,ground,p,walking?goal:null,goal?.label??labels[goal?.kind],rig.heading)
   }
   function render(time){
@@ -261,7 +268,7 @@ export function createWorld({radio,tune,open}){
   }
   function snapshot(){
     const {phase,canBoard,pilot:{x,y,z,grounded}}=boarding
-    return {...base.snapshot(work.economy),observed:nature.state.observed,pose:nature.state.pose,riding:trip.riding,recording:trip.survey.state.recording,trail:trip.survey.state.trail.length,
+    return {...base.snapshot(work.economy),observed:nature.state.observed,observedCount:nature.state.observedCount,species:nature.state.name,pose:nature.state.pose,riding:trip.riding,recording:trip.survey.state.recording,trail:trip.survey.state.trail.length,
       posts:trip.survey.state.posts.length,charge:trip.charge,samples:trip.samples,carried:trip.cargo,speed:trip.speed,
       hour,height,x,y,z,grounded,canBoard,phase,heading:rig.heading,
       bag:work.economy.bag,repaired:work.economy.repaired,upgrades:work.economy.upgrades,
@@ -294,10 +301,10 @@ export function createWorld({radio,tune,open}){
   function stamp(){
     const e=work.economy
     return [boarding.phase,e.depleted.length,e.repaired,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,
-      nature.state.observed,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
+      nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
   }
   function recover(){
-    trip.recover(boarding)
+    trip.recover(boarding,work.economy)
     work.cancel()
     work.focus(boarding)
     rig.reset()

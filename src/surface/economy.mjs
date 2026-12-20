@@ -60,7 +60,7 @@ export const resources = Object.freeze([
   ['iron-7',154.6,143.1], ['iron-8',155.3,141.3],
   ['iron-9',133,148], ['iron-10',132.5,150],
   ['quartz-6',138,135.5], ['quartz-7',136,136.5], ['quartz-8',134.1,136], ['quartz-9',134.5,134],
-  ['ice-7',151,135], ['ice-8',153,136], ['ice-9',155,135],
+  ['ice-7',151,135], ['ice-8',153,136], ['ice-9',155,135], ['ice-10',132,51],
   // The crater contains enough iron and titanium for both engine tiers.
   ['iron-11',140.1,192.8], ['iron-12',141.8,194.6], ['iron-13',144.4,194.9], ['iron-14',146.2,196.6]
 ].map(([id,x,z]) => Object.freeze({id,kind:id.split('-')[0],x,z})))

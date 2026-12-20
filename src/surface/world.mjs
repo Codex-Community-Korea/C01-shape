@@ -8,6 +8,8 @@ import {createChart} from '../interface/chart.mjs'
 import {createExpedition} from './expedition.mjs'
 import {createRelayView} from '../art/relays.mjs'
 import {createRoutes} from '../planet/routes.mjs'
+import {createGuidance} from '../planet/guidance.mjs'
+import {createFieldSurvey} from './fieldwork.mjs'
 import {createSuit} from './suit.mjs'
 import {createSuitHud} from '../interface/suit.mjs'
 import {regionAt} from './regions.mjs'
@@ -60,6 +62,8 @@ export function createWorld({radio,tune,open,canvas}){
   let previousTime=0
   const trip=createExpedition(ground,toast)
   const routes=createRoutes(ground), regions=createRegions(scene,ground)
+  const guidance=createGuidance(ground), field=createFieldSurvey(ground)
+  let guide=null,refreshAt=0,defending=false
   const impact=createImpact(scene,ground)
   const suit=createSuit(toast), suitHud=createSuitHud(suit)
   let routeInfo,pinnedRoute,routeRevision=0
@@ -89,6 +93,9 @@ export function createWorld({radio,tune,open,canvas}){
     if(saved?.tracking&&Object.hasOwn(costs,saved.tracking))work.track(saved.tracking)
     trip.reset(saved?.expedition)
     routes.reset(saved?.routes)
+    field.reset(saved?.fieldwork)
+    clearPin()
+    defending=false
     routeInfo=null
     pinnedRoute=routes.targets().find(r=>r.id===saved?.pinnedRoute)?.id??null
     pack.reset()
@@ -147,10 +154,39 @@ export function createWorld({radio,tune,open,canvas}){
     rig.update(p,0,input,dt,tune.response,false,ground.height)
     yaw=-rig.heading
   }
+  function clearPin(){
+    guidance.clear()
+    guide=null
+    refreshAt=0
+  }
+  function updateGuide(force=false){
+    const pin=guidance.state.pin
+    if(!pin||pinnedRoute||boarding.phase!=='walking'){guide=null;return}
+    if(!force&&guide?.target===pin&&previousTime<refreshAt&&distance(boarding.pilot,pin)>=7)return
+    guide=guidance.guide(boarding.pilot,trip.survey.state.trail)
+    refreshAt=previousTime+.38
+    if(guide?.mode==='arrived'){
+      guide=null
+      toast('탐사 핀에 도착했습니다.')
+    }
+  }
+  function showChart(){
+    updateGuide(true)
+    chart(boarding.pilot,trip,nature.state,routes.targets(),trip.relays.state.relays,pinnedRoute,{
+      pin:guidance.state.pin,guide,onPin,fieldTargets:field.targets(),records:field.state.records
+    })
+  }
+  function onPin(point){
+    if(point){
+      if(!guidance.pin(point))return
+    }else clearPin()
+    showChart()
+  }
   function route(id){
     const active=routes.targets().find(t=>t.id===id)
     if(!active)return
     pinnedRoute=pinnedRoute===id?null:id
+    updateGuide(true)
     routeRevision++
     toast(pinnedRoute?active.name+' · 로버 목표로 지정':'가까운 목표로 자동 안내')
   }
@@ -178,11 +214,28 @@ export function createWorld({radio,tune,open,canvas}){
     toast(report)
     radio.play(routeInfo.reward?'build':'scan')
   }
+  function investigate(p,input,dt,minedIce){
+    if(defending)return
+    const survey=trip.survey.state
+    const result=field.step(p,input,dt,{riding:trip.riding,heading:rig.heading,survey,minedIce})
+    if(result.startRecording&&!survey.recording){
+      trip.survey.toggle()
+      trip.survey.sample(p,true)
+    }
+    if(result.advanced){
+      const t=result.target
+      toast(t.name+' '+t.step+'/'+t.total+' · '+(result.reward?.record??result.hint))
+      radio.play(result.reward?'build':'scan')
+    }else if(input.pressed.has('KeyK')&&!field.state.near){
+      toast('N 지도에서 조사 지점을 확인하세요.')
+    }
+  }
   function step(input,dt){
     hour=(hour+dt/60+(input.pressed.has('KeyT')?12:0))%24
     const prev=boarding.phase,p=boarding.pilot
     const e=work.economy
     story=!!input.story
+    defending=!!input.defending
     if(e.repaired&&!trip.riding&&input.pressed.has('Enter')&&['walking','seated'].includes(prev)){
       if(nearShip()){work.cancel();open('hangar')}
       else toast('기체 옆 발판으로 돌아가면 지구로 출격할 수 있습니다.')
@@ -229,6 +282,7 @@ export function createWorld({radio,tune,open,canvas}){
       if(trip.riding){
         trip.drive(boarding,work.economy,input,dt)
         surveyRoute(p,input.pressed.has('KeyQ'))
+        investigate(p,input,dt)
         garage.view.follow(p,trip.yaw,trip.speed,input,dt)
         yaw=-trip.yaw
         return
@@ -267,9 +321,15 @@ export function createWorld({radio,tune,open,canvas}){
       const pick=aim?.read(p,work)
       work.aim(pick?.id,pick?.held)
     }
+    const spent=e.depleted.length
     work.step(boarding,input,dt*(work.target?.kind?input.region.mining:1))
     if(boarding.phase==='walking'){
       trip.survey.sample(p,false)
+      // A wide drill can remove several veins in one tick. Only a newly
+      // depleted ice deposit counts, never a sample returned by the rover.
+      const minedIce=e.depleted.length>spent
+        ?resources.find(r=>r.kind==='ice'&&e.depleted.includes(r.id,spent)):undefined
+      investigate(p,input,dt,minedIce)
       if(input.pressed.has('KeyQ'))point()
       follow(input,dt)
     }
@@ -292,8 +352,20 @@ export function createWorld({radio,tune,open,canvas}){
     radio.play('scan')
   }
   function nearShip(){return boarding.phase==='seated'||distance(boarding.pilot,boarding.ramp.end)<=2.85}
+  function surveyMeter(task,fallback){
+    const bar=el('progress'), band=task?.window
+    const measuring=task&&['hold','aim','wind','drive'].includes(task.action)
+    const value=measuring?task.meter*100:fallback
+    bar.style.width=value+'%'
+    bar.parentElement.style.background=band?
+      'linear-gradient(to right,#fff3 '+band.min*100+'%,#ffad4d '+band.min*100+'% '+band.max*100+'%,#fff3 '+band.max*100+'%)':''
+    bar.style.background=band&&task.meter>=band.min&&task.meter<=band.max?'#ffe080':''
+  }
   function instruments(){
     const p=boarding.pilot, walking=boarding.phase==='walking',seated=boarding.phase==='seated'
+    updateGuide()
+    const survey=walking&&!defending&&field.state.near&&!work.job?field.state:null
+    const guideLabel=guide?guide.target.name+' · '+Math.ceil(guide.meters)+' m':''
     suitHud.update(walking&&!trip.riding)
     text('clock',String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour*60)%60).padStart(2,'0'))
     el('north').style.transform='rotate('+yaw+'rad)'
@@ -309,15 +381,20 @@ export function createWorld({radio,tune,open,canvas}){
       const remote=closest&&distance(p,closest)<18&&!routeInfo.advanced?closest:pinned||closest
       const exploring=remote&&(remote===pinned||distance(p,remote)<18||trip.samples===3)
       const target=exploring?remote:normal,range=distance(p,target)
-      text('headline',exploring?target.name+' '+target.step+'/'+target.total:target.name)
-      html('goals','<span>표본 '+trip.collected+'/3</span><span>전력 '+Math.floor(trip.charge)+'%</span>')
+      const nearRoute=exploring&&range<18
+      const marker=nearRoute?target:guide?.next??target
+      text('headline',!nearRoute&&guide?guideLabel:exploring?target.name+' '+target.step+'/'+target.total:target.name)
+      html('goals','<span>표본 '+trip.collected+'/3</span><span>전력 '+Math.floor(trip.charge)+'%</span><span>측량 '+Math.floor(trip.survey.state.coverage.percent)+'%</span>')
       html('cargo','보급 키트 '+(3-trip.survey.state.posts.length)+'　'+(trip.survey.active(p)?'충전 중':''))
       text('tips','W 가속　A D 조향　Space 제동　N 지도　Q 원정')
       show('nearby')
-      html('prompt',exploring?(remote===closest?routeInfo.hint:target.name+' · '+Math.ceil(range)+'m'):(range<(target.home?9:6)?'<kbd>E</kbd> '+(target.home?'반납':'시추'):'<kbd>R</kbd> 하차')+'　<kbd>U</kbd> 보급소　<kbd>Y</kbd> 기록')
-      el('progress').style.width=trip.charge+'%'
-      keys([['KeyR','하차'],['KeyE',normal.home?'반납':'시추'],['Space','제동'],['KeyN','지도'],['KeyU','보급소'],exploring?['KeyQ','원정']:['KeyY','기록']])
-      pinpoint(camera,ground,p,target,target.name,trip.yaw)
+      const sampling=distance(p,normal)<(normal.home?9:6)
+      const local=nearRoute||sampling?null:survey
+      const prompt=sampling?'<kbd>E</kbd> '+(normal.home?'반납':'시추'):'<kbd>R</kbd> 하차'
+      html('prompt',local?.hint||(exploring?(remote===closest?routeInfo.hint:target.name+' · '+Math.ceil(range)+'m'):prompt+'　<kbd>U</kbd> 보급소　<kbd>Y</kbd> 기록'))
+      surveyMeter(local,trip.charge)
+      keys([['KeyR','하차'],['KeyE',normal.home?'반납':'시추'],['Space','제동'],['KeyN','지도'],local?.showKey?['KeyK','조사']:['KeyU','보급소'],exploring?['KeyQ','원정']:['KeyY','기록']])
+      pinpoint(camera,ground,p,marker,marker.name,trip.yaw)
       return
     }
     const goal=node?.id==='construct'?{...base.plots[tracking],label:node.label}:node, ready=affordable(e,'repair')
@@ -346,10 +423,17 @@ export function createWorld({radio,tune,open,canvas}){
     const seat=(boarding.canBoard&&!service?'　<kbd>F</kbd> 탑승':'')+(roverNear?'　<kbd>R</kbd> 로버':'')
     show('nearby',walking||seated)
     const canLaunch=e.repaired&&nearShip()
-    html('prompt',(seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):prompt+seat)+(canLaunch?'　<kbd>Enter</kbd> 귀환':''))
-    el('progress').style.width=((work.job?.progress??0)*100)+'%'
-    keys(walking?[[story?'TouchExtract':'KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],wild?['KeyL',nature.state.canGreet?'인사':'관찰']:canLaunch?['Enter','귀환']:['Space','점프'],boarding.canBoard&&!service?['KeyF','탑승']:['KeyJ','정비'],['KeyR','로버'],['KeyN','지도']]:seated?[['KeyF','하선'],['KeyJ','정비'],...(e.repaired?[['Enter','귀환']]:[])]:[])
-    pinpoint(camera,ground,p,walking&&!wild?goal:null,goal?.label??labels[goal?.kind],rig.heading)
+    const local=service||boarding.canBoard?null:survey
+    const observe=wild&&(nature.state.pose==='reveal'||nature.state.canGreet)
+    const fieldHint=local?.hint?(observe?prompt+'　':'')+local.hint:prompt
+    html('prompt',(seated?'<kbd>F</kbd> 하선'+(e.repaired?'　<kbd>M</kbd> 정비':''):fieldHint+seat)+(canLaunch?'　<kbd>Enter</kbd> 귀환':''))
+    surveyMeter(local,(work.job?.progress??0)*100)
+    const utility=local?.showKey?['KeyK','조사']:boarding.canBoard&&!service?['KeyF','탑승']:['KeyJ','정비']
+    const actionKey=wild?['KeyL',nature.state.canGreet?'인사':'관찰']:canLaunch?['Enter','귀환']:['Space','점프']
+    const movement=wild&&local?.action==='jump'?['Space','점프']:['KeyR','로버']
+    keys(walking?[[story?'TouchExtract':'KeyE',node?.id==='repair'?'수리':node?.id==='install'?'장착':node?.id==='construct'?'건설':'채취'],['KeyQ','목표'],actionKey,utility,movement,['KeyN','지도']]:seated?[['KeyF','하선'],['KeyJ','정비'],...(e.repaired?[['Enter','귀환']]:[])]:[])
+    const marker=wild?null:guide?.target??local?.target??goal
+    pinpoint(camera,ground,p,walking?marker:null,marker?.name??goal?.label??labels[goal?.kind],rig.heading)
   }
   function render(time,low=false){
     const dt=Math.max(0,Math.min(.15,time-previousTime))
@@ -361,7 +445,7 @@ export function createWorld({radio,tune,open,canvas}){
       camera.zoom=zoom
       camera.updateProjectionMatrix()
     }
-    scenery.update(camera,hour,.016,boarding.pilot,time,approach>0?nature.state.anchor:null)
+    scenery.update(camera,hour,.016,boarding.pilot,time,approach>0?nature.state.anchor:null,trip.survey.state.trail)
     regions.update(boarding.pilot,time,hour,low)
     beacons.update(routes.targets(),boarding.pilot,time,trip.riding,low)
     relayView.update(trip.relays.state.relays,boarding.pilot,time,low)
@@ -404,6 +488,8 @@ export function createWorld({radio,tune,open,canvas}){
       relays:trip.relays.state.relays,rover:trip.park,posts:trip.survey.state.posts.length,charge:trip.charge,samples:trip.samples,carried:trip.cargo,speed:trip.speed,
       hour,height,x,y,z,grounded,canBoard,phase,heading:rig.heading,suit:suit.state,
       region:regionAt(boarding.pilot),pinnedRoute,routes:routes.save(),route:trip.riding?routeInfo:null,
+      coverage:trip.survey.state.coverage.percent,pin:guidance.state.pin,
+      guide:guide&&{mode:guide.mode,next:guide.next,meters:guide.meters},fieldwork:field.state,
       bag:work.economy.bag,repaired:work.economy.repaired,upgrades:work.economy.upgrades,
       tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null,drill:drillReady(work.economy)?3:1,wide:work.wide,
       goal:work.target?.id==='construct'?base.plots[work.tracking]:work.target}
@@ -412,7 +498,7 @@ export function createWorld({radio,tune,open,canvas}){
     const seated=boarding.phase==='seated'||boarding.phase==='boarding'
     const p=seated?boarding.seat:boarding.phase==='exiting'?boarding.ramp.end:boarding.pilot
     return {seed:ground.seed,stage,hour,player:{x:p.x,z:p.z,yaw:trip.riding?trip.yaw:rig.heading,seated},
-      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save(),suit:suit.save(),pinnedRoute,routes:routes.save()}
+      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save(),suit:suit.save(),pinnedRoute,routes:routes.save(),fieldwork:field.save()}
   }
   function restore(saved){
     reset(saved)
@@ -435,12 +521,14 @@ export function createWorld({radio,tune,open,canvas}){
   function stamp(){
     const e=work.economy
     return [boarding.phase,e.depleted.length,e.repaired,e.drillWide,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,e.upgrades.missile,
+      trip.survey.state.coverage.percent,field.revision,
       suit.stamp(),trip.revision,routeRevision,nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
   }
   function recover(){
     trip.recover(boarding,work.economy)
     suit.recover()
     routeInfo=null
+    clearPin()
     work.cancel()
     work.focus(boarding)
     rig.reset()
@@ -454,5 +542,5 @@ export function createWorld({radio,tune,open,canvas}){
     radio.play(result.ok?'build':'error')
     return result
   }
-  return {scene,camera,liftoff,endLiftoff:launch.reset,checkpoint,restore,stamp,trip,suit,point,service,route,get onFoot(){return boarding.phase==='walking'&&!trip.riding},clearInput,chart:()=>chart(boarding.pilot,trip,nature.state,routes.targets(),trip.relays.state.relays,pinnedRoute),base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:suit.state.thrusting?.3:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
+  return {scene,camera,liftoff,endLiftoff:launch.reset,checkpoint,restore,stamp,trip,suit,point,service,route,get onFoot(){return boarding.phase==='walking'&&!trip.riding},clearInput,chart:showChart,base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>({thrust:trip.riding?Math.abs(trip.speed)/25:suit.state.thrusting?.3:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
 }

@@ -1,15 +1,40 @@
-import {wrap, distance} from './terrain.mjs'
-export function mapPainter(ground) {
-  let backdrop=''
-  for(let z=0;z<288;z+=6)for(let x=0;x<288;x+=6){
-    const level=Math.min(.74,Math.max(0,ground.height(x,z)/35))
-    backdrop+='<rect x="'+x+'" y="'+z+'" width="6" height="6" fill="#ed9879" opacity="'+level.toFixed(2)+'"/>'
+import {wrap,distance,SIZE} from './terrain.mjs'
+import {pitch} from './coverage.mjs'
+
+// The host inserts area overlays immediately after the last terrain rect.
+function terrainTiles(ground){
+  const tiles=[]
+  const rect=(x,z,w,color)=>'<rect x="'+x+'" y="'+z+'" width="'+(w+.1)+'" height="'+(w+.1)+'" fill="'+color+'"/>'
+  const H=ground.height
+  function tint(x,z,w,surveyed){
+    const level=H(x,z)
+    const shade=(H(x+w,z+w)-H(x-w,z-w))/w
+    const t=Math.max(0,Math.min(1,(level+3)/24+.22*shade))
+    const low=surveyed?[78,41,46]:[19,35,54]
+    const high=surveyed?[230,146,86]:[69,96,119]
+    return 'rgb('+low.map((n,i)=>Math.round(n+t*(high[i]-n))).join(',')+')'
   }
+  for(let z=0;z<SIZE;z+=pitch)for(let x=0;x<SIZE;x+=pitch){
+    const w=pitch/2
+    const orbital=rect(x,z,pitch,tint(x+w,z+w,w,false))
+    let relief=''
+    for(let j=z;j<z+pitch;j+=w)for(let i=x;i<x+pitch;i+=w){
+      relief+=rect(i,j,w,tint(i+w/2,j+w/2,1,true))
+    }
+    tiles.push({x,z,orbital,relief})
+  }
+  return tiles
+}
+export function mapPainter(ground) {
+  let tiles
   function dot(p,r,color) {return '<circle cx="'+wrap(p.x)+'" cy="'+wrap(p.z)+'" r="'+r+'" fill="'+color+'"/>'}
   function marker(p,content) {
     return '<g transform="translate('+wrap(p.x)+' '+wrap(p.z)+')">'+content+'</g>'
   }
   return (el,p,state,anchor,{ship,rover,sites=[],animals=[]}={})=>{
+    tiles??=terrainTiles(ground)
+    let backdrop=''
+    for(const t of tiles)backdrop+=!state.coverage||state.coverage.known(t.x,t.z)?t.relief:t.orbital
     let lines=''
     state.trail.forEach((s,i)=>{
       const a=state.trail[i-1]

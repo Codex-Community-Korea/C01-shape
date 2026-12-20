@@ -1,6 +1,6 @@
 import {el,button,dialog} from './ui.mjs'
 import {mapPainter} from '../planet/chart.mjs'
-import {SIZE,distance,wrap} from '../planet/terrain.mjs'
+import {SIZE,distance,wrap,delta} from '../planet/terrain.mjs'
 import {sites} from '../surface/expedition.mjs'
 import {regions,regionAt} from '../surface/regions.mjs'
 
@@ -11,17 +11,80 @@ const tint=t=>colors[t.id]??'#dbabff'
 const meters=(p,t)=>Math.ceil(distance(p,t))+' m'
 
 // Keep the habitat numbers as the only SVG text. Labels follow the map as it scales.
-function tag(point,color,offset,p){
+function tag(point,color,offset,markers){
   const x=wrap(point.x),z=wrap(point.z)
   const left=x<SIZE*.48||x>SIZE*.73
   const edge=left?'right':'left'
   const inset=(left?SIZE-x:x)+offset
-  const along=(left?SIZE-p.x:p.x)-inset
-  if(Math.abs(p.z-z)<10&&along>-5&&along<64)return ''
+  if(markers.some(p=>{
+    const along=(left?SIZE-wrap(p.x):wrap(p.x))-inset
+    return Math.abs(wrap(p.z)-z)<10&&along>-5&&along<64
+  }))return ''
   return `<span class="chart-tag" aria-hidden="true" style="color:${color};${edge}:${100*inset/SIZE}%;top:${100*z/SIZE}%">${point.name}</span>`
 }
 
-function landmarks(svg,targets,current,relays,pinnedRoute){
+// Draw both visible ends of a wrapped segment, never a shortcut across the planet.
+function guidancePath(points){
+  let d=''
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i]
+    const x=wrap(a.x),z=wrap(a.z),dx=delta(b.x-a.x),dz=delta(b.z-a.z)
+    const sx=x+dx<0?SIZE:x+dx>=SIZE?-SIZE:0
+    const sz=z+dz<0?SIZE:z+dz>=SIZE?-SIZE:0
+    for(const u of sx?[0,sx]:[0])for(const v of sz?[0,sz]:[0]){
+      d+='M'+(x+u).toFixed(1)+' '+(z+v).toFixed(1)+'l'+dx.toFixed(1)+' '+dz.toFixed(1)
+    }
+  }
+  return d
+}
+
+function pinControls(svg,p,pin,guide,onPin,fieldTargets){
+  if(pin){
+    const d=guidancePath([p,...(guide?.path??[]),pin])
+    svg.querySelector(':scope > :not(rect)').insertAdjacentHTML('beforebegin',
+      `<path class="chart-guidance" d="${d}"/>`)
+    svg.insertAdjacentHTML('beforeend',`<g class="chart-pin survey-pin" transform="translate(${wrap(pin.x)} ${wrap(pin.z)})">
+      <title>탐사 핀 해제</title><circle r="7" pointer-events="all"/><path d="M0 -10V-4 M0 4V10 M-10 0H-4 M4 0H10"/></g>`)
+  }
+  if(!onPin)return
+  const plot=svg.closest('.chart-plot')
+  let x=Math.floor(wrap(pin?.x??p.x)),z=Math.floor(wrap(pin?.z??p.z))
+  function move(){
+    plot.style.setProperty('--pin-x',100*x/SIZE+'%')
+    plot.style.setProperty('--pin-z',100*z/SIZE+'%')
+    plot.setAttribute('aria-label',`탐사 핀 ${x} E / ${z} S · 방향키로 이동, Enter로 지정`)
+  }
+  move()
+  plot.addEventListener('keydown',e=>{
+    const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.code]
+    if(!dir)return
+    e.preventDefault()
+    e.stopPropagation()
+    const step=e.shiftKey?1:8
+    x=wrap(x+dir[0]*step)
+    z=wrap(z+dir[1]*step)
+    move()
+  })
+  plot.addEventListener('click',e=>{
+    if(!e.detail)return onPin({x,z})
+    const route=e.target.closest('.chart-target')
+    if(route)return el('sheet').querySelector('[data-act="route-'+route.dataset.route+'"]')?.click()
+    if(e.target.closest('.survey-pin'))return onPin(null)
+    const field=e.target.closest('.chart-field-point')
+    if(field)return el('sheet').querySelector('[data-site="'+field.dataset.field+'"]')?.click()
+    const matrix=svg.getScreenCTM()
+    if(!matrix)return
+    const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+    if(q.x>=0&&q.x<SIZE&&q.y>=0&&q.y<SIZE)onPin({x:Math.floor(q.x),z:Math.floor(q.y)})
+  })
+  el('sheet').querySelector('.chart-pin-clear')?.addEventListener('click',()=>onPin(null))
+  for(const t of fieldTargets){
+    const button=el('sheet').querySelector('[data-site="'+t.id+'"]')
+    button.addEventListener('click',()=>onPin(button.getAttribute('aria-pressed')==='true'?null:{x:t.x,z:t.z}))
+  }
+}
+
+function landmarks(svg,targets,current,relays,pinnedRoute,fieldTargets){
   const areas=regions.map(r=>`<circle class="chart-region" data-region="${r.id}" cx="${r.x}" cy="${r.z}" r="${r.radius}"
     fill="${r.color}" stroke="${r.color}" aria-current="${r.name===current}">
     <title>${r.name} · ${r.effect}</title></circle>`).join('')
@@ -35,9 +98,28 @@ function landmarks(svg,targets,current,relays,pinnedRoute){
     <polygon points="0,-4 4,0 0,4 -4,0" fill="${tint(t)}"/></g>`).join('')
   // mapPainter emits the terrain tiles first. Keep trails and moving markers above this layer.
   svg.querySelector(':scope > :not(rect)').insertAdjacentHTML('beforebegin',areas+stations+marks)
+  // Several sites share their centre with a numbered habitat. Leave the numeral visible.
+  svg.insertAdjacentHTML('beforeend',fieldTargets.map(t=>
+    `<g class="chart-field-point" data-field="${t.id}" transform="translate(${wrap(t.x)} ${wrap(t.z)})">
+      <title>${t.name} ${t.step}/${t.total} · ${t.hint}</title>
+      <circle r="6" fill="transparent"/><path d="M-6 -3V-6H-3 M3 -6H6V-3 M6 3V6H3 M-3 6H-6V3"/></g>`).join(''))
 }
 
-function fieldNotes(p,targets,current,relays,pinnedRoute,riding){
+function investigations(p,fieldTargets,records,pin,onPin){
+  if(!fieldTargets.length&&!records.length)return ''
+  const sites=fieldTargets.map(t=>{
+    const picked=pin&&pin.x===Math.floor(t.x)&&pin.z===Math.floor(t.z)
+    return `<li><button type="button" data-site="${t.id}" aria-pressed="${!!picked}" ${onPin?'':'disabled'}>
+      <b>${t.name} <small>${t.step}/${t.total}</small></b>
+      <strong>${picked?'핀 해제':meters(p,t)}</strong><span>${t.hint}</span></button></li>`
+  }).join('')
+  const archive=records.map(r=>`<p><strong>✓ ${r.name}</strong>　${r.record}</p>`).join('')
+  return `<h3>현장 조사 <small>완료 ${records.length}/${fieldTargets.length+records.length}곳</small></h3>
+    ${sites?'<p>목록이나 지도에서 조사 지점을 선택하세요. 가까이 가면 조사 방법이 표시됩니다.</p><ul class="chart-sites">'+sites+'</ul>':''}
+    ${archive?'<div class="chart-records">'+archive+'</div>':''}`
+}
+
+function fieldNotes(p,targets,current,relays,pinnedRoute,riding,investigation){
   const routes=targets.map(t=>`<li class="chart-stop" style="--mark:${tint(t)}">
     <button data-act="route-${t.id}" data-hotkey="Digit${shortcuts[t.id]}" aria-keyshortcuts="${shortcuts[t.id]}" aria-pressed="${t.id===pinnedRoute}">
       <b>${t.name} <small>${t.step}/${t.total}</small></b>
@@ -51,13 +133,13 @@ function fieldNotes(p,targets,current,relays,pinnedRoute,riding){
   return (routes?`<h3>외곽 원정 <small>로버 목표 선택</small></h3><ul>${routes}</ul>`:'')+
     `<h3>산소 중계기 <small>설치 ${relays.length}/8개</small></h3>
     <div class="chart-network"><strong>× 연결 ${connected}개</strong><span>× 끊김 ${relays.length-connected}개</span>산소 반경 10m</div>
-    ${tools}`+
+    ${tools}`+investigation+
     `<h3>지역 효과</h3><ul>${effects}</ul>`
 }
 
 export function createChart(ground){
   const paint=mapPainter(ground)
-  return function chart(p,trip,natureState,routeTargets=[],relays=[],pinnedRoute=null){
+  return function chart(p,trip,natureState,routeTargets=[],relays=[],pinnedRoute=null,{pin,guide,onPin,fieldTargets=[],records=[]}={}){
     const {trail,posts,recording}=trip.survey.state
     const animals=Array.isArray(natureState)?natureState:natureState?.animals??(natureState?.anchor?[natureState]:[])
     const observed=animals.filter(a=>a.observed).length
@@ -65,20 +147,27 @@ export function createChart(ground){
     const labels=animals.map((a,i)=>'<span class="'+(a.observed?'observed':'')+'">'+(i+1)+' '+a.name+(a.observed?' ✓':'')+'</span>').join('')
     const notes=animals.filter(a=>a.observed&&a.detail).map(a=>'<div><strong>'+a.name+(a.clue?' · '+a.clue:'')+'</strong>　'+a.detail+'</div>').join('')
     const current=regionAt(p).name
-    const tags=regions.map(r=>tag(r,r.color,r.radius+4,p)).join('')+routeTargets.map(t=>tag(t,tint(t),12,p)).join('')
-    const route='경로 '+trail.length+'점 · 보급소 '+posts.length+'개 · 표본 '+trip.collected+'개'
+    const markers=pin?[p,pin,...relays]:[p,...relays]
+    const tags=regions.map(r=>tag(r,r.color,r.radius+4,markers)).join('')+routeTargets.map(t=>tag(t,tint(t),12,markers)).join('')
+    const measured=(trip.survey.state.coverage?.percent??0).toFixed(1)
+    const route=`<strong>측량 ${measured}%</strong><span>경로 ${trail.length}점</span><span>보급소 ${posts.length}개</span><span>표본 ${trip.collected}개</span>`
+    const pinInfo=pin?`<span>${guide?.mode==='trail'?'탐사로':'탐사 핀'} ${pin.x} E / ${pin.z} S · ${Math.ceil(guide?.meters??distance(p,pin))} m${pinnedRoute?' · 원정 우선':''}</span><button type="button" class="chart-pin-clear">핀 해제</button>`:'지도 클릭·터치로 탐사 핀 지정'
     const options=button('record',recording?'경로 기록 정지':'경로 기록 시작','Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
     const body=`<div class="chart-layout" tabindex="0" aria-label="탐사 지도와 관찰 기록">
       <div class="chart-map">
         <div class="chart-position">현재 위치 <strong>${current}</strong><b>${Math.floor(p.x)} E / ${Math.floor(p.z)} S</b></div>
         <div class="chart-field">
-          <svg id="chart" viewBox="0 0 ${SIZE} ${SIZE}" role="img" aria-label="화성 지형도"></svg>${tags}
+          ${onPin?'<button type="button" class="chart-plot" tabindex="0">':''}
+          <svg id="chart" viewBox="0 0 ${SIZE} ${SIZE}" role="img" aria-label="화성 지형도"></svg>
+          ${onPin?'</button>':''}${tags}
         </div>
         <div class="chart-log">${route}</div>
+        ${onPin?`<div class="chart-pin-info" id="chart-guide" aria-live="polite">${pinInfo}</div>`:''}
       </div>
       <div class="chart-info" tabindex="0" aria-label="탐사 정보">
-        ${fieldNotes(p,routeTargets,current,relays,pinnedRoute,trip.riding)}
+        ${fieldNotes(p,routeTargets,current,relays,pinnedRoute,trip.riding,investigations(p,fieldTargets,records,pin,onPin))}
         <h3>지도 기호</h3>
+        <p>청회색은 궤도에서 본 지형, 황토색은 직접 측량한 지형입니다. 도보 48m · 로버 64m · 보급소 100m</p>
         <div class="chart-key">
           <span>● 나</span><span style="color:#ffab76">△ 착륙선</span>
           <span style="color:#8bd5ff">■ 로버</span><span style="color:#81ffdf">+ 보급소</span>
@@ -94,6 +183,7 @@ export function createChart(ground){
     paint(svg,p,trip.survey.state,natureState?.anchor,{
       ship:{x:144,z:144},rover:trip.riding?p:trip.park,sites,animals
     })
-    landmarks(svg,routeTargets,current,relays,pinnedRoute)
+    landmarks(svg,routeTargets,current,relays,pinnedRoute,fieldTargets)
+    pinControls(svg,p,pin,guide,onPin,fieldTargets)
   }
 }

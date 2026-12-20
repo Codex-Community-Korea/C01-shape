@@ -1,4 +1,5 @@
 import { SIZE, wrap, distance, delta } from './terrain.mjs'
+import {createCoverage} from './coverage.mjs'
 const point = p=>({x:wrap(p.x),z:wrap(p.z)})
 const dry = (ground,p,water)=>ground.height(p.x,p.z)>water && ground.slope(p.x,p.z)<.28
 const valid = p=>p && Number.isFinite(p.x) && Number.isFinite(p.z)
@@ -7,8 +8,15 @@ export function createSurvey(ground, saved) {
   const restore=saved?.v===1 && saved.seed===ground.seed && saved.size===SIZE
   const state={
     recording:false,
-    trail: restore && Array.isArray(saved.trail) ? saved.trail.filter(valid).slice(-4096).map(p=>({...point(p),rover:!!p.rover,start:!!p.start})) : [],
+    trail: restore && Array.isArray(saved.trail) ? saved.trail.filter(valid).slice(-4096).map(p=>({...point(p),rover:!!p.rover,start:!!p.start,...(p.air?{air:true}:{})})) : [],
     posts: restore && Array.isArray(saved.posts) ? saved.posts.filter(valid).slice(0,3).map(point) : [],
+  }
+  const coverage=createCoverage(restore?saved.coverage:null)
+  state.coverage=coverage
+  // Recover evidence from pre-survey saves without connecting recording gaps.
+  if(restore&&!saved.coverage){
+    for(const s of state.trail)coverage.visit(s,s.rover)
+    for(const post of state.posts)coverage.station(post)
   }
   let split=true
   function toggle() {
@@ -17,10 +25,12 @@ export function createSurvey(ground, saved) {
     return state.recording
   }
   function sample(p,rover) {
+    coverage.visit(p,rover)
     if(!state.recording) return
     const last=state.trail.at(-1)
     if(!split && last && last.rover===rover && distance(last,p)<1) return
-    state.trail.push({...point(p),rover,start:split||!last||last.rover!==rover||distance(last,p)>5})
+    const air=!rover&&p.grounded===false
+    state.trail.push({...point(p),rover,...(air?{air:true}:{}),start:split||!last||last.rover!==rover||distance(last,p)>5})
     if(state.trail.length>4096) state.trail.shift()
     split=false
   }
@@ -36,10 +46,11 @@ export function createSurvey(ground, saved) {
     if(state.posts.some(s=>distance(site,s)<20)) return '보급소 간격은 20m 이상'
     if(!dry(ground,site,water)) return '물 밖의 평지를 찾으세요'
     state.posts.push(point(site))
+    coverage.station(site)
     return '보급소 설치'
   }
   const active=(p,water=-Infinity)=>state.posts.some(s=>distance(s,p)<=10 && dry(ground,s,water))
-  const save=()=>({v:1,seed:ground.seed,size:SIZE,posts:state.posts.map(point),trail:state.trail.map(p=>({...p}))})
+  const save=()=>({v:1,seed:ground.seed,size:SIZE,coverage:coverage.save(),posts:state.posts.map(point),trail:state.trail.map(p=>({...p}))})
   return {state,toggle,sample,station,active,save}
 }
 

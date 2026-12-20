@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {createGeology} from './geology.mjs'
+import {crystalMaterial} from './minerals.mjs'
+import {createTracks} from './tracks.mjs'
 import {createHabitats} from './habitats/index.mjs'
 import { SIZE, random, delta } from './terrain.mjs'
 
@@ -55,6 +58,7 @@ export function createScenery(scene, ground) {
   const previousFog = scene.fog
   scene.fog = fog
   scene.add(root,sky,key,key.target,fill)
+  const geology=createGeology(ground)
   const land = new T.PlaneGeometry(SIZE,SIZE,SIZE,SIZE).rotateX(-Math.PI/2)
   const pos=land.attributes.position
   const shades=new T.BufferAttribute(new Float32Array(pos.count*3),3)
@@ -64,9 +68,15 @@ export function createScenery(scene, ground) {
     const y=ground.height(x,z), s=ground.slope(x,z)
     pos.setXYZ(k,x,y,z)
     color.copy(sand).lerp(dark,Math.min(.9,s*.52+Math.max(0,y-5)*.016))
+    geology.tint(color,x,z,y,s)
     const layer = Math.sin(y*4.5+.5*Math.sin(z*.26))
     color.multiplyScalar(.86+.11*Math.sin(x*.21+z*.17)+.14*layer+.12*rng())
     shades.setXYZ(k,color.r,color.g,color.b)
+  }
+  // Re-use the opposite edge's colour without changing the seed sequence.
+  for(let k=0;k<=SIZE;k++){
+    shades.copyAt(k*(SIZE+1)+SIZE,shades,k*(SIZE+1))
+    shades.copyAt(SIZE*(SIZE+1)+k,shades,k)
   }
   land.setAttribute('color',shades)
   land.computeVertexNormals()
@@ -117,6 +127,8 @@ export function createScenery(scene, ground) {
   }
   // One wrapped rock batch across all tiles. Keep the original seed, pad sizes
   // and silhouettes nearby, and skip subpixel stones well beyond the player.
+  const originalCount=rocks.length
+  geology.deposit(rocks)
   const rubble=scatter(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),rocks)
   rubble.name='nearby-rocks'
   rubble.castShadow=rubble.receiveShadow=true
@@ -130,7 +142,7 @@ export function createScenery(scene, ground) {
     let count=0
     for(let i=0;i<rocks.length;i++){
       const dx=delta(rocks[i][0]-x),dz=delta(rocks[i][2]-z)
-      const reach=Math.min(110,43+rocks[i][3]*111)
+      const reach=i<originalCount?Math.min(110,43+rocks[i][3]*111):Math.min(64,22+rocks[i][3]*70)
       if(dx*dx+dz*dz>reach*reach)continue
       for(let j=0;j<16;j++)dst[count*16+j]=poses[i*16+j]
       dst[count*16+12]=x+dx
@@ -145,15 +157,17 @@ export function createScenery(scene, ground) {
       a.needsUpdate=true
     }
   }
-  tile.add(scatter(new T.ConeGeometry(1,1,5),new T.MeshStandardMaterial({flatShading:true,roughness:.21,emissive:0x261052}),crystals))
+  tile.add(scatter(new T.ConeGeometry(1,1,5),crystalMaterial(),crystals))
   tile.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
   const tiles=[tile,tile.clone(),tile.clone(),tile.clone()]
   root.add(...tiles,rubble)
   const tint = (out,a,b,t)=>out.set(a).lerp(color.set(b),t)
   const habitats=createHabitats(scene,ground)
-  function update(camera,hour,density=.016,player,time=hour*60,anchor) {
+  const tracks=createTracks(scene,ground)
+  function update(camera,hour,density=.016,player,time=hour*60,anchor,trail) {
     const {x,z}=camera.position
     updateRocks(x,z)
+    if(player&&trail)tracks.update(player,trail)
     const cx=x+delta(SIZE/2-x)-SIZE/2, cz=z+delta(SIZE/2-z)-SIZE/2
     const dx=x-cx<SIZE/2?-SIZE:SIZE, dz=z-cz<SIZE/2?-SIZE:SIZE
     tiles.forEach((t,k)=>{
@@ -180,6 +194,7 @@ export function createScenery(scene, ground) {
   }
   return {update, dispose(){
     habitats.dispose()
+    tracks.dispose()
     scene.remove(root,sky,key,key.target,fill)
     key.shadow.dispose()
     if(scene.fog===fog) scene.fog=previousFog

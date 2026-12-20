@@ -21,7 +21,7 @@ function flight(){
 
 function tick(g,keys=idle){
   g.time+=dt;
-  g.flock.step(dt);
+  g.flock.step(dt,keys);
   intercept(g,keys,dt);
 }
 
@@ -115,4 +115,79 @@ test('a replayed guided round keeps the live flyer target and the same result',(
   assert.equal(g.kills,0);
   until(g,()=>m.destroyed);
   assert.equal(g.kills,1);
+});
+
+const forward=new Vector3(0,0,-1), primary=new Set(['KeyJ']);
+function aimAndFire(g,enemy){
+  const aim=enemy.weak&&enemy.core?enemy.core:enemy.pos;
+  g.attitude.setFromUnitVectors(forward,aim.clone().sub(g.p).normalize());
+  tick(g,primary);
+}
+
+for(const [digit,mode] of [['Digit1','pulse'],['Digit3','laser']]){
+  test(mode+' clears the opening dart formation and another wave arrives while stationary',()=>{
+    const g=flight(), missiles=g.ammo;
+    g.p.z=-260;
+    tick(g,new Set([digit]));
+    assert.equal(g.gun.mode,mode);
+    const first=g.escapeEnemies.filter(m=>m.active&&m.kind==='dart');
+    assert.ok(first.length>=2);
+    let fired=false;
+    for(let frame=0;frame<360&&g.kills<first.length;frame++){
+      const m=first.find(e=>e.active&&!e.destroyed);
+      assert.ok(m,'a flyer retired before the formation was defeated');
+      aimAndFire(g,m);
+      fired ||= mode==='pulse'?g.gun.bolts.length>0:g.gun.ray>0;
+    }
+    assert.ok(fired);
+    assert.equal(g.kills,first.length);
+    assert.ok(first.every(m=>m.destroyed&&!m.active));
+    assert.ok(g.gun.reward>0);
+    assert.equal(g.ammo,missiles);
+    const saved=flightState(g);
+    function reinforcement(){
+      for(let frame=1;frame<=180;frame++){
+        tick(g);
+        const next=g.escapeEnemies.filter(m=>m.active&&!m.destroyed);
+        if(!next.length)continue;
+        assert.ok(next.every(m=>m.kind==='dart'||m.kind==='mantis'));
+        assert.equal(g.p.z,-260);
+        return {frame,wave:next.map(m=>[m.i,m.kind,m.hp])};
+      }
+      assert.fail('no replacement formation within three seconds');
+    }
+    const wave=reinforcement();
+    assert.ok(restoreFlight(g,saved));
+    assert.ok(g.gun.reward>0);
+    assert.deepEqual(reinforcement(),wave);
+    until(g,()=>g.gun.reward===0);
+  });
+}
+
+test('J breaks the sky boss windup and replay repeats the interruption',()=>{
+  const g=flight();
+  g.p.z=-1640;
+  tick(g);
+  const m=g.escapeEnemies.find(e=>e.kind==='sky'&&e.active);
+  assert.ok(m);
+  until(g,()=>m.warning>0&&m.weak);
+  const shield=m.guard, saved=flightState(g);
+  assert.ok(shield>=3&&shield<=4);
+  function interrupt(){
+    for(let frame=1;frame<=180;frame++){
+      aimAndFire(g,m);
+      assert.equal(m.attacks,0,'the boss fired before the interruption');
+      if(!(g.gun.interrupt>0))continue;
+      assert.ok(m.stagger>0);
+      assert.ok(m.active&&!m.destroyed);
+      assert.equal(g.damage.hull,0);
+      return {frame,hp:m.hp,stagger:m.stagger,interrupt:g.gun.interrupt};
+    }
+    assert.fail('J did not interrupt the attack');
+  }
+  const result=interrupt();
+  assert.ok(restoreFlight(g,saved));
+  assert.equal(m.guard,shield);
+  assert.ok(m.warning>0&&m.weak);
+  assert.deepEqual(interrupt(),result);
 });

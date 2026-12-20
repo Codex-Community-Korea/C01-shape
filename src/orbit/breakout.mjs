@@ -185,7 +185,7 @@ export function raceTick(g,keys,dt){
   intercept(g,keys,dt);
   environment(g,dt);
   if(escape&&!g.wreck)g.tickZones?.(dt);
-  if(escape&&!g.wreck)g.flock?.step(dt);
+  if(escape&&!g.wreck)g.flock?.step(dt,keys);
   if(!g.wreck) rocks(g);
   if(!g.wreck) g.structureContact?.();
   if(g.wreck) return end(g,'wreck');

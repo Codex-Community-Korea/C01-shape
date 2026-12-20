@@ -1,0 +1,315 @@
+/* Keep edge instruments clear of the camera drag surface and the phone's notch. */
+#hud, #cine {
+  --edge: clamp(16px, 3.6vmin, 42px);
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fcfcfc;
+  text-shadow: 0 1px 4px #07101bcc, 0 0 12px #07101b88;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+#hud > * { position: absolute }
+#hud .shade {
+  inset: 0;
+  background:
+    linear-gradient(180deg, #050c1c91, transparent 21%, transparent 74%, #030b17ad),
+    radial-gradient(ellipse 54% 42% at 0 0, #0511208c, transparent);
+}
+#mission { left: var(--left); top: var(--top); width: min(34%, 430px) }
+#missionNo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffd0a8;
+  font: 700 clamp(10px, 1.4vmin, 13px)/1.3 var(--mono);
+  letter-spacing: .13em;
+}
+#missionNo::before {
+  content: '';
+  width: 19px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, var(--orange) 0 4px, transparent 4px 7px);
+  transform: skewX(-22deg);
+}
+#headline {
+  margin: 7px 0 9px;
+  font-size: clamp(18px, 2.8vmin, 28px);
+  line-height: 1.24;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+#goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  font-size: clamp(12px, 1.6vmin, 15px);
+  line-height: 1.4;
+  font-weight: 550;
+}
+#goals span { display: inline-flex; align-items: center; gap: 6px }
+#goals span::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  transform: rotate(45deg);
+  flex: none;
+}
+#goals b { font-family: var(--mono) }
+#goals .done { color: var(--aqua) }
+#goals .done::before { background: currentColor }
+#compass {
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font: 600 13px/20px var(--mono);
+  letter-spacing: .06em;
+  filter: drop-shadow(0 1px 2px #09131f77);
+}
+#compass::before, #compass::after {
+  content: '';
+  height: 10px;
+  width: min(8vw, 120px);
+  background:
+    repeating-linear-gradient(90deg, #ffffffb3 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, #ffffff91 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat;
+  mask-image: linear-gradient(to right, #000, transparent);
+}
+#compass::before { transform: scaleX(-1) }
+#north {
+  width: 12px;
+  height: 16px;
+  background: var(--orange);
+  clip-path: polygon(50% 0, 100% 100%, 50% 73%, 0 100%);
+}
+#clock, #telemetry { right: var(--right); text-align: right; font: 600 13px/1.5 var(--mono) }
+#clock { right: calc(var(--right) + 172px); top: calc(var(--top) + 7px) }
+#telemetry { bottom: var(--bottom); color: #dcf8ff; max-width: 26% }
+#pin {
+  width: 0;
+  height: 0;
+  color: #fff6e0;
+  filter: drop-shadow(0 1px 2px #04101a88);
+}
+#pin i {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  top: -8px;
+  left: -8px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  background: var(--orange);
+  box-shadow: inset 0 0 0 2px #824225;
+  transform: rotate(45deg);
+}
+#pin b {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  bottom: 17px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 3px 8px;
+  background: #0c1729bf;
+  border-radius: 3px;
+}
+#crosshair {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff9;
+  box-shadow: 0 0 3px #0816219e;
+}
+#cargo {
+  left: var(--left);
+  bottom: var(--bottom);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 15px;
+  max-width: 32%;
+  font-size: 12px;
+  font-weight: 550;
+}
+#cargo span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
+#cargo b { font: 700 15px/1.3 var(--mono) }
+#cargo i {
+  width: 10px;
+  height: 13px;
+  background: linear-gradient(58deg, #0003 48%, #fff3 49%), var(--tint, var(--aqua));
+  clip-path: polygon(52% 0, 100% 37%, 82% 81%, 30% 100%, 0 53%);
+}
+#nearby, #tips {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: max-content;
+}
+#nearby {
+  bottom: max(13%, calc(var(--bottom) + 69px));
+  max-width: 65%;
+  font-size: clamp(14px, 1.95vmin, 18px);
+  font-weight: 650;
+}
+#prompt {
+  padding: 9px 18px;
+  background: linear-gradient(90deg, transparent, #09131fc7 10%, #09131fc7 90%, transparent);
+}
+#prompt kbd { margin-inline-end: 5px }
+#nearby .meter { height: 3px; background: #fff3; margin: 0 14px }
+#progress { display: block; width: 0; height: 100%; background: var(--aqua); box-shadow: 0 0 9px #80ffec9c }
+#tips { bottom: var(--bottom); font-size: 12px; line-height: 2; max-width: 31%; color: #f0f5ff }
+
+/* Touch controls leave the space between the two thumbs available for looking around. */
+#touch { display: none }
+body.touch #hud {
+  --pad: clamp(94px, 22vmin, 134px);
+  --keys: clamp(144px, 44vw, 224px);
+}
+body.touch #touch { display: block; inset: 0; pointer-events: none }
+body.touch :is(#tips, #prompt kbd, #cine kbd) { display: none }
+#stick, #tapkeys button, #cine button {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#stick {
+  position: absolute;
+  left: var(--left);
+  bottom: var(--bottom);
+  width: var(--pad);
+  height: var(--pad);
+  border-radius: 50%;
+  border: 1px solid #fff8;
+  background: radial-gradient(circle, #142b3d55 45%, #142b3d99);
+}
+#stick i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 44%;
+  height: 44%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff9;
+  background: #f4fbff59;
+  pointer-events: none;
+}
+#stick:active i { background: #8af6ed77 }
+#tapkeys {
+  position: absolute;
+  right: var(--right);
+  bottom: var(--bottom);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
+  gap: 6px;
+  width: var(--keys);
+}
+#tapkeys:not(:has(:nth-child(3))) { grid-template-columns: repeat(2, 1fr) }
+#tapkeys button:only-child { grid-column: 2 }
+#tapkeys button {
+  min-height: 44px;
+  padding: 4px 2px;
+  border: 1px solid #e1f7ff80;
+  border-radius: 8px;
+  background: #08162899;
+  color: white;
+  font-size: clamp(12px, 2vmin, 15px);
+  font-weight: 650;
+  line-height: 1.15;
+}
+#tapkeys button:is(:active,.active,[aria-pressed=true]) {
+  color: var(--ink);
+  background: var(--aqua);
+  text-shadow: none;
+}
+body.touch #cargo { bottom: calc(var(--bottom) + var(--pad) + 15px); max-width: 46% }
+body.touch #telemetry { bottom: calc(var(--bottom) + var(--pad) + 15px); max-width: 42% }
+body.touch #nearby { bottom: calc(var(--bottom) + var(--pad) + 66px) }
+
+#cine {
+  --bar: clamp(38px, 9vh, 105px);
+  background: linear-gradient(#03070c var(--bar), transparent var(--bar),
+    transparent 60%, #03070c5c calc(100% - var(--bar)), #03070c calc(100% - var(--bar)));
+}
+#cineText {
+  position: absolute;
+  bottom: calc(var(--bar) + 4%);
+  left: 50%;
+  width: min(88%, 840px);
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: clamp(15px, 2.5vmin, 26px);
+  line-height: 1.55;
+  font-weight: 600;
+  letter-spacing: .015em;
+  white-space: pre-line;
+}
+#cine button {
+  position: absolute;
+  right: var(--right);
+  bottom: max(0px, env(safe-area-inset-bottom));
+  min-height: max(44px, var(--bar));
+  font-size: 13px;
+  font-weight: 550;
+  color: #f9faff;
+  background: none;
+  border: 0;
+}
+#cine button:is(:hover, :focus-visible) { color: var(--aqua) }
+
+@media (max-width: 1000px) {
+  #clock { top: calc(var(--top) + 46px); right: var(--right); font-size: 12px }
+  #compass { font-size: 12px }
+  #compass::before, #compass::after { width: 5vw }
+  #cargo { gap: 4px 10px }
+  #telemetry { font-size: 12px }
+}
+@media (max-width: 640px), (max-height: 500px) {
+  #hud, #cine { --edge: 13px }
+  #headline { font-size: 16px; margin: 4px 0 6px }
+  #missionNo { letter-spacing: .07em }
+  #goals { font-size: 12px; gap: 3px 10px }
+  #goals span { gap: 4px }
+  #cargo { font-size: 11px; gap: 3px 8px }
+  #cargo b { font-size: 13px }
+  #cargo i { width: 8px; height: 11px }
+  #pin b { font-size: 12px; padding: 2px 5px }
+  #prompt { padding: 5px 12px }
+}
+@media (max-width: 640px) {
+  #mission { width: calc(100% - var(--left) - var(--right) - 148px) }
+  #compass { top: calc(var(--top) + 68px); left: auto; transform: none; right: var(--right) }
+  #compass::before, #compass::after { display: none }
+  #tips { display: none }
+  #hud #cargo { max-width: calc(100% - var(--left) - var(--right)) }
+  #hud #telemetry { max-width: 100%; bottom: calc(var(--bottom) + 45px); font-size: 11px }
+  body.touch #hud #telemetry { bottom: calc(var(--bottom) + var(--pad) + 58px) }
+  body.touch #nearby { bottom: calc(var(--bottom) + var(--pad) + 86px); max-width: 92% }
+}
+@media (max-height: 500px) and (min-width: 480px) {
+  body.touch #nearby {
+    bottom: calc(var(--bottom) + 20px);
+    left: calc(var(--left) + var(--pad) + 8px);
+    right: calc(var(--right) + var(--keys) + 8px);
+    margin-inline: auto;
+    max-width: calc(100% - var(--left) - var(--right) - var(--pad) - var(--keys) - 16px);
+    transform: none;
+    font-size: 13px;
+  }
+}

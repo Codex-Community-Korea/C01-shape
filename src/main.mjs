@@ -1,0 +1,133 @@
+import {WebGLRenderer} from 'three'
+import {bindings,connect,fitView} from './pilot/controls.mjs'
+import {createRadio} from './art/radio.mjs'
+import {createTitle} from './art/title.mjs'
+import {el,show,button,dialog,icon,bindMenu,toast} from './interface/ui.mjs'
+import {createTouch} from './interface/touch.mjs'
+import './interface/game.css'
+import './interface/hud.css'
+
+const canvas=el('universe'), radio=createRadio(), touch=createTouch()
+const codes=[...bindings,'KeyE','KeyQ','KeyY','KeyN','KeyU','KeyL','KeyB','KeyM','KeyP','KeyH','KeyV','KeyT','KeyX','ArrowRight','ArrowLeft','ArrowUp','ArrowDown']
+const tune={response:8}
+const title=createTitle()
+const renderer=new WebGLRenderer({canvas,antialias:true,alpha:false})
+let stage='intro', screen=title, modal='', low=matchMedia('(pointer:coarse)').matches
+let time=0,elapsed=0,acc=0,last=performance.now(),ready=false
+const choose=bindMenu(act,radio)
+const controls=connect(canvas,paused=>{
+  if(paused && !modal && stage!=='intro') open('pause')
+  else if(paused && stage==='intro')controls.pause(false)
+  else if(!paused && modal==='pause')close()
+},codes)
+function fit(){
+  fitView(renderer,screen.camera,innerWidth,innerHeight,low)
+  document.body.classList.toggle('touch',navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)
+}
+function change(next,target){
+  stage=next
+  screen=target
+  elapsed=acc=0
+  controls.clear()
+  touch.clear()
+  show('intro',stage==='intro')
+  show('hud',stage==='surface'||stage==='flight')
+  show('cine',stage==='descent')
+  show('system',stage!=='descent')
+  show('pause',stage!=='intro')
+  show('toast',false)
+  fit()
+  canvas.focus({preventScroll:true})
+}
+function home(){
+  close()
+  change('intro',title)
+  choose(false)
+}
+function close(){
+  modal=''
+  show('sheet',false)
+  el('sheet').replaceChildren()
+  controls.pause(false)
+  touch.clear()
+  canvas.focus({preventScroll:true})
+}
+function rows(items){
+  return items.map(([k,v])=>'<div class="row"><span>'+k+'</span><strong>'+v+'</strong></div>').join('')
+}
+function open(name){
+  modal=name
+  controls.pause(true)
+  touch.clear()
+  const back=button('close','돌아가기','Esc')
+  if(name==='guide')dialog('FLIGHT MANUAL','조작법',rows([['시점 회전','마우스 드래그'],['항목 선택','↑ ↓ · Enter'],['일시정지','Esc']]),back)
+  if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+button('guide','조작법')+button('settings','설정')+button('home','제목 화면'))
+  if(name==='settings')dialog('SYSTEM','설정','',button('quality','화질',low?'성능 우선':'선명하게')+button('sound','음향',radio.muted?'꺼짐':'켜짐')+back)
+}
+function act(action){
+  radio.unlock()
+  radio.play('select')
+  switch(action){
+    case 'settings':case 'guide':case 'pause':open(action);break
+    case 'close':close();break
+    case 'home':home();break
+    case 'quality':low=!low;fit();open('settings');break
+    case 'sound':
+      icon('volume',radio.toggle()?'mute':'volume')
+      el('volume').setAttribute('aria-pressed',String(!radio.muted))
+      if(modal==='settings')open('settings')
+      break
+    case 'start':case 'quick':
+      change('descent',title)
+      el('cineText').textContent='루미　/　대기권 진입. 착륙 지점을 탐색합니다.'
+      radio.play('launch')
+      break
+    case 'skip':home();break
+  }
+}
+function input(){
+  const f=controls.read(), pad=touch.read()
+  for(const code of pad.pressed)f.pressed.add(code)
+  for(const code of pad.held)f.held.add(code)
+  f.x=pad.x||f.x||Number(f.held.has('ArrowRight'))-Number(f.held.has('ArrowLeft'))
+  f.z=pad.z||f.z||Number(f.held.has('ArrowUp'))-Number(f.held.has('ArrowDown'))
+  f.boost||=pad.boost
+  return f
+}
+function tick(dt){
+  const f=input()
+  elapsed+=dt
+  time+=dt
+  if(stage==='descent'&&(elapsed>=3||f.pressed.has('Space')))act('skip')
+}
+function render(){
+  title.update(time,stage==='descent'?(elapsed/3)**2:0)
+  renderer.render(screen.scene,screen.camera)
+  radio.update({stage,time,paused:!!modal,thrust:stage==='descent'?1:0})
+}
+function frame(now){
+  const dt=Math.min(.15,(now-last)/1000)
+  last=now
+  if(!modal&&!document.hidden){
+    acc+=dt
+    while(acc>=1/60 && !modal){acc-=1/60;tick(1/60)}
+    render()
+  }else{
+    acc=0
+    radio.update({stage,time,paused:true})
+  }
+  requestAnimationFrame(frame)
+}
+function snapshot(){
+  return {ready,stage,modal,low,paused:!!modal,response:tune.response}
+}
+window.addEventListener('resize',()=>{fit();render()})
+window.addEventListener('pointerdown',radio.unlock,{once:true})
+window.addEventListener('keydown',radio.unlock,{once:true,capture:true})
+canvas.addEventListener('contextmenu',e=>e.preventDefault())
+home()
+render()
+ready=true
+show('loading',false)
+if(import.meta.env.DEV) import('./dev.mjs').then(({attachPanel})=>attachPanel(tune,codes,snapshot))
+requestAnimationFrame(frame)

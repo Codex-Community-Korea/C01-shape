@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+ <meta charset="utf-8">
+ <meta name="shape-field" content="starfall">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+ <meta name="theme-color" content="#060d18">
+ <title>STARFALL · 화성 불시착</title>
+ <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%23060d18'/%3E%3Cpath d='M5 27L22 4L30 29L18 22L17 15L13 24Z' fill='%23ff7a42'/%3E%3C/svg%3E">
+</head>
+<body style="margin:0;background:#060d18;color:#fff">
+ <canvas id="universe" aria-label="화성 탐사" tabindex="0"></canvas>
+ <div id="game">
+  <section id="intro" hidden>
+   <div class="title-shade"></div>
+   <div class="title-info">
+    <div class="kicker"><i></i>ORBIT GRID<span></span>01</div>
+    <h1 aria-label="STARFALL"><svg viewBox="0 0 668 108" aria-hidden="true"><g transform="translate(17 4) skewX(-10)" fill="currentColor" fill-rule="evenodd">
+      <path d="M81 0H14L2 12V49L13 60H52V77H0V100H67L80 87V49L68 38H28V23H81Z"/>
+      <path d="M87 0H166V24H140V100H113V24H87Z"/>
+      <path id="letter-a" d="M195 0H232L258 100H230L226 82H196L190 100H162ZM201 61H222L213 19Z"/>
+      <path d="M264 0H332L345 13V56L331 68L350 100H319L303 70H291V100H264ZM291 23V48H318V23Z"/>
+      <path d="M356 0H429V23H383V41H420V64H383V100H356Z"/>
+      <use href="#letter-a" x="250"/>
+      <path d="M514 0H541V76H581V100H514Z M588 0H615V76H652V100H588Z"/>
+     </g></svg></h1>
+    <div class="subtitle">화성 불시착</div>
+    <nav id="menu" aria-label="주 메뉴">
+     <button id="resume" data-act="continue" hidden>이어서 하기</button>
+     <button id="start" data-act="start">새로운 여정</button>
+     <button id="landing" data-act="quick">지상 탐사</button>
+     <button data-act="guide">조작법</button>
+    </nav>
+   </div>
+   <div class="craft-display"><i></i><div><small>EXPLORER　/　01</small><b>KITE <em>01</em></b></div></div>
+   <footer class="title-foot"><span id="selection"><kbd>↑</kbd> <kbd>↓</kbd> 이동　　 <kbd>Enter</kbd> 선택</span><span class="serial">SHAPE　 /　 MARS OPERATIONS</span></footer>
+  </section>
+  <div id="hud" hidden>
+   <div class="shade"></div>
+   <div id="mission"><div id="missionNo" class="mono"></div><h2 id="headline"></h2><div id="goals"></div></div>
+   <div id="compass"><div id="bearing"></div><div id="north"></div></div>
+   <div id="clock" class="mono"></div>
+   <div id="pin" hidden><i></i><b></b></div>
+   <div id="crosshair"></div>
+   <div id="cargo"></div>
+   <div id="nearby" hidden><div id="prompt"></div><div class="meter"><i id="progress"></i></div></div>
+   <div id="tips"></div>
+   <div id="telemetry"></div>
+   <div id="touch"><div id="stick"><i></i></div><div id="tapkeys"></div></div>
+  </div>
+  <section id="cine" hidden><div id="cineText"></div><button data-act="skip">건너뛰기　<kbd>Space</kbd></button></section>
+  <div id="system" hidden>
+   <button id="volume" aria-label="소리" title="소리 켜기/끄기" data-act="sound"></button>
+   <button id="gear" data-act="settings" aria-label="설정" title="설정"></button>
+   <button id="pause" data-act="pause" title="일시정지" aria-label="일시정지" hidden></button>
+  </div>
+  <section id="sheet" hidden></section>
+  <div id="toast" role="status" hidden></div>
+  <div id="fade"></div>
+  <div id="loading" style="position:fixed;inset:0;display:grid;place-items:center;font:600 14px system-ui;background:#060d18;color:#adc1d9">KITE 01　 /　 궤도 신호 연결 중</div>
+ </div>
+ <script type="module" src="/src/main.mjs"></script>
+</body>
+</html>

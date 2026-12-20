@@ -5,6 +5,7 @@ export async function attachPanel(values, keys, snapshot) {
     response:{min:2,max:20,step:.25,label:'카메라 추적'}
   }})
   if (!panel) return
+  panel.gui.domElement.dataset.debug="true"
   panel.gui.hide()
   const flip = event => {
     if (event.code !== 'F2' || event.repeat) return

@@ -93,7 +93,7 @@ export class Departure {
     this.onDone=()=>{
       // The callback leaves cinematic mode and clears its input. Recheck
       // the boom against the serviced hull without advancing the suit.
-      onDone?.();
+      onDone?.(!!this.lifted);
       // A repaired retry may have already started the boarding sequence.
       if(G.cine?.active || !p.updateCamera)return;
       p.updateCamera(0);
@@ -217,7 +217,7 @@ export class Departure {
     this.clearance=this.launchClearance();
     this.engine=launchEngine(G);
     this.dust=0;
-    G.ui.cineText(callsign()+' 수직 이륙','궤도 탈출　/　붉은 협곡');
+    G.ui.cineText(callsign()+' 수직 이륙','기지 상공　→　붉은 협곡');
   }
   // The pilot can place a workshop in front of the low, rearward launch
   // shot. Probe once, while grounded, so the camera never hunts mid-lift.
@@ -238,7 +238,8 @@ export class Departure {
   }
   climb(dt){
     const t=this.t-(this.boarding?.duration??0),cam=G.camera,pos=this.ship.position;
-    const lift=Math.max(0,t-.48),climb=Math.max(0,t-2.26);
+    const lift=Math.max(0,t-.48);
+    this.lifted=t>3.82;
     const rise=ease(t,1.02,2.63),follow=ease(t,1.8,3.85);
     // Lift the tail clear of the ground before rotating -Z onto world +Y.
     // The chase camera stays above the pad until the full plume fits below.
@@ -246,7 +247,7 @@ export class Departure {
     const flash=ease(t,0,.085)*(1-ease(t,.11,.57));
     const thrust=burn+.16*flash;
     pos.copy(this.base);
-    pos.y+=3.8*lift**2+4.1*climb**3;
+    pos.y+=lift**2*(3.8-1.16*ease(t,2.1,4.25));
     this.ship.rotation.set(Math.PI/2*rise,Math.PI/2,0,'YXZ');
     this.ship.quaternion.slerp(this.body.quaternion,1-ease(t,.18,1.02));
     this.engine?.climb(t);
@@ -282,6 +283,15 @@ export class Departure {
     cam.position.y+=.028*burn*Math.sin(t*47);
     cam.lookAt(pos.clone().add(vec(-.7,1.06*rise,0)));
     cam.fov=48+14*rise;
+    // Follow -X on the surface into the flight scene's -Z axis. Keep the
+    // launch circle and the base in the lower part of the last lift shot.
+    const handoff=ease(t,2.58,4.23);
+    if(handoff>0){
+      const fit=Math.max(1,1.28/cam.aspect);
+      cam.position.lerp(pos.clone().add(vec(32.4,6,21.6).multiplyScalar(fit)),handoff);
+      cam.lookAt(pos.clone().add(vec(-.7*(1-handoff),1.06-12.91*handoff,0)));
+      cam.fov+=3*handoff;
+    }
     if(studyOn() && t<3.1){
       // Leave the ignition point in view during lift, then catch the chase
       // camera before the transfer to orbit. The flight path stays intact.
@@ -306,7 +316,7 @@ export class Departure {
     this.collars.update(this.kind!=='repair' || this.patched);
     this.lights?.aim(this.ship.position);
     G.camera.updateProjectionMatrix();
-    G.post.u.uFade.value=Math.max(1-ease(this.t,0,.24),ease(this.t,this.endTime-.34,this.endTime));
+    G.post.u.uFade.value=Math.max(1-ease(this.t,0,.24),this.kind==='repair'?ease(this.t,this.endTime-.34,this.endTime):0);
     return false;
   }
   stow(){

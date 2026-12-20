@@ -176,7 +176,11 @@ export class MenuNavigation {
       if (e.repeat && this.lastDirection !== direction) return false;
       this.lastDirection = direction;
     }
-    if (code !== 'Tab' && (active?.isContentEditable || active?.matches('input, select, textarea'))) {
+    // The closed hotbar picker has numbered options. Keep the bag's close
+    // and help keys available here, and keep F1 out of browser help in settings.
+    const bagKey = (code === 'KeyE' || code === 'KeyH' || code === 'F1') && active?.matches('.bagHand select');
+    if (code === 'F1' || bagKey) e.preventDefault();
+    if (code !== 'Tab' && !bagKey && (active?.isContentEditable || active?.matches('input, select, textarea'))) {
       if (!direction || !active.matches('input[type=range], input[type=checkbox], select')) return false;
       if (code === 'ArrowLeft' || code === 'ArrowRight') {
         e.preventDefault();
@@ -214,7 +218,6 @@ export class MenuNavigation {
       (target || advance(list, active, step)).focus();
       return false;
     }
-    if (code === 'F1') e.preventDefault();
     if (this.pausePage && this.ui.overlayName !== 'settings') {
       // J normally opens the workshop in rally mode. While viewing photos
       // from pause it closes the gallery without dispatching a field action.

@@ -1534,7 +1534,12 @@ export class UI {
       const name=section.getAttribute('aria-label');
       b.textContent=name==='수상 보드'?'보드':name==='화성 탈출'?'탈출':name;
       b.setAttribute('aria-label',name);
-      b.onclick=()=>select(i);
+      b.onclick=()=>{
+        select(i);
+        // The category row is outside the scroll pane. A tap should leave
+        // the instructions ready for arrow keys, Space and Page Down.
+        body.focus({preventScroll:true});
+      };
       nav.append(b);
       return b;
     });
@@ -1545,8 +1550,8 @@ export class UI {
       });
       body.scrollTop=0;
     }
-    // Keep the text pane focusable for native page scrolling. A category
-    // change leaves the reader in that pane unless a tab had focus.
+    // Keep reading in the text pane. From the header, move focus to the
+    // selected category so Enter cannot activate the old close button.
     panel.addEventListener('keydown',e=>{
       if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
       const step=({ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1})[e.code];
@@ -1555,7 +1560,7 @@ export class UI {
       if(e.repeat)return;
       const i=(sections.findIndex(s=>!s.hidden)+step+sections.length)%sections.length;
       select(i);
-      if(nav.contains(document.activeElement))buttons[i].focus({preventScroll:true});
+      if(!body.contains(document.activeElement))buttons[i].focus({preventScroll:true});
     });
     select(G.mode==='play'?(G.expedition?.riding?2:G.player?.boarding?3:1):0);
     this.open('help',panel);

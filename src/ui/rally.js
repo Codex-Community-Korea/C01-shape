@@ -82,7 +82,7 @@ function instruments(ix,r){
   const {scatter,laser}=gunStats(r.levels.salvo);
   const values=[['최고 속도',speed+' m/s'],['가속',accel],['선회',turn],['안정성',stability],['방어막',shields+'회'],['K 탄약',ammo+'발']];
   return '<dl>'+values.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'+
-    `<div class="kiteTip">J / 좌클릭 발사 · R 교체　펄스 ∞ · 산탄 ${scatter}발 · 레이저 ${laser}발</div>`;
+    `<div class="kiteTip">우클릭 / J 발사 · R 교체　펄스 ∞ · 산탄 ${scatter}발 · 레이저 ${laser}발</div>`;
 }
 
 function preview(photo){

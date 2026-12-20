@@ -125,3 +125,62 @@ test('replay restores weapon selection, ammunition and the next frame of flying 
   tick(g);
   assert.deepEqual(readGun(g),moved);
 });
+
+function firstSkyWarning(){
+  const g=flight();
+  g.p.z=-1640;
+  tick(g,new Set(['Digit2']));
+  const m=g.escapeEnemies.find(e=>e.kind==='sky'&&e.active);
+  assert.ok(m);
+  until(g,idle,()=>m.warning>.9,'first sky volley did not lock');
+  assert.equal(m.attacks,0);
+  return {g,m};
+}
+
+test('a close dodge cools the gun and grants a replayable gold countershot without spending ammo',()=>{
+  const {g,m}=firstSkyWarning();
+  // Pass just outside the central shot on the open side of the first fan.
+  g.p.x=m.lockX;
+  g.p.y=m.lockY-m.radius-2;
+  g.gun.heat=1;
+  g.gun.locked=true;
+  const dodge=flightState(g), ammo={...g.gun.ammo}, missiles=g.ammo;
+  function evade(){
+    until(g,idle,()=>m.attacks===1,'the first volley never arrived');
+    assert.equal(g.damage.hull,0);
+    assert.ok(g.gun.counter>0&&g.gun.counter<=2.5);
+    assert.equal(g.gun.locked,false);
+    assert.equal(g.gun.heat,0);
+    return g.gun.counter;
+  }
+  function countershot(){
+    tick(g,fire);
+    assert.equal(g.gun.counter,0);
+    assert.ok(g.gun.counterFlash>0&&g.gun.ray>0);
+    assert.equal(g.gun.rayColor,0xffd557);
+    assert.equal(g.gun.mode,'scatter');
+    assert.deepEqual(g.gun.ammo,ammo);
+    assert.equal(g.ammo,missiles);
+    return [g.gun.rayFrom.toArray(),g.gun.rayTo.toArray(),m.hp];
+  }
+  const duration=evade(), ready=flightState(g), beam=countershot();
+  assert.ok(restoreFlight(g,ready));
+  assert.equal(g.gun.counter,duration);
+  assert.deepEqual(countershot(),beam);
+  assert.ok(restoreFlight(g,dodge));
+  assert.equal(evade(),duration);
+  assert.deepEqual(countershot(),beam);
+});
+
+test('neither a direct hit nor a wide miss grants a countershot',()=>{
+  const {g,m}=firstSkyWarning(), saved=flightState(g);
+  for(const hit of [false,true]){
+    assert.ok(restoreFlight(g,saved));
+    g.p.x=m.lockX;
+    g.p.y=m.lockY-(hit?0:3*m.radius);
+    until(g,idle,()=>m.attacks===1,'first sky volley did not resolve');
+    assert.equal(g.damage.hull>0,hit);
+    assert.equal(g.gun.counter,0);
+    assert.equal(g.gun.counterFlash,0);
+  }
+});

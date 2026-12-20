@@ -128,7 +128,7 @@ export function mount(lab){
     </div>
     <div class="row">${button('holster','장비로 복귀')}<button data-jump="upgrade">기체 개조 기지</button></div>
     <p>지상에서 Y로 무기를 바꾸고 좌클릭으로 발사하세요. 숫자키나 휠로 원래 장비를 듭니다.</p>
-    <p>탈출 비행에서 J나 마우스 왼쪽 버튼을 길게 눌러 연사하세요. 1 펄스 · 2 산탄 · 3 레이저 · R 순환</p>
+    <p>탈출 비행은 왼쪽 드래그로 조향, W 가속, S 제동이에요. 우클릭이나 J로 연사하세요. 1 펄스 · 2 산탄 · 3 레이저 · R 순환</p>
     <p>K로 장착한 무기를 발사하세요. 정비창에서 발사기를 강화하면 탄약이 늘어납니다.</p>
    </div>
    <div id="tune" data-view-body hidden>
@@ -199,8 +199,8 @@ export function mount(lab){
   $('weapons').hidden=!ground&&(!orbit||!o?.trial||o?.story||!!mission)
   $('help').textContent=ground?
     (lab.v.survival?(g.player.labRecovery>0?'부활 후 채굴 50% · '+g.player.labRecovery.toFixed(1)+'초 남음':g.player.inLS?'산소 공급 중':'산소 −'+(g.player.labO2Rate||0).toFixed(1)+'/초')+'　':'')+(lab.v.weapons?'Y 무기 전환 · 좌클릭 발사':'클릭해서 조종'):
-    mission?(!o.surveyStarted?'W 출발':'W 가속')+' · A/D 선회 · S 제동 · '+(mission==='survey'?'U 루미':
-     mission==='escape'?'J/좌클릭 연사 · 1 펄스 · 2 산탄 · 3 레이저 · R 순환 · K 장착 무기':'K 발사'):
+    mission==='escape'?'왼쪽 드래그 조향 · W 가속 · S 제동 · 우클릭/J 연사 · 1~3 선택 · R 순환 · K 장착 무기':
+    mission?(!o.surveyStarted?'W 출발':'W 가속')+' · A/D 선회 · S 제동 · '+(mission==='survey'?'U 루미':'K 발사'):
     orbit&&o?(lab.v.manual?'드래그 선회 · W 가속 · S 제동':'비행 보조 사용 중')+(lab.v.weapons&&o.trial&&!o.story?'　K 유도 · L 요격 · I 정밀':''):
     '장면 이름을 누르면 바로 이동합니다.'
   $('manual').hidden=$('boostLimit').hidden=!!ground||!!mission

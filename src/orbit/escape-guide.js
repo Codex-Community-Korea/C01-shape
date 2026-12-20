@@ -19,7 +19,7 @@ function choose(g,s,request){
   }
   if(gun?.reward>0)s.supplied=t
   if(gun?.firing||gun?.confirm>0)s.fired=true
-  if(g.keysDown&12||g.joystick?.x)s.turned=true
+  if(g.keysDown&12||g.joystick?.x||g.joystick?.y)s.turned=true
 
   // Give the flight computer exclusive space during an impact or a
   // collision alert. Never queue an obsolete instruction behind it.
@@ -28,7 +28,7 @@ function choose(g,s,request){
     return
   }
   if(!g.surveyStarted){
-    say('launch',mobile?'가속으로 출발하고 제동으로 속도를 줄여요.':'선장님, W로 가속하고 S로 감속해요.',1,2.2)
+    say('launch',mobile?'가속으로 출발하고 제동으로 속도를 줄여요.':'선장님, 왼쪽 드래그로 조종해요. W는 가속, S는 브레이크예요.',1,2.2)
     return
   }
 
@@ -42,23 +42,26 @@ function choose(g,s,request){
   if((s.id==='return'&&!g.offCourse)||(s.id==='heat'&&!gun?.locked)||
      (s.id==='weak'&&!attack?.weak)||(s.id?.startsWith('dodge')&&!attack)||
      (s.id==='special'&&(!g.ammo||!g.escapeTarget))||(s.id==='repair'&&!g.spares))s.until=t
-  const shoot=mobile?'조준원이 붙으면 J 연사를 길게 눌러요!':'조준원이 붙으면 J나 좌클릭을 길게 눌러요!'
+  const shoot=mobile?'조준원이 붙으면 J 연사를 길게 눌러요!':'조준원이 붙으면 우클릭이나 J로 연사해요!'
   if(g.offCourse){
     say('return',mobile?'방향 키를 놓고 조준을 길게 눌러요.':'조향을 놓고 G를 길게 눌러 항로를 맞춰요.',4,2,7)
     return
   }
+  if(gun?.counter>0&&!attack&&say('graze',mobile?'아슬아슬했어요! 연사로 금빛 반격을 날려요!':
+    '아슬아슬했어요! 우클릭으로 반격해요!',3,1.85,10))return
   if(attack){
     const dodge=attack.kind==='sky'?
       (attack.attacks%2?'Space로 올라가요!':'Z로 내려가요!'):
-      attack.kind==='space'?'Space로 오르거나 Z로 내려가요!':'W를 누른 채 A·D로 옆으로 피하세요!'
+      attack.kind==='space'?'Space로 오르거나 Z로 내려가요!':'왼쪽 버튼을 누른 채 옆으로 끌어 피하세요!'
     if(attack.weak&&!gun?.locked&&attack.warning<.62&&
-       say('weak','금색 마름모를 쏘면 공격을 끊을 수 있어요!',3,1.9,14))return
+       say('weak','금색 마름모를 집중 사격해요! 공격을 끊을 수 있어요.',3,1.9,14))return
     if(!s.fired&&gun&&!gun.locked&&!attack.weak&&attack.warning<.6&&say('shoot',shoot,2))return
     say('dodge'+attack.kind,mobile?'화살표 방향으로 피하세요!':dodge,3,1.5,10)
     return
   }
+  if(gun?.counterFlash>0&&s.id==='graze')s.until=t
   if(gun?.locked){
-    say('heat','잠시 사격을 멈춰 기관포를 식혀요.',3,1.7,9)
+    say('heat','잠시 사격을 멈추고 무기를 식혀요.',3,1.7,9)
     return
   }
   if(g.spares&&g.damage&&(g.damage.hull>.35||g.damage.engine>.45)&&!g.repair&&
@@ -68,7 +71,7 @@ function choose(g,s,request){
   if(t<s.until&&!request)return
   if(t<3&&say('launch',mobile?'가속과 제동으로 속도를 맞춰요.':'W로 가속하고 S로 속도를 줄여요.',1,2.2))return
   if(enemy&&gun&&!s.fired&&say('shoot',shoot,2))return
-  if(t<8&&!s.turned&&say('turn',mobile?'가속하며 ◀·▶로 항로를 따라가요.':'W를 누른 채 A·D로 항로를 따라가요.'))return
+  if(t<8&&!s.turned&&say('turn',mobile?'가속하며 ◀·▶로 항로를 따라가요.':'왼쪽 버튼을 누른 채 가고 싶은 쪽으로 살짝 끌어요.'))return
   if(t-s.supplied<5&&say('supply','편대를 잡으면 산탄 2발, 레이저 1발이 보충돼요.',2))return
   if(enemy&&g.ammo>0&&!g.launchCd&&g.escapeTarget){
     const weapon=kiteReadout(g)?.weapon.name??'유도탄'
@@ -84,7 +87,7 @@ function choose(g,s,request){
     if(say('shield',shield+' 준비 완료! 자동으로 '+g.shields+'번 막아 줘요.'))return
   }
   if(!enemy&&!g.boost&&g.fuel>.6&&say('boost',mobile?'길이 열렸어요. 부스트를 짧게 눌러요.':'길이 열렸어요. Shift로 짧게 가속해요.'))return
-  if(gun&&!enemy)say('upgrade',gun.level?'무기 시스템 강화로 기관포 공격력이 '+gun.level*15+'% 올랐어요.':
+  if(gun&&!enemy)say('upgrade',gun.level?'무기 시스템 강화로 주무장 공격력이 '+gun.level*15+'% 올랐어요.':
     '수리 기지에서 광물로 무기 시스템을 강화할 수 있어요.')
 }
 
@@ -103,8 +106,9 @@ export function drawEscapeGuide(g,c,w,h){
   const size=Math.max(13,Math.min(18,Math.round(h*.021)))
   const y=h*(g.surveyStarted?(g.cockpit?.67:.74):.76)
   const inset=touch?.matches?Math.min(h*.3,w<610?113:80):0
-  const bottom=h-inset-(w<620&&!g.cockpit?126:76)
-  if(bottom<h*.57)return
+  const gear=w<620&&!g.cockpit?102:30
+  const bottom=h-inset-gear-(g.surveyStarted||touch?.matches?32:54)
+  if(bottom<h*.57||!g.surveyStarted&&bottom<h*.66+32)return
   c.save()
   c.font='600 '+size+'px '+face
   c.textBaseline='middle';c.textAlign='left'

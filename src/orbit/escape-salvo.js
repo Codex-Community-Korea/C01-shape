@@ -33,14 +33,16 @@ export function createSalvo(scene, g, m) {
     end.y += (volley % 2 ? -.68 : .68) * r;
     return .52 * r;
   }
-  function inRange() {
-    if (m.stagger > 0) return false;
+  // Test all lobes before awarding a near miss. Grazing one arm while
+  // inside another is still a direct hit.
+  function clearance() {
+    let gap = Infinity;
     for (let i = 0; i < (dart ? 1 : shots); i++) {
       const radius = target(i, m.attacks);
       const dx = g.p.x - end.x, dy = g.p.y - end.y;
-      if (dx * dx + dy * dy <= radius * radius) return true;
+      gap = min(gap, Math.hypot(dx, dy) - radius);
     }
-    return false;
+    return gap;
   }
 
   // One line buffer for the lock rings and flight paths, one instanced
@@ -211,5 +213,5 @@ export function createSalvo(scene, g, m) {
     lines.setDrawRange(0, points);
     positions.needsUpdate = sparks.instanceMatrix.needsUpdate = sparks.instanceColor.needsUpdate = true;
   }
-  return {render, inRange, clear};
+  return {render, clearance, clear};
 }

@@ -5,6 +5,8 @@ const cues = {
   hit:       { length:.115, gap:.045, lane:'impact' },
   critical:  { length:.175, gap:.07,  lane:'impact' },
   kill:      { length:.265, gap:.09,  lane:'impact' },
+  graze:     { length:.27, gap:.15, lane:'break' },
+  surge:     { length:.36, gap:.17, lane:'gun' },
   interrupt: { length:.34,  gap:.19,  lane:'break' },
   overheat:  { length:.44,  gap:.42,  lane:'vent' }
 }
@@ -31,6 +33,12 @@ function synth(ctx, name) {
     // Breech snap and a short low thump, leaving space for a full burst.
     pulse(0,.047,.039,1170,310,.48)
     pulse(.004,.091,.061,214,64,.08)
+  }else if(name==='graze'){
+    pulse(0,.16,.046,520,780)
+    pulse(.063,.2,.046,820,1240)
+  }else if(name==='surge'){
+    pulse(0,.36,.086,1800,90,.23)
+    pulse(.016,.3,.064,327,59,.34)
   }else if(name==='interrupt'){
     // A breaking charge collapses into two clean rising confirmation notes.
     pulse(0,.195,.072,650,62,.59)

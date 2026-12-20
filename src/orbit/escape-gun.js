@@ -6,10 +6,11 @@ const modes=['pulse','scatter','laser']
 const weapons={
  pulse:{color:0x65f6ff,damage:.19,heat:.048,reload:.095},
  scatter:{color:0xffad49,damage:.28,heat:.18,reload:.38},
- laser:{color:0xcb84ff,damage:1.15,heat:.26,reload:.5}
+ laser:{color:0xcb84ff,damage:1.15,heat:.26,reload:.5},
+ counter:{color:0xffd557,damage:1.55,heat:0,reload:.16}
 }
 const vectors=['lead','impact','muzzle','rayFrom','rayTo']
-const timers={flash:.084,confirm:.145,interrupt:.8,reward:1.4,ray:.125}
+const timers={flash:.084,confirm:.145,interrupt:.8,reward:1.4,ray:.145,counter:1,counterFlash:.68}
 const speed=1070
 export function gunStats(level=0){
  return {scatter:6+level*4,laser:3+level*2,power:1+level*.15}
@@ -36,13 +37,19 @@ export function createGun(scene,g,hit){
   const level=g.trial?.levels?.salvo??0
   stats=gunStats(level)
   Object.assign(gun,{level,ammo:{scatter:stats.scatter,laser:stats.laser},
-   heat:0,locked:false,cd:0,held:0,side:1,critical:false,hitColor:0xffffff})
+   heat:0,locked:false,cd:0,held:0,side:1,critical:false,hitColor:0xffffff,rayColor:weapons.laser.color})
   select('pulse')
  }
  function supply(){
   gun.ammo.scatter=Math.min(stats.scatter,gun.ammo.scatter+2)
   gun.ammo.laser=Math.min(stats.laser,gun.ammo.laser+1)
   gun.reward=1
+ }
+ function counter(){
+  gun.counter=2.5
+  gun.heat=gun.cd=0
+  gun.locked=false
+  g.combatAudio?.('graze')
  }
  function aim(nose){
   let best=Infinity,target=null
@@ -58,7 +65,7 @@ export function createGun(scene,g,hit){
   gun.target=target
   if(!target)return
   gun.lead.copy(target.core)
-  if(gun.mode!=='laser'){
+  if(!gun.counter&&gun.mode!=='laser'){
    // Bolts inherit the ship's velocity. Lead only the flyer's relative drift.
    diff.subVectors(target.velocity,g.v).clampLength(0,90)
    gun.lead.addScaledVector(diff,g.p.distanceTo(target.core)/speed)
@@ -67,7 +74,7 @@ export function createGun(scene,g,hit){
  // Swept segment vs. the core. A quick projectile can cross the entire
  // target between frames. A rail beam pierces each body along its path.
  function trace(a,b,mode){
-  const laser=mode==='laser'
+  const laser=mode==='laser'||mode==='counter'
   const length=delta.subVectors(b,a).lengthSq()
   let first=null,near=Infinity
   for(const m of g.escapeEnemies){
@@ -75,7 +82,7 @@ export function createGun(scene,g,hit){
    const t=Math.max(0,Math.min(1,diff.subVectors(m.core,a).dot(delta)/length))
    const radius=m.rad+(laser?3:1)
    if(diff.addScaledVector(delta,-t).lengthSq()>radius*radius)continue
-   if(laser)hit(m,weapons.laser.damage*stats.power,mode)
+   if(laser)hit(m,weapons[mode].damage*stats.power,mode)
    if(t<near){first=m;near=t}
   }
   if(!first)return false
@@ -86,12 +93,18 @@ export function createGun(scene,g,hit){
   return true
  }
  function fire(nose){
-  const {mode,muzzle}=gun,weapon=weapons[mode]
+  const mode=gun.counter>0?'counter':gun.mode
+  const {muzzle}=gun,weapon=weapons[mode]
   gun.side*=-1
   muzzle.copy(g.p).add(axis(g,gun.side*1.38,-.32,-2.2))
   if(gun.target)dir.subVectors(gun.lead,muzzle).normalize()
   else dir.copy(nose)
-  if(mode==='laser'){
+  if(mode==='counter'){
+   gun.counter=0
+   gun.counterFlash=1
+  }
+  if(mode==='laser'||mode==='counter'){
+   gun.rayColor=weapon.color
    gun.ray=1
    gun.rayFrom.copy(muzzle)
    gun.rayTo.copy(muzzle).addScaledVector(dir,680)
@@ -104,11 +117,11 @@ export function createGun(scene,g,hit){
     gun.bolts.push({p:muzzle.clone(),v,life:.62,mode,color:gun.color})
    }
   }
-  if(mode!=='pulse')gun.ammo[mode]--
+  if(mode in gun.ammo)gun.ammo[mode]--
   gun.flash=1
   gun.cd=weapon.reload
   gun.heat=Math.min(1,gun.heat+weapon.heat)
-  g.combatAudio?.('fire')
+  g.combatAudio?.(mode==='counter'?'surge':'fire')
   if(gun.heat>=1){
    gun.locked=true
    g.combatAudio?.('overheat')
@@ -126,9 +139,9 @@ export function createGun(scene,g,hit){
    select(modes[i])
   }
   for(let i=0;i<3;i++)if(pressed&(1<<i))select(modes[i])
-  if(!gun.cd&&!gun.ammo[gun.mode]&&gun.mode!=='pulse')select('pulse')
+  if(!gun.cd&&gun.ammo[gun.mode]===0)select('pulse')
   const down=keys.has('KeyJ')
-  if(!down||gun.locked)gun.heat=Math.max(0,gun.heat-dt*(gun.locked?.85:.56))
+  if(!down||gun.locked)gun.heat=Math.max(0,gun.heat-dt*(gun.locked ? .85 : .56))
   if(gun.heat<=.23)gun.locked=false
   gun.firing=down&&!gun.locked
   for(let i=gun.bolts.length-1;i>=0;i--){
@@ -161,5 +174,5 @@ export function createGun(scene,g,hit){
  }
  g.gun=gun
  reset()
- return {step,stop,reset,supply,snapshot,restore}
+ return {step,stop,reset,supply,counter,snapshot,restore}
 }

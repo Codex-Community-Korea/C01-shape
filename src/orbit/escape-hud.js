@@ -88,7 +88,8 @@ function sight(c,g,camera,W,H,color){
   view.y=H*.5*(1-view.y)
  }
  const {x,y}=view
- const tone=gun.locked?danger:target||gun.firing?color:ivory
+ const ready=gun.counter>0,flash=gun.counterFlash
+ const tone=ready||flash>0?gold:gun.locked?danger:target||gun.firing?color:ivory
  const r=gun.firing?10:12
  c.beginPath()
  for(let i=0;i<4;i++){
@@ -100,6 +101,23 @@ function sight(c,g,camera,W,H,color){
  if(target){
   c.fillStyle=tone
   c.fillRect(x-1.5,y-1.5,3,3)
+ }
+ // Use the lower half of the sight. The enemy charge arc sits above it.
+ if(ready){
+  const span=clamp(gun.counter/2.5,0,1)*PI*.36
+  c.beginPath();c.arc(x,y,16,PI*.5-span,PI*.5+span)
+  stroke(c,gold,2.5)
+ }else if(flash>0){
+  c.save()
+  c.globalAlpha=clamp(flash*1.6,0,1)
+  const reach=11+6*(1-flash)
+  c.beginPath()
+  for(const dx of [-1,1])for(const dy of [-1,1]){
+   c.moveTo(x+reach*dx,y+reach*dy)
+   c.lineTo(x+(reach+5)*dx,y+(reach+5)*dy)
+  }
+  stroke(c,gold,2)
+  c.restore()
  }
  if(gun.confirm>0){
   c.save()
@@ -131,7 +149,7 @@ function magazine(c,gun,x,y,w,color){
  const tone=gun.locked?danger:gun.heat>.75?gold:color
  const reward=gun.reward>0
  const note=gun.locked?'과열 · 냉각 중':gun.interrupt>0?'공격 차단!':critical?'약점 명중':
-  reward?'편대 격파 · 탄약 보급':stack?'J 연사 · R 교체':'J / 좌클릭 연사   R 교체'
+  reward?'편대 격파 · 탄약 보급':stack?'J 연사 · R 교체':'우클릭 / J 연사   R 교체'
  panel(c,x,y,w,stack?105:61)
  rounds.forEach(({id,name,tone},i)=>{
   const selected=id===gun.mode
@@ -153,6 +171,16 @@ function magazine(c,gun,x,y,w,color){
   c.fillText((stack?'':'열 ')+Math.round(gun.heat*100)+'%',x+w-32,line,48)
  }
  meter(c,x+10,line+10,w-20,gun.heat,tone)
+ // One free shot does not change the selected magazine or consume its ammo.
+ if(gun.counter>0||gun.counterFlash>0){
+  const ready=gun.counter>0
+  const time=(Math.ceil(gun.counter*10)/10).toFixed(1)+'초'
+  const cue=stack?'J 반격  '+time:'우클릭 / J   무료 관통 레이저 1회   '+time
+  const fired=stack?'반격 발사!':'반격 레이저 발사  ·  즉시 냉각'
+  panel(c,x,line+24,w,25)
+  c.fillStyle=gold
+  c.fillText(ready?cue:fired,x+w/2,line+36,w-14)
+ }
 }
 
 function encounter(c,g,camera,boss,threat,x,y,w){
@@ -208,14 +236,23 @@ export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
  c.font='bold '+(small?12:13)+'px Pretendard, sans-serif'
  if(gun){
   const color='#'+gun.color.toString(16).padStart(6,'0')
-  if(active||gun.firing||gun.confirm>0)sight(c,g,camera,W,H,color)
+  if(active||gun.firing||gun.confirm>0||gun.counter>0||gun.counterFlash>0)sight(c,g,camera,W,H,color)
   magazine(c,gun,edge,row,min(264,W*.5-edge-5),color)
  }
  if(boss||threat){
   // Keep the centre clear when a navigation alarm uses the row below F2.
   const center=W>=760&&(!testBar||W>=880&&!alert)
   const w=center?252:min(228,W*.5-edge-5)
-  encounter(c,g,camera,boss,threat,center?(W-w)/2:W-w-edge,center?(testBar?55:7):row,w)
+  // A folded Play Lab no longer reserves a side margin but its header
+  // still sits directly below the flight toolbar. Use its existing top
+  // offset without forcing a layout pass in the flight loop.
+  const dock=!center&&globalThis.document?.getElementById('sf-lab')
+  const right=dock&&!dock.hidden&&!dock.classList.contains('left')
+  const inset=right?globalThis.__sfLab?.safeArea?.right||0:0
+  const below=right?(parseFloat(dock.style.getPropertyValue('--dock-top'))||67)+46:0
+  const x=center?(W-w)/2:max(edge,W-w-edge-inset)
+  const y=center?(testBar?55:7):max(row,below)
+  encounter(c,g,camera,boss,threat,x,y,w)
  }
  c.restore()
 }

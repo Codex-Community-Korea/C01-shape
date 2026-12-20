@@ -106,12 +106,12 @@ export function createEscapeEnemies(scene,g){
   next=elapsed+(sector.hp>1?2.85:2.05)
  }
  function hit(m,amount=1,mode=null){
-  if(!m.active||m.destroyed||(!mode&&m.hurt>0))return
+  if(!m.active||m.destroyed)return
   const weak=m.weak
-  m.hurt=mode?.46:1
+  m.hurt=mode ? .46 : 1
   if(mode)g.gun.critical=weak
   if(weak){
-   m.guard=max(0,m.guard-(mode==='laser'||!mode?2:1))
+   m.guard=max(0,m.guard-(mode==='counter'?4:mode==='laser'||!mode?2:1))
    if(!m.guard){
     m.weak=false
     m.stagger=1.05
@@ -138,14 +138,18 @@ export function createEscapeEnemies(scene,g){
   }
  }
  function fire(m){
-  const contact=m.salvo.inRange()
+  const gap=m.salvo.clearance()
   m.attacks++
   m.flash=flashTime
   m.delay=m.side?1.05:1.78
   m.warning=0
   m.weak=false
   m.aim=null
-  if(g.protection>0||!contact)return
+  if(g.protection>0)return
+  if(gap>0){
+   if(gap<=6+m.radius*.23)gun.counter()
+   return
+  }
   const normal=new Vector3().subVectors(g.p,m.pos).normalize()
   if(g.shields>0){
    // A reflected pulse hits its source once. The hull never collides

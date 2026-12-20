@@ -71,7 +71,7 @@ const fragmentShader = `
       float rim = abs(d-.86);
       edge = (1.-smoothstep(.01,.116,rim))*smoothstep(.04,.18,min(abs(p.x),abs(p.y)));
       core = .72*(1.-smoothstep(.004,.042,rim));
-    } else {
+    } else if(kind < 5.5) {
       // A straight lance surrounded by two short-lived ion filaments.
       // Both ends meet the actual firing and contact points.
       float u = clamp(p.x/max(1.,len),0.,1.);
@@ -83,6 +83,20 @@ const fragmentShader = `
       edge = max(.96*thread,1.-smoothstep(.065,.91,d));
       core = max(.45*thread,1.-smoothstep(.032,.18,d));
       fade = sqrt(fade);
+    } else {
+      // Countershot: a steady gold spine and a pair of curved ribbons.
+      // The bright knot travels from the wing (u=1) to the hit (u=0).
+      float u = clamp(p.x/max(1.,len),0.,1.);
+      float sweep = 1.-smoothstep(.0,.31,abs(u-pulse.w));
+      float bow = 4.*u*(1.-u);
+      float ribbon = abs(d-(.58+.16*sweep)*bow);
+      float rim = (1.-smoothstep(.015,.125,ribbon))*bow;
+      float halo = .34*(1.-smoothstep(.16,1.,d));
+      edge = max(1.-smoothstep(.14,.48,d),halo+(.48+.17*sweep)*rim);
+      core = (1.-smoothstep(.045,.17+.045*sweep,d))*(.72+.26*sweep);
+      color *= vec3(1.48,.89,.39);
+      white = vec3(2.65,2.08,.75);
+      fade = smoothstep(0.,.67,fade);
     }
     float alpha = min(1.,edge*fade);
     if(alpha<.012)discard;
@@ -94,7 +108,7 @@ const fragmentShader = `
 
 const maxBolts = 64, splinters = 12
 const capacity = maxBolts + splinters + 4 // muzzle, impact, interrupt ring and laser
-const cyan=0x10dfff, violet=0xa35bff
+const cyan=0x10dfff, violet=0xcb84ff, counterGold=0xffd557
 const {min,max,sqrt,sin,cos} = Math
 
 export function createTracers(scene,g) {
@@ -174,8 +188,11 @@ export function createTracers(scene,g) {
       emit(p,b,width,min(1,life*22),0,0,cockpit?.013:.020,color)
     }
     if(gun.ray>0){
+      const counter=gun.rayColor===counterGold
+      const width=counter?1.55:1
       const r=(.62+.38*gun.ray)*(.12+.013*gun.rayTo.distanceTo(g.p))
-      emit(gun.rayTo,gun.rayFrom,r,gun.ray,5,0,cockpit?.011:.018,violet)
+      emit(gun.rayTo,gun.rayFrom,r*width,gun.ray,counter?6:5,0,
+        (cockpit?.011:.018)*width,gun.rayColor??violet)
     }
 
     if(hit>0) {

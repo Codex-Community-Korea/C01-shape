@@ -41,7 +41,7 @@ function escapeBrief(g,name,paused){
     <h2>${paused?'비행 일시정지':'화성 궤도 탈출'}</h2>
     <small>${name} · ${g.sectorLabel||'붉은 협곡'}${record}</small>
     <p><b>루미</b> ${tip}</p>
-    <div class="pilotStrip"><span>W / S 가속·제동</span><span>A / D 선회</span><span>J 연사</span></div>
+    <div class="pilotStrip"><span>왼쪽 드래그 조향</span><span>W / S 가속·제동</span><span>우클릭 연사</span></div>
     ${hull?'<small>'+hull+'</small>':''}
     <details>
       <summary data-lumi-guide>
@@ -51,10 +51,11 @@ function escapeBrief(g,name,paused){
         루미 조종 안내 <span>${paused?'':'비행 중 P로 다시 보기'}</span>
       </summary>
       <dl>
-        <dt>조종</dt><dd>왼쪽 버튼을 누르고 드래그하면 기수를 돌리며 사격해요. <kbd>W</kbd>로 가속해요. 급커브 전에는 <kbd>S</kbd>로 속도를 줄여요.</dd>
+        <dt>조종</dt><dd>마우스 왼쪽 버튼을 누른 채 가고 싶은 쪽으로 살짝 끌어 보세요. <kbd>W</kbd>로 가속해요. 급커브 전에는 <kbd>S</kbd>로 속도를 줄여요.</dd>
         <dt>회피</dt><dd>경고 원 밖으로 빠져나가요. <kbd>A/D</kbd>로 선회하고 <kbd>Space</kbd>로 상승, <kbd>Z</kbd>로 하강해요.</dd>
         <dt>보조</dt><dd>조향을 놓고 <kbd>G</kbd>를 누르면 항로에 기수를 맞춰요. <kbd>Shift</kbd>로 부스트를 쓰고 키를 놓아 충전해요. <kbd>C</kbd>로 시점을 바꿔요.</dd>
-        <dt>사격</dt><dd>조준원이 뜨면 <kbd>J</kbd>나 마우스 왼쪽 버튼을 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
+        <dt>사격</dt><dd>조준원이 뜨면 마우스 오른쪽 버튼이나 <kbd>J</kbd>를 길게 눌러요. 보스의 금색 ◇ 약점을 쏴서 공격을 끊어 봐요.</dd>
+        <dt>반격</dt><dd>공격이 닿을 때 경고 원 바로 바깥에 있으면 무기가 식어요. 2.5초 안에 우클릭하면 탄약 소모 없이 금빛 광선이 나가요.</dd>
         <dt>탄약</dt><dd><kbd>1</kbd> 펄스 ∞　<kbd>2</kbd> 산탄 ${ammo.scatter}발　<kbd>3</kbd> 레이저 ${ammo.laser}발<br>
           <kbd>R</kbd>은 탄이 남은 무기만 순환해요. 열이 오르면 잠시 사격을 쉬어요. 편대를 격파하면 산탄 2발과 레이저 1발을 보충해요.</dd>
         <dt>장비</dt><dd><kbd>K</kbd> 보조 무장 · ${gear}<br>${kit?.barrier.name??'방어막'} ${g.shields??0}회 · ${g.spares?'선체나 엔진이 손상되면 <kbd>B</kbd>를 1.5초 눌러 수리해요.':'수리 키트 소진'}</dd>
@@ -184,9 +185,9 @@ export function raceEffects(scene,g,rig,beep){
 function equipmentHUD(g,ctx,text,w,h,kit,touch){
   const {guard,salvo}=g.trial.levels;
   const inset=(w<620&&!g.cockpit?102:30)+(touch?Math.min(h*.3,w<610?113:80):0);
-  // Once underway the heat readout carries this hint beside the reticle.
+  // Keep the takeoff hint focused on piloting until the trigger is needed.
   if(g.gun&&!g.surveyStarted&&!touch)
-    text('J / 좌클릭 연사　·　1–3 선택　·　R 순환',w/2,h-inset-22,w<620?12:14,'#9af5ec','center','sans-serif');
+    text('왼쪽 드래그 조향　·　W 가속　·　S 제동',w/2,h-inset-22,w<620?12:14,'#9af5ec','center','sans-serif');
   if(!guard&&!salvo)return;
   const fx=equipmentState(g),active=guard&&g.protection>0;
   const fired=g.time-fx.launch,hit=g.time-fx.hit;

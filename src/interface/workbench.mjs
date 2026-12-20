@@ -4,11 +4,11 @@ import {suitMax,supplyLimit} from '../surface/suit.mjs'
 import './workbench.css'
 
 const plans={
-  water:{name:'물',effect:'체력 +12',yield:2,cost:{ice:1},
+  water:{name:'물',amount:12,yield:2,cost:{ice:1},
     icon:'<path d="M17 5h14v6H17zM18 11v3l-7 7v18l4 4h18l4-4V21l-7-7v-3"/><path d="M11 25q6-3 13 0t13 0v14l-4 4H15l-4-4Z" fill="currentColor" opacity=".35"/><path d="M16 24v12m5 2h10"/>'},
-  oxygen:{name:'비상 산소',effect:'산소 +60',yield:1,cost:{quartz:1},
+  oxygen:{name:'비상 산소',amount:60,yield:1,cost:{quartz:1},
     icon:'<path d="M21 11V5h7v6m0-4h6m0-3v6"/><rect x="12" y="11" width="24" height="32" rx="9"/><path d="M12 21h24v13H12z" fill="currentColor" opacity=".35"/><circle cx="22" cy="27" r="4"/><path d="m29 28 2 1-2 3h3"/>'},
-  kit:{name:'응급 키트',effect:'체력 +45',yield:1,cost:{dust:1,iron:1},
+  kit:{name:'응급 키트',amount:45,yield:1,cost:{dust:1,iron:1},
     icon:'<path d="M16 13V9q0-3 3-3h10q3 0 3 3v4"/><rect x="4" y="13" width="40" height="28" rx="5"/><path d="M9 19v16m30-16v16"/><path d="M21 19h6v5h5v6h-5v5h-6v-5h-5v-6h5z" fill="currentColor"/>'}
 }
 
@@ -49,7 +49,7 @@ function product([kind,plan]){
 const body=`<div id="workbench">
   <div class="wb-plans">${Object.entries(plans).map(product).join('')}</div>
   <div class="wb-detail">
-    <div class="wb-top"><strong></strong><span></span><button type="button" data-use>1개 사용</button></div>
+    <div class="wb-top"><strong></strong><span><b></b><small></small></span><button type="button" data-use>1개 사용</button></div>
     <table>
       <thead><tr><th>재료</th><th>보유</th><th>보호</th><th>필요</th></tr></thead>
       <tbody></tbody>
@@ -108,14 +108,20 @@ export function workbench(work,suit){
       choice.querySelector('b').textContent=items[key]
     }
     find('.wb-top strong').textContent=plan.name+' × '+plan.yield
-    find('.wb-top span').textContent=plan.effect
     const oxygen=kind==='oxygen'
-    const full=(oxygen?suit.state.oxygen:suit.state.health)>=suitMax
+    const label=oxygen?'산소':'체력'
+    const current=oxygen?suit.state.oxygen:suit.state.health
+    const full=current>=suitMax
+    const before=Math.round(current*10)/10
+    const after=Math.min(suitMax,Math.round((current+plan.amount)*10)/10)
+    const gain=Math.round((after-before)*10)/10
+    find('.wb-top b').textContent=label+' +'+(!full&&!gain?'0.1 미만':gain)
+    find('.wb-top small').textContent=full?suitMax+' / '+suitMax:(gain?before+' ':'')+'→ '+after
     const blocked=suit.state.health<=0?'구조 중':!items[kind]?'보유 없음':
-      full?(oxygen?'산소 최대':'체력 최대'):''
+      full?label+' 최대':''
     use.disabled=!!blocked
     use.textContent=blocked||'1개 사용'
-    use.title=plan.name+' · '+use.textContent
+    use.title=plan.name+' · '+use.textContent+' · '+label+' 최대 +'+plan.amount
     find('tbody').innerHTML=rows.map(({key,n,have,keep,available})=>
       `<tr><th scope="row">${labels[key]}</th><td>${have}</td><td>${keep}</td>
       <td class="${available<quantity?'wb-missing':''}">${n*quantity}</td></tr>`).join('')
@@ -123,8 +129,10 @@ export function workbench(work,suit){
     minus.disabled=quantity<=1
     plus.disabled=quantity>=limit
     craft.disabled=max.disabled=limit<1
-    craft.querySelector('small').textContent=batch(quantity)
-    max.querySelector('small').textContent=batch(limit)
+    const held=items[kind]+'/'+supplyLimit+'개'
+    const space=supplyLimit-items[kind]
+    craft.querySelector('small').textContent=room?batch(quantity):held
+    max.querySelector('small').textContent=room?batch(limit):space?(plan.yield-space)+'칸 부족':'한도 도달'
     const bag=work.economy.bag
     find('.wb-stock span').textContent=unlimited?'자원 무제한 · 한 번에 최대 '+unlimitedBatch+'회':'수리·강화·건설에 필요한 자원은 보호됩니다.'
     find('.wb-stock ul').innerHTML=materials.filter(key=>Object.hasOwn(bag,key)).map(key=>
@@ -133,7 +141,8 @@ export function workbench(work,suit){
     const shortage=rows.find(row=>row.available<1)
     status.classList.toggle('wb-missing',result?!result.ok:!limit)
     if(result)status.textContent=result.message
-    else if(!room)status.textContent=plan.name+' 보유 한도는 '+supplyLimit+'개입니다.'+(full?' 수치가 낮아지면 사용할 수 있어요.':' 먼저 사용하세요.')
+    else if(!room&&space)status.textContent=plan.name+' '+held+' · 한 번에 '+plan.yield+'개 제작 · '+(plan.yield-space)+'칸 부족'
+    else if(!room)status.textContent=plan.name+' '+held+' · 보유 한도에 도달했습니다.'
     else if(shortage)status.textContent=labels[shortage.key]+(shortage.keep
       ?' '+shortage.keep+'개는 임무에 필요해 남겨 둡니다.'
       :' '+shortage.n+'개가 필요합니다.')

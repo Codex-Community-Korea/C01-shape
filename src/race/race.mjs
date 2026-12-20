@@ -4,13 +4,19 @@ import { createTrack, tracks } from './tracks.mjs'
 import { moveCrossings, nextThreat } from './threat.mjs'
 import { lockTarget, launchMissile, stepMissiles } from './intercept.mjs'
 import { updateCorridor, escapeCrossing } from './escape.mjs'
+import { applyFrame, decodeFit, matchesFit } from '../pilot/kite-fit.mjs'
+import { equipRace, fireKite, blockKite } from './kite-equipment.mjs'
+import { prepareKiteZones, stepKiteZones } from './kite-zones.mjs'
+import { stepKiteSystems, impactKite } from './kite-survival.mjs'
 
 export { lockTarget }
 
 const EPS=1e-9
 const lerp=(a,b,t) => a+(b-a)*t
 
-export function createRace({index=1,modules={},radius=18,escape=false,distance=escape?5160:2000,startGate=0,practice=false,track=tracks[0].id}={}) {
+export function createRace({kiteFit,index=kiteFit===undefined?1:0,modules={},radius=18,escape=kiteFit!==undefined,distance=escape?5160:2000,startGate=0,practice=false,track=tracks[0].id,progress}={}) {
+  if (kiteFit!==undefined && (!escape || index!==0 || !matchesFit(kiteFit,modules)))
+    throw new RangeError('KITE equipment must match the installed parts')
   if (typeof escape!=='boolean'||(escape && (practice||distance!==5160||radius!==18)))
     throw new RangeError('Escape requires the full course and standard markers')
   if (!practice) track=tracks[0].id
@@ -24,12 +30,24 @@ export function createRace({index=1,modules={},radius=18,escape=false,distance=e
   const target=gates[startGate]
   const bearing=Math.atan2(target.x-origin.x,origin.z-target.z)
   const ship=launch({index,modules,phase:'escape',x:origin.x,y:origin.y,z:origin.z,bearing})
-  return {
+  const race={
     ship,gates,rocks,next:startGate,startGate,practice,track,radius,distance,elapsed:0,limit:escape?Infinity:36,penalty:0,
     escape,offCourse:false,deviation:0,routeX:origin.x,routeY:origin.y,sector:0,centered:0,
     crossingOffset,missiles:[],lastImpact:null,threat:null,
     roll:0,score:0,hits:0,kills:0,perfect:0,lastGate:null,lastShot:null,remainder:0,result:null
   }
+  if (kiteFit!==undefined) {
+    const kit=decodeFit(kiteFit)
+    applyFrame(ship,kit.frame)
+    equipRace(race,kit)
+    race.kiteFit=kiteFit
+    race.beacons=true
+    race.started=false
+    race.signalCount=Math.max(0,Math.min(3,Math.trunc(Number(progress?.surveySignals)||0)))
+    prepareKiteZones(race)
+    stepKiteSystems(race)
+  }
+  return race
 }
 
 function finish(r,outcome,reason) {
@@ -41,6 +59,7 @@ function finish(r,outcome,reason) {
     const {elapsed,penalty,score,hits,kills,perfect,practice,startGate}=r
     r.result={outcome,reason,distance:r.distance,track:r.track,passed:r.next,elapsed,penalty,score,hits,kills,perfect,practice,startGate,index,modules,shots}
     if (r.escape) Object.assign(r.result,{escape:true,centered:r.centered})
+    if (r.kiteFit) Object.assign(r.result,{kiteFit:r.kiteFit,damage:{...r.ship.damage}},r.wreck)
   }
   return r
 }
@@ -77,18 +96,19 @@ function steer(r,input,goal) {
 
 // Return the first contact fraction along the whole swept segment in either direction.
 function contact(p,s,rock) {
-  const radius=rock.radius+1.4
+  const radius=rock.radius+(s.hitRadius??1.4)
   if (Math.abs(rock.z-p.z)>radius+Math.abs(s.z-p.z)) return Infinity
   const x=p.x-rock.x, y=p.y-rock.y, z=p.z-rock.z
   const c=x*x+y*y+z*z-radius*radius
   if (c<=0) return 0
-  const dx=s.x-p.x-(rock.vx??0)*flightTick, dy=s.y-p.y, dz=s.z-p.z
+  const dx=s.x-p.x-(rock.vx??0)*flightTick, dy=s.y-p.y-(rock.vy??0)*flightTick, dz=s.z-p.z
   const a=dx*dx+dy*dy+dz*dz, b=x*dx+y*dy+z*dz
   const disc=b*b-a*c
   return b<0 && disc>=0 ? (-b-Math.sqrt(disc))/a : Infinity
 }
 
 function tick(r,input) {
+  if (r.zoneTargets) stepKiteZones(r)
   const s=r.ship, g=r.gates[r.next]
   const p={x:s.x,y:s.y,z:s.z,bearing:s.bearing}, shots=s.shots
   // Advance missiles up to each contact or finish, never beyond the receipt time.
@@ -112,11 +132,12 @@ function tick(r,input) {
   const goal=aim(r)
   r.roll+=clamp(input.roll||0,1)*flightTick*2.4
   const target=input.fire && s.ammo>0 && s.cooldown<=flightTick+EPS ? lockTarget(r,p) : null
+  if (r.beacons) stepKiteSystems(r,input,flightTick)
   const controls=steer(r,input,goal)
   controls.fire=!!target
   stepFlight(s,controls,flightTick,goal)
   if (r.escape && updateCorridor(r,p)) s.z=p.z
-  if (s.shots>shots) launchMissile(r,p,target)
+  if (s.shots>shots && !fireKite(r,p,target)) launchMissile(r,p,target)
   const events=[]
   if (r.escape) {
     const crossing=escapeCrossing(r,p,g)
@@ -142,11 +163,18 @@ function tick(r,input) {
       if (rock.destroyed) continue
       rock.hit=true
       r.hits++
-      if (hitFlight(s)==='impact') r.penalty+=2
+      const speed=s.speed
+      if (!blockKite(r,rock,p,t) && hitFlight(s)==='impact') {
+        r.penalty+=2*(s.damageScale??1)
+        const dx=rock.x-lerp(p.x,s.x,t), dz=rock.z-lerp(p.z,s.z,t)
+        rock.impact={at:r.elapsed+t*flightTick,speed,x:lerp(p.x,s.x,t),y:lerp(p.y,s.y,t),z:lerp(p.z,s.z,t),
+          side:Math.sign(dx*Math.cos(s.bearing)+dz*Math.sin(s.bearing))||1}
+        if (r.beacons && impactKite(r,rock,rock.impact.side)) return stop(t,'failure','wreck')
+      }
       if (deadline()+EPS<t) return stop(t,'failure','timeout')
     } else {
       const centered=offset<=r.radius
-      const perfect=centered && Math.cos(g.bank-s.bank-r.roll)>=Math.cos(.20)
+      const perfect=centered && (r.beacons || Math.cos(g.bank-s.bank-r.roll)>=Math.cos(.20))
       r.lastGate={index:r.next,at:r.elapsed+t*flightTick,offset,perfect,centered}
       r.next++
       if (centered) {
@@ -156,7 +184,7 @@ function tick(r,input) {
       if (perfect) {
         r.perfect++
         r.score+=25
-        chargeBoost(s,12)
+        if (!s.kiteFrame) chargeBoost(s,12)
       }
       if (r.next===r.gates.length) return stop(t,'success','landed')
     }
@@ -170,6 +198,10 @@ function tick(r,input) {
 
 export function stepRace(r,input={},dt=1/60) {
   if (r.result || !Number.isFinite(dt) || dt<=0) return r
+  if (r.beacons && !r.started) {
+    if (!(input.z>0 || input.boost)) return r
+    r.started=true
+  }
   const budget=r.remainder+Math.min(dt,.25)
   const ticks=Math.floor(budget/flightTick+EPS)
   r.remainder=Math.max(0,budget-ticks*flightTick)

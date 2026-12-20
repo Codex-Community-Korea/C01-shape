@@ -51,6 +51,13 @@ h1 svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 5px 24px #
 .actions small{font-weight:500;text-align:right;line-height:1.4;color:inherit;opacity:.86}
 .actions button:hover,.actions button:focus-visible{background:#dceef8;color:var(--ink)}
 .actions button:disabled{opacity:.6;cursor:default;background:#23374a;color:#ccc}
+@media(max-height:585px) and (min-width:480px){
+ .dialog:has(.actions [data-act="guide"]){width:min(640px,100%);padding:12px 18px}
+ .dialog:has(.actions [data-act="guide"]) .eyebrow{display:none}
+ .dialog:has(.actions [data-act="guide"]) h2{font-size:21px;margin-bottom:8px}
+ .actions:has([data-act="guide"]){grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+ .actions:has([data-act="guide"]) button{min-height:44px;padding:7px 10px;gap:4px;font-size:14px}
+}
 #toast{position:absolute;bottom:24%;left:50%;transform:translateX(-50%);background:#091522ee;border-left:3px solid var(--aqua);padding:12px 18px;font-size:14px;max-width:85%;width:max-content;text-align:center;box-shadow:0 5px 22px #0002}
 #fade{position:absolute;inset:0;background:#070d15;opacity:0;transition:opacity .35s;pointer-events:none}
 .touch #selection{display:none}

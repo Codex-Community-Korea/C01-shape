@@ -224,7 +224,7 @@ export function createChart(ground){
           <span>● 나</span><span style="color:#ffab76">△ 착륙선</span>
           <span style="color:#8bd5ff">■ 로버</span><span style="color:#81ffdf">+ 보급소</span>
         </div>
-        <p>로버로 파란 원에 접근해 멈춘 뒤 E로 시추하세요. 시료는 착륙지에 반납하면 자원으로 바뀝니다.</p>
+        <p>로버로 파란 원에 접근해 멈춘 뒤 ${document.body.classList.contains('touch')?'시추 버튼을 누르세요':'E로 시추하세요'}. 시료는 착륙지에 반납하면 자원으로 바뀝니다.</p>
         ${record?'<h3>'+record+'</h3>':''}
         ${animals.length>1?'<div class="chart-species">'+labels+'</div><p>숫자 · 서식지　노랑 미관찰 / 민트 관찰</p>':''}
         ${notes?'<div class="chart-clues" aria-label="생물별 관찰 단서">'+notes+'</div>':''}

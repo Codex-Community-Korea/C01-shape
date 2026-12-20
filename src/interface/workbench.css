@@ -35,7 +35,8 @@
 }
 .wb-top,.wb-stock>div{display:flex;align-items:center;gap:10px}
 .wb-top strong{font-size:19px}
-.wb-top span{font-size:14px;color:var(--aqua)}
+.wb-top span{font-size:14px;color:var(--aqua);white-space:nowrap;line-height:1.1}
+.wb-top small{display:block;margin-top:2px;color:var(--wb-muted);font-size:11px}
 .wb-top button{font-size:14px;margin-left:auto;padding:6px 14px}
 .wb-detail table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}
 .wb-detail tbody:has(tr:only-child)::after{content:'';display:table-row;height:30px}

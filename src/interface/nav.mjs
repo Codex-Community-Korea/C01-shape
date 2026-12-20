@@ -30,11 +30,11 @@ function place(x,y,half,above,below,boxes){
 
 let observer,boxes=[],half=76,above=42
 function observeHud(pin){
-  const label=pin.querySelector('b'),toast=el('toast')
-  const panels=Array.from(document.querySelectorAll(
-    '#mission,#compass,#clock,#system,#cargo,#telemetry,#nearby,#tips,#suitHud,#stick,#tapkeys,#hotbar,#demoHud'))
+  const label=pin.querySelector('b'),toast=el('toast'),hud=el('hud')
+  const blocked='#mission,#compass,#clock,#system,#cargo,#telemetry,#nearby,#tips,#suitHud,#stick,#tapkeys,#hotbar,#demoHud'
+  const panels=new Set(document.querySelectorAll(blocked))
   observer=new ResizeObserver(()=>{
-    if(el('hud').hidden)return
+    if(hud.hidden)return
     const bounds=label.getBoundingClientRect()
     if(bounds.width){half=Math.ceil(bounds.width/2);above=Math.ceil(bounds.height)+17}
     boxes=[]
@@ -52,7 +52,17 @@ function observeHud(pin){
     }
     position(pin)
   })
-  for(const node of [el('hud'),label,toast,...panels])observer.observe(node)
+  for(const node of [hud,label,toast,...panels])observer.observe(node)
+  // The demo and normal hotbar are created lazily, in either order.
+  new MutationObserver(records=>{
+    for(const record of records){
+      for(const node of record.removedNodes)if(panels.delete(node))observer.unobserve(node)
+      for(const node of record.addedNodes)if(node.matches?.(blocked)){
+        panels.add(node)
+        observer.observe(node)
+      }
+    }
+  }).observe(hud,{childList:true})
 }
 let targetX=0,targetY=0
 function position(pin){

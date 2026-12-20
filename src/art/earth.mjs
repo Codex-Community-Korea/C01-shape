@@ -223,8 +223,8 @@ function courseMarkers(scene){
 
 // The four nozzles share one lathed profile at different radii. Their original
 // controllers still supply ignition, plume width and length for each hull.
-function flightModel(index){
-  const model=createCraft(index),bank=model.root.getObjectByName('bank')
+function flightModel(model){
+  const bank=model.root.getObjectByName('bank')
   const jets=bank?.children.filter(part=>part.name==='exhaust')
   if(!jets?.length||!jets.every(part=>part.geometry.type==='LatheGeometry'&&part.material===jets[0].material))
     return model
@@ -387,8 +387,10 @@ function interception(scene){
         dummy.scale.set(width,width,length)
         add(trail)
       }
-      const risk=r.threat?.rock
-      if(risk){
+      // An imminent trajectory conflict takes priority over a zone advisory.
+      const risk=r.threat?.rock??r.zoneWarning?.rock
+      if(risk&&!risk.destroyed&&!risk.hit){
+        warnings.material.color.setHex(r.threat?.rock?0xff3048:0xffa845)
         const span=Math.max(risk.radius*1.72,dummy.position.copy(risk).distanceTo(camera.position)*.024)
         const pulse=span*(1+.08*Math.sin(21*r.elapsed))
         for(let i=0;i<4;i++){
@@ -452,7 +454,7 @@ function slipstream(rand){
   }}
 }
 
-export function createOrbit(){
+export function createOrbit({createModel=createCraft}={}){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.1,1700),rand=randomSource()
   const map=weather(rand), sky=panorama(map)
   const sun=new T.DirectionalLight(0xffecd0,3.7),fill=new T.DirectionalLight(0x7edcff,3)
@@ -470,14 +472,14 @@ export function createOrbit(){
   const layers=scene.getObjectByName('sectors')
   const streaks=slipstream(rand)
   scene.add(sky,ambient,sun,fill,boulders,streaks.lines,effect.pieces)
-  let model,index,previous,hits,lastImpact,ascent,aspect
+  let model,index,previous,hits,lastImpact,ascent,aspect,zoneSource,zoneObjects
   const waterline=new T.Vector3(),lightRay=new T.Vector3(),inverse=new T.Quaternion()
   const pose={speed:0,boosting:false,bank:0}
-  function render(flight,time,low,arrival=0){
+  function render(flight,time,low,arrival=0,view=0){
     const race=flight.race,{ship:s,rocks,distance,lastGate}=race
     if(previous!==race){
       ascent?.dispose()
-      ascent=createAscent(scene,race)
+      ascent=race.result?null:createAscent(scene,race)
       previous=race
       lastImpact=-Infinity
       hits=race.hits
@@ -489,7 +491,7 @@ export function createOrbit(){
     if(s.index!==index){
       model?.dispose()
       index=s.index
-      model=flightModel(index)
+      model=flightModel(createModel(index))
       scene.add(model.root)
     }
     const travel=clamp(-s.z/distance),speed=clamp(s.speed/335)*(1-arrival)
@@ -506,11 +508,16 @@ export function createOrbit(){
     pose.boosting=s.boosting&&!arrival
     pose.bank=roll
     model.update(pose)
-    const yaw=s.course*fade,back=(12.6+arrival*3)*Math.max(1,.84/camera.aspect)
-    const high=back*(.27+arrival*.04)
-    const pitch=.108+arrival*.062
+    // Use the selected eye for the sky projection, target brackets and culling too.
+    const inside=view===3&&!race.result
+    model.root.visible=!inside
+    const yaw=inside?s.bearing:s.course*fade
+    const extra=view===1?6:view===2?13:0
+    const back=inside?0:(12.6+arrival*3)*Math.max(1,.84/camera.aspect)+extra
+    const high=inside?.40:back*(.27+arrival*.04)
+    const pitch=inside?0:.108+arrival*.062
     camera.position.set(s.x-back*Math.sin(yaw),s.y+high,s.z+back*Math.cos(yaw))
-    camera.rotation.set(-pitch,-yaw,s.bank*.062*fade+.042*impact*Math.sin(time*49),'YXZ')
+    camera.rotation.set(-pitch,-yaw,(inside?bank*.55:s.bank*.062*fade)+.042*impact*Math.sin(time*49),'YXZ')
     const fov=50+speed*8+(s.boosting?4:0)*fade
     if(camera.fov!==fov||camera.aspect!==aspect){
       camera.fov=fov
@@ -521,7 +528,7 @@ export function createOrbit(){
     sky.material.uniforms.view.value.set(lens*camera.aspect,lens,yaw,pitch)
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
-    ascent.update(race)
+    ascent?.update(race)
     sectors.update(race,time,low)
     if(layers?.visible)for(const batch of layers.children){
       if(!batch.visible||!batch.isInstancedMesh)continue
@@ -539,9 +546,16 @@ export function createOrbit(){
     sky.material.uniforms.water.value.set(high+altitude,back,impact,haze)
     ambient.intensity=1.41+pulse*1.48+arrival
     markers(race,s.z+back)
+    // The dedicated debris renderer reads the very same obstacle records as
+    // targeting and collision. Keep those records out of the generic belt.
+    if(zoneSource!==race.zoneTargets){
+      zoneSource=race.zoneTargets
+      zoneObjects=zoneSource?new Set(zoneSource):null
+    }
     let count=0
     for(let i=0;i<rocks.length;i++){
       const rock=rocks[i]
+      if(zoneObjects?.has(rock))continue
       if(rock.destroyed||rock.hit||rock.z>s.z+back)continue
       if(s.z-rock.z>(low?720:1200)&&rock!==race.threat?.rock)continue
       dummy.position.copy(rock)
@@ -561,6 +575,7 @@ export function createOrbit(){
       effect.update(hit,hit?(race.elapsed-hit.at)*2.75:0,false,low)
     }
     streaks.update(s,speed)
+    return model
   }
   function dispose(){
     model?.dispose()

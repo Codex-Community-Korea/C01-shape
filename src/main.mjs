@@ -24,7 +24,11 @@ import {createRace} from './race/race.mjs'
 import {createTraining} from './race/training.mjs'
 import {createFlightAudio} from './race/audio.mjs'
 import {createOrbit} from './art/earth.mjs'
-import {createApproach} from './art/approach.mjs'
+import {createApproach} from './art/kite-approach.mjs'
+import {createKiteFlight} from './art/kite-flight.mjs'
+import {kiteBay} from './interface/kite-bay.mjs'
+import {createKiteDeck} from './interface/kite-deck.mjs'
+import {encodeFit} from './pilot/kite-fit.mjs'
 import {createFlightHud} from './interface/flight-hud.mjs'
 import {hangar} from './interface/hangar.mjs'
 import {debrief} from './interface/debrief.mjs'
@@ -54,7 +58,10 @@ let world, hotbar, storage
 try{storage=window.localStorage}catch{}
 const journey=createJourney(storage)
 const hud=createFlightHud(), training=createTraining()
-const cockpit=createFlightAudio()
+const cockpit=createFlightAudio(), deck=createKiteDeck()
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let bay,kiteScene
+const kiteActive=()=>!!kiteScene&&screen===kiteScene
 let aligned=false
 let approach,signals=0,pursuit,pursuitView,pursuitHud,lessons,splash
 let voyage=createReturn(), orbit, selected=0, practice=false, arrival=0, fromResult=false
@@ -76,7 +83,7 @@ function saveProgress(data,manual=false){
 }
 function checkpoint(manual=false){
   if(trial.active||demoId||demoOnly||!journey.active||practice||modal==='sortie')return
-  if(stage==='flight'||stage==='liftoff')return saveProgress(voyage.pack(world.checkpoint()),manual)
+  if(stage==='flight'||stage==='liftoff'||stage==='summary'&&modal==='hangar')return saveProgress(voyage.pack(world.checkpoint()),manual)
   if(stage!=='surface')return
   lastSave=time
   lastStamp=world.stamp()
@@ -129,12 +136,12 @@ function enter(mode){
       const last=voyage.link.summary().last
       if(last?.outcome==='success'){
         // Reconstruct only the view. Never settle a restored ticket again.
-        orbit??=createOrbit()
-        const race=createRace({index:last.index,modules:last.modules,distance:last.distance})
+        const view=last.kiteFit?(kiteScene??=createKiteFlight()):(orbit??=createOrbit())
+        const race=createRace({...last})
         Object.assign(race,{next:race.gates.length,elapsed:last.elapsed,rocks:[],result:last})
         Object.assign(race.ship,{z:-last.distance,x:0,y:0,speed:0})
         splash={race}
-        change('summary',orbit)
+        change('summary',view)
       }else change('summary',world)
       render()
       open('result')
@@ -197,7 +204,8 @@ function fit(){
 function change(next,target){
   if(next!=='summary')splash=null
   if(stage==='descent')title.reset()
-  if(stage==='liftoff')world.endLiftoff()
+  if(kiteActive()&&target!==kiteScene)kiteScene.silence()
+  if(stage==='liftoff'&&screen===world)world.endLiftoff()
   if(stage==='pursuit')pursuitView.reset()
   world?.clearInput()
   stage=next
@@ -206,6 +214,7 @@ function change(next,target){
   controls.clear()
   touch.clear()
   hud.show(stage==='flight')
+  deck.show(stage==='flight'&&kiteActive())
   pursuitHud?.show(stage==='pursuit')
   approach?.show(stage==='approach')
   if(stage!=='flight')cockpit.update(null)
@@ -240,7 +249,12 @@ function home(){
   journey.load()
   choose(journey.available)
 }
+function closeBay(){
+  bay?.dispose()
+  bay=null
+}
 function close(){
+  closeBay()
   const leavingDemoMenu=modal==='demo-menu'
   modal=''
   if(leavingDemoMenu)restrictPanel()
@@ -255,6 +269,9 @@ function close(){
 }
 function open(name){
   if((demoOnly||demoId)&&!['demo-menu','pause','settings','hangar','result'].includes(name))return
+  deck.clear()
+  closeBay()
+  if(kiteActive())kiteScene.silence()
   world?.clearInput()
   modal=name
   show('toast',false)
@@ -279,7 +296,24 @@ function open(name){
     return
   }
   if(name==='testdeck')trial.deck()
-  if(name==='hangar')hangar(selected,loadout(),practice,training.startGate,{distance:training.distance,track:training.track})
+  if(name==='hangar'){
+    if(practice||trial.active||demoId)hangar(selected,loadout(),practice,training.startGate,{distance:training.distance,track:training.track})
+    else{
+      selected=0
+      const economy=world.work.economy
+      bay=kiteBay({economy,muted:radio.muted,low,ground:stage==='surface'&&!fromResult,
+        onInstall(id){
+          if(stage!=='surface'||fromResult||!world.nearShip()||!world.work.install(id))return false
+          checkpoint()
+          return true
+        },
+        onChange(next){
+          economy.kite={frame:next.frame,weapon:next.weapon,barrier:next.barrier}
+          checkpoint()
+        }
+      })
+    }
+  }
   if(demoId&&name==='hangar')el('sheet').querySelector('[data-act="sortie"]')?.remove()
   if(name==='pursuit-result')pursuitDebrief(pursuit)
   if(name==='result'){
@@ -289,6 +323,11 @@ function open(name){
       summary.rehearsing=training.rehearsing
     }
     debrief(summary.last,summary,practice?null:{...world.checkpoint(),signals},practice?'':saveWarning)
+    if(!practice&&!trial.active&&!demoId){
+      const reselect=el('sheet').querySelector('[data-act="reselect"]')
+      if(reselect)reselect.textContent='KITE 01 정비창'
+      if(summary.last?.kiteFit)deck.record(voyage.records.progress(summary.last),summary.last)
+    }
     if(demoId){
       const actions=el('sheet').querySelector('.actions')
       actions.querySelector('[data-act="sortie"]')?.remove()
@@ -309,8 +348,11 @@ function open(name){
   if(name==='maintenance')maintenance(world.work,world.nearShip())
   if(name==='guide')manual(stage,stage==='surface'&&world.trip.riding)
   if(name==='pause')dialog('MISSION PAUSED','일시정지','',button('close','계속하기','Esc','primary')+
-    (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단','C'):'')+
-    (stage==='pursuit'?button('end-pursuit','훈련 중단','C'):'')+
+    (practice&&stage==='flight'&&!voyage.link.race.result?
+      button('practice-rewind',voyage.link.race.next?'직전 게이트로':'출발점에서 연습','기록 제외')+
+      button('practice-restart','선택 구간 재시작','R'):'')+
+    (stage==='flight'&&!voyage.link.race.result?button('abort','비행 중단',kiteActive()?'Backspace':'C'):'')+
+    (stage==='pursuit'?button('pursuit-retry','훈련 다시 시작','R')+button('end-pursuit','훈련 중단','C'):'')+
     (stage==='surface'&&!trial.active?button('save','진행 저장',journey.mode==='campaign'?'여정':'탐사'):'')+
     (trial.camera||trial.hidden?button('lab-return','촬영 종료','₩'):'')+
     button('testdeck','테스트 모드',trial.active?'₩':'새 탭')+
@@ -330,7 +372,7 @@ function flightPractice(rewind=false){
     index:selected,practice:true,startGate,distance:training.distance,track:training.track,progress:{seed:1220}
   })
   fly()
-  if(rewind)toast('게이트 '+(startGate+1)+'부터 연습 · 기록 제외 · R 처음부터')
+  if(rewind)toast('게이트 '+(startGate+1)+'부터 연습 · 기록 제외')
 }
 function freeFlight(retry=false,teach=false){
   close()
@@ -344,17 +386,32 @@ function freeFlight(retry=false,teach=false){
   change('pursuit',pursuitView)
   radio.play('launch')
 }
+async function launchKite(){
+  const source=bay
+  if(!source||!world.work.economy.repaired||!world.nearShip())return
+  // Unlock the sound while the original click still counts as a user gesture.
+  kiteScene??=createKiteFlight()
+  kiteScene.unlock()
+  if(!await source.depart()||source!==bay||modal!=='hangar')return
+  const e=world.work.economy
+  selected=0
+  voyage.link.launch(e,{index:0,escape:true,distance:5160,
+    kiteFit:encodeFit(e.upgrades,e.kite),progress:{seed:1220,surveySignals:signals}})
+  fly(true)
+}
 function fly(launchScene=false){
   close()
   cockpit.unlock()
   aligned=false
   fromResult=false
   arrival=0
-  orbit??=createOrbit()
-  if(launchScene&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    change('liftoff',world)
+  const kite=!!voyage.link.race.kiteFit
+  const view=kite?(kiteScene??=createKiteFlight()):(orbit??=createOrbit())
+  if(kite)kiteScene.unlock()
+  if(launchScene&&!reduced.matches){
+    change('liftoff',kite?view:world)
     el('cineText').textContent='루미　/　주 엔진 점화. 지구로 돌아갑니다.'
-  }else change('flight',orbit)
+  }else change('flight',view)
   checkpoint()
   if(stage!=='intro')radio.play('launch')
 }
@@ -363,10 +420,24 @@ function finishFlight(receipt){
   if(practice)training.record(receipt)
   else checkpoint()
   if(stage==='intro')return
-  if(receipt.outcome!=='success'){
+  if(kiteActive()&&(receipt.outcome==='success'||voyage.link.race.wreck)){
+    hud.show(false)
+    deck.show(false)
+    show('cine')
+    show('system',false)
+    el('cineText').textContent=voyage.link.race.wreck?'루미　/　기체 파손. 비상 신호 송신 중.':'루미　/　지구 재진입. 착수 준비하세요.'
+  }else if(receipt.outcome!=='success'){
     radio.play('error')
     open('result')
   }
+}
+function finishLanding(){
+  const wreck=!!voyage.link.race.wreck
+  arrival=wreck?3.6:kiteActive()?10:3
+  show('cine',false)
+  show('system')
+  radio.play(wreck?'error':'land')
+  open('result')
 }
 function returnToMars(){
   close()
@@ -380,6 +451,8 @@ let sortie
 function combat(){
   if(modal==='sortie')return
   const origin=modal
+  const restoreBay=!!bay
+  closeBay()
   const titleEntry=stage==='intro'&&!origin
   const receipt=origin==='result'?voyage.link.summary().last:null
   const game=el('game')
@@ -422,7 +495,8 @@ function combat(){
     last=performance.now()
     acc=0
     controls.pause(!!origin&&stage!=='intro')
-    const focus=trigger??canvas
+    if(restoreBay)open('hangar')
+    const focus=(restoreBay?el('sheet').querySelector('[data-act="sortie"]'):trigger)??canvas
     focus.focus({preventScroll:true})
     if(report?.status==='clear')toast('돌파 성공　·　'+report.score.toLocaleString('ko-KR')+'점　·　'+report.kills+'격파')
   }
@@ -445,7 +519,7 @@ function act(action){
   radio.play('select')
   if(!demoRestricted()&&trial.handle(action))return
   if(action.startsWith('route-')){close();world.route(action.slice(6));checkpoint();return}
-  if(action.startsWith('ship-')){selected=Number(action.slice(-1));open('hangar');return}
+  if(action.startsWith('ship-')&&(practice||trial.active||demoId)){selected=Number(action.slice(-1));open('hangar');return}
   if(action.startsWith('track-')){
     const i=tracks.findIndex(t=>t.id===training.track)
     const next=(i+(action==='track-prev'?-1:1)+tracks.length)%tracks.length
@@ -459,7 +533,8 @@ function act(action){
   if(action.startsWith('base-')){close();world.buildAction(action);return}
   if(action.startsWith('install-')||action.startsWith('find-')){
     const [kind,id]=action.split('-')
-    close()
+    if(bay&&stage!=='surface')returnToMars()
+    else close()
     if(kind==='install'&&world.nearShip())world.work.install(id)
     else {world.work.track(id);toast('루미가 필요한 재료를 표시합니다.')}
     return
@@ -474,6 +549,9 @@ function act(action){
     case 'freeflight':if(practice)freeFlight();break
     case 'pursuit-retry':freeFlight(true);break
     case 'end-pursuit':pursuit.abort();open('pursuit-result');break
+    case 'practice-restart':case 'practice-rewind':
+      if(modal==='pause'&&practice&&stage==='flight'&&!voyage.link.race.result)flightPractice(action==='practice-rewind')
+      break
     case 'practice':
       if(stage==='pursuit')change('intro',title)
       practice=true
@@ -491,11 +569,19 @@ function act(action){
     case 'hangar':open('hangar');break
     case 'launch':
       if(practice){flightPractice();break}
-      if(!world.work.economy.repaired||!world.nearShip())return
-      voyage.link.launch({repaired:!practice,upgrades:loadout()},{
-        index:selected,escape:true,distance:5160,progress:{seed:1220}
+      if(trial.active||demoId){
+        if(!world.work.economy.repaired||!world.nearShip())return
+        voyage.link.launch({repaired:true,upgrades:loadout()},{
+          index:selected,sandbox:true,escape:true,distance:5160,progress:{seed:1220}
+        })
+        fly(true)
+        break
+      }
+      launchKite().catch(error=>{
+        console.error(error)
+        if(modal==='hangar')open('hangar')
+        toast('출격 준비를 완료하지 못했습니다.')
       })
-      fly(true)
       break
     case 'retry':
       if(practice)flightPractice()
@@ -550,7 +636,8 @@ function act(action){
     case 'start':journey.campaign?open('new'):enter('new');break
     case 'quick':journey.explore?open('quick'):enter('quick');break
     case 'skip':
-      if(stage==='liftoff'){change('flight',orbit);break}
+      if(stage==='liftoff'){change('flight',kiteActive()?kiteScene:orbit);break}
+      if(stage==='flight'&&kiteActive()&&voyage.link.race.result){finishLanding();break}
       change('surface',world)
       world.land(true)
       checkpoint()
@@ -585,6 +672,7 @@ function input(){
     f.boost||=flightPad.boost
     f.fire||=flightPad.fire
     f.roll=flightPad.roll||Number(f.held.has('KeyE'))-Number(f.held.has('KeyQ'))
+    if(kiteActive()&&!voyage.link.race.result)deck.input(f)
   }
   return f
 }
@@ -596,7 +684,12 @@ function tick(dt){
     const result=approach.step(f,dt)
     signals=result.signals
     if(f.pressed.has('Space'))act('skip')
-    else if(result.done){
+    else if(result.landed){
+      change('surface',world)
+      world.land(false)
+      checkpoint()
+      radio.play('land')
+    }else if(result.done){
       change('descent',title)
       el('cineText').textContent='루미　/　궤도 신호 '+signals+'개 수신. 비상 착륙 지점을 탐색합니다.'
       radio.play('launch')
@@ -609,7 +702,10 @@ function tick(dt){
       world.descent(elapsed-2.8)
     }
   }else if(stage==='liftoff'){
-    if(f.pressed.has('Space')||elapsed>=3)change('flight',orbit)
+    if(kiteActive()&&f.pressed.has('Backspace')){
+      change('flight',kiteScene)
+      finishFlight(voyage.link.abort())
+    }else if(f.pressed.has('Space')||elapsed>=(kiteActive()?4.25:3))act('skip')
   }else if(stage==='pursuit'){
     if(f.pressed.has('KeyC')){pursuit.abort();open('pursuit-result');return}
     if(f.pressed.has('KeyR')){freeFlight(true);return}
@@ -636,11 +732,12 @@ function tick(dt){
       if(f.pressed.has('KeyR')){flightPractice();return}
     }
     if(race.result){
-      arrival=Math.min(3,arrival+dt)
-      if(arrival>=3){radio.play('land');open('result')}
+      const duration=race.wreck?3.6:kiteActive()?10:3
+      arrival=Math.min(duration,arrival+dt)
+      if(arrival>=duration||kiteActive()&&(f.pressed.has('Space')||reduced.matches))finishLanding()
     }else{
       aligned=!!f.align&&!f.x
-      const result=f.pressed.has('KeyC')?link.abort():link.step(f,dt)
+      const result=f.pressed.has(kiteActive()?'Backspace':'KeyC')?link.abort():link.step(f,dt)
       if(result)finishFlight(result)
     }
   }
@@ -649,6 +746,18 @@ function render(){
   if(screen===title){
     if(stage==='descent')title.reentry(elapsed/2.8,time,low)
     else title.update(time)
+  }else if(kiteActive()){
+    const link=splash??voyage.link
+    const ignition=stage==='liftoff'
+    const descent=link.race.result?.outcome==='success'
+    const phase=ignition?'ignition':descent?'descent':'flight'
+    const progress=splash?1:ignition?elapsed/4.25:arrival/(link.race.wreck?3.6:10)
+    kiteScene.render(link,time,low,progress,phase,{view:deck.view,muted:radio.muted,paused:!!modal||!!splash})
+    if(!ignition&&!link.race.result){
+      hud.update(link,false,0)
+      deck.update(link.race)
+      cockpit.update(link.race,!!modal,aligned)
+    }else cockpit.update(null)
   }else if(stage==='liftoff')world.liftoff(elapsed/3,time,selected,low)
   else if(stage==='pursuit'){
     pursuitView.render(pursuit,time,low)
@@ -658,7 +767,7 @@ function render(){
   else if(screen===orbit&&splash)orbit.render(splash,time,low,1)
   else if(screen===orbit){
     orbit.render(voyage.link,time,low,arrival/3)
-    hud.update(voyage.link,practice,arrival)
+    hud.update(voyage.link,practice,arrival,training.rehearsing)
     cockpit.update(voyage.link.race,!!modal,aligned)
   }
   else {
@@ -684,6 +793,7 @@ function frame(now){
     acc=0
     radio.update({stage,time,paused:true})
     if(stage==='flight')cockpit.update(voyage.link.race,true)
+    if(kiteActive())kiteScene.silence()
   }
   trial.update(dt)
   requestAnimationFrame(frame)
@@ -693,6 +803,7 @@ function snapshot(){
   const mode=demoId||demoOnly?'demo':trial.active?'test':journey.mode
   const saveStatus=mode==='demo'?'데모 · 저장 안 함':trial.active?'테스트 · 저장 안 함':journey.status()
   return {ready,stage,modal,low,demoId,mode,trial:trial.snapshot(),saveStatus,paused:!!modal||trial.paused,response:tune.response,...world?.snapshot(),
+    kite:kiteActive()?{...deck.snapshot(),fit:(splash?.race??r)?.kiteFit}:world?.work.economy.kite,
     sortie:sortie?.snapshot(),practice,selected,arrival,rehearsing:practice&&training.rehearsing,
     splashdown:!!splash,lesson:stage==='pursuit'?lessons?.state:null,
     pursuit:stage==='pursuit'?{mode:pursuit.mode,elapsed:pursuit.elapsed,target:pursuit.target,score:pursuit.score,result:pursuit.result}:null,

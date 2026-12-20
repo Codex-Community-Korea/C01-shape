@@ -29,11 +29,12 @@ export function moveCrossings(rocks,elapsed) {
 
 // Predict closest approach using the direction of travel, which can differ
 // from the nose while banking. Return the live object used for missile lock.
-export function nextThreat({ship,rocks,result}) {
+export function nextThreat({ship,rocks,result,signalCount,zoneTargets}) {
   if (result) return null
   const course=ship.course ?? ship.bearing ?? 0, speed=ship.speed ?? 0
   const vx=ship.vx ?? Math.sin(course)*speed, vz=ship.vz ?? -Math.cos(course)*speed
-  let target=null
+  const horizon=signalCount===undefined?2.8:2.35+signalCount*.25
+  let target=null, nearby=null
   for (const rock of rocks) {
     if (rock.hit || rock.destroyed || !Number.isFinite(rock.radius) || rock.radius<=0) continue
     const x=rock.x-ship.x, y=rock.y-ship.y, z=rock.z-ship.z
@@ -41,9 +42,13 @@ export function nextThreat({ship,rocks,result}) {
     const speed2=dx*dx+dy*dy+dz*dz
     if (!speed2) continue
     const seconds=(x*dx+y*dy+z*dz)/speed2
-    if (seconds<=0 || seconds>2.8 || (target && seconds>=target.seconds)) continue
+    if (seconds<=0 || seconds>horizon || (target && seconds>=target.seconds)) continue
     const separation2=(x-dx*seconds)**2+(y-dy*seconds)**2+(z-dz*seconds)**2
-    if (separation2<=(rock.radius+1.4)**2) target={rock,seconds}
+    if (separation2<=(rock.radius+(ship.hitRadius??1.4))**2) target={rock,seconds}
+    // Indestructible panels and the core still warrant a steering warning.
+    // A close pass never takes precedence over a predicted hull collision.
+    else if (zoneTargets && separation2<=(rock.radius+10)**2 && (!nearby || seconds<nearby.seconds))
+      nearby={rock,seconds}
   }
-  return target
+  return target??nearby
 }

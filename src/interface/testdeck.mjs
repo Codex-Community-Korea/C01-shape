@@ -44,12 +44,12 @@ export function deckStage(){
 
 export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra}={}){
   const old=el('testDeck')
-  const prior=old?.dataset.focus
+  const prior=old?.dataset.focus, priorAction=old?.dataset.action
   const scroll=old?.scrollTop||0
   const framing=film&&testShots.some(s=>s.id===shot)?shot:'free'
   // Keep the exact link target across menu rebuilds, including all five upgrade variants.
   const start=terraStages.some(s=>String(s.id)===String(terra))?terraKey(terra):testStages.find(s=>s.id===id)?.id
-  const selected=framing!=='free'&&prior?.startsWith('test-shot-')?'escape':
+  const selected=framing!=='free'&&priorAction?.startsWith('test-shot-')?'escape':
     el('deckStage')?.value||start||testStages[0].id
   const fleet=ships.map((craft,i)=>`<button data-act="test-ship-${i}" aria-pressed="${i===ship}" aria-keyshortcuts="${i+1}">
     <i aria-hidden="true">${i+1}</i>${craft.name}</button>`).join('')
@@ -96,12 +96,14 @@ export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra
   panel.addEventListener('focusin',event=>{
     if(event.target.dataset.point)mark(event.target.dataset.point)
   })
-  // The shared menu replaces its DOM when an option changes.
+  // A shortcut acts on a different button from the one the player is navigating.
+  let shortcutFocus
   panel.addEventListener('click',e=>{
     const btn=e.target.closest('[data-act]')
     if(!btn)return
     if(btn.dataset.point)mark(btn.dataset.point)
-    root.dataset.focus=btn.dataset.act
+    root.dataset.action=btn.dataset.act
+    root.dataset.focus=shortcutFocus??btn.dataset.act
     // A rehearsal may open in a separate tab, leaving this menu ready for another choice.
     if(btn.dataset.point||btn.dataset.act==='test-copy')queueMicrotask(()=>{
       if(btn.isConnected&&document.activeElement===document.body)btn.focus({preventScroll:true})
@@ -109,6 +111,7 @@ export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra
   },true)
   panel.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.defaultPrevented)return
+    if(e.target.closest('input,textarea,[contenteditable=true]'))return
     let action
     if(e.code==='F8')action='test-film'
     else if(e.target===picker)return
@@ -127,12 +130,19 @@ export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra
     }else return
     e.preventDefault()
     e.stopPropagation()
-    if(action&&!e.repeat)control(action)?.click()
+    if(action&&!e.repeat){
+      if(action==='test-film'||action.startsWith('test-ship-')){
+        shortcutFocus=e.target===picker?picker.id:e.target.closest('[data-act]')?.dataset.act
+      }
+      control(action)?.click()
+      shortcutFocus=undefined
+    }
   })
-  const focus=control(prior)??root.querySelector('[data-picked]')
+  // Turning off filming removes the shot buttons. Fall back to the film toggle.
+  const focus=(prior===picker.id?picker:control(prior))??control(priorAction)??root.querySelector('[data-picked]')
   focus.focus({preventScroll:true})
   root.scrollTop=scroll
-  if(!old||focus.offsetTop<root.scrollTop||focus.offsetTop+focus.offsetHeight>root.scrollTop+root.clientHeight){
+  if(root.contains(focus)&&(!old||focus.offsetTop<root.scrollTop||focus.offsetTop+focus.offsetHeight>root.scrollTop+root.clientHeight)){
     focus.scrollIntoView({block:'nearest',inline:'nearest'})
   }
 }

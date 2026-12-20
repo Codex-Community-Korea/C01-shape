@@ -28,6 +28,7 @@
 .fh-route {top:var(--top);left:var(--left)}
 .fh-label {display:flex;align-items:center;gap:9px;color:#ffd0a8;letter-spacing:.06em}
 .fh-label i {width:19px;height:9px;background:repeating-linear-gradient(90deg,var(--orange) 0 4px,transparent 4px 7px);transform:skewX(-22deg)}
+.fh-rehearsing .fh-label {color:#ffe0a0}
 .fh-gates {display:flex;align-items:baseline;gap:.45em;margin:.1em 0 .55em;color:#d5e0ee}
 .fh-gates strong,.fh-drive strong {font-size:2.65em;font-weight:750;line-height:1.18;letter-spacing:-.045em;color:white}
 .fh-rail {display:flex;gap:3px;transform:skewX(-15deg);width:clamp(153px,23vw,320px)}
@@ -40,6 +41,7 @@
 .fh-time {top:var(--top);color:#dcf1ff}
 .fh-time em {font-style:normal}
 .fh-escape .fh-gates [data-f=zone] {margin-left:.35em;color:var(--aqua)}
+.fh-gates .upcoming {border-left:1px solid #d5e0ee88;padding-left:.55em;color:var(--aqua)}
 .fh-escape .fh-label {letter-spacing:0}
 .fh-time span {display:block;letter-spacing:.12em}
 .fh-time b {display:inline-block;margin:0 0 0 .8em;font-size:2.1em;line-height:1.25}
@@ -103,6 +105,7 @@
 .fh-pad button.locked {border-color:var(--aqua);color:var(--aqua)}
 .fh-pad button.advised {border-color:#ffb287;color:#fff0d4;background:#8d341ad6}
 .fh-pad button.down {background:var(--aqua);color:var(--ink);text-shadow:none}
+.fh-pad button.unavailable {color:#bcc8d4;background:#09132099;border-color:#c1d8e940;cursor:default}
 @media(max-width:850px),(max-height:500px){
   #flightHud {font-size:12px}
   .fh-drive strong,.fh-gates strong {font-size:2em}

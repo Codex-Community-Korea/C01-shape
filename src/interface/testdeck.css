@@ -34,7 +34,7 @@
 .td-toggles{margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .td-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .td-shots{grid-template-columns:repeat(7,minmax(0,1fr))}
-#testDeck button{min-height:43px;padding:6px 3px;background:#21384b;border:1px solid var(--td-line);font-size:13px;font-weight:600}
+#testDeck button{min-width:0;min-height:43px;touch-action:pan-y;padding:6px 3px;background:#21384b;border:1px solid var(--td-line);font-size:13px;font-weight:600}
 #testDeck button[aria-pressed=true]{color:var(--aqua);background:#123f49;border-color:#72e9de}
 #testDeck i{font:600 11px/1.2 var(--mono);color:#abc5d9}
 .td-fleet i{margin-right:9px}
@@ -82,8 +82,8 @@
   margin-top:10px;border-top:1px solid var(--td-line);padding-top:14px;
 }
 .dialog:has(#testDeck) .actions button{font-size:14px;justify-content:center;padding:8px}
-.td-link{font-size:13px;color:#c4d4e1}
-.td-link select{font:inherit;color:white;background:#102332;border:1px solid #82afcd77;min-height:42px;padding:4px 8px;cursor:pointer;max-width:100%;pointer-events:auto}
+.td-link{min-width:0;font-size:13px;color:#c4d4e1}
+.td-link select{min-width:0;font:inherit;color:white;background:#102332;border:1px solid #82afcd77;min-height:42px;padding:4px 8px;cursor:pointer;max-width:100%;pointer-events:auto}
 @media (max-width:770px),(max-height:740px){
   #testDeck .td-terra button{padding:6px 3px;gap:6px;display:flex;justify-content:center}
   .td-terra small{display:none}
@@ -113,7 +113,7 @@
   .td-view{height:48px}
   #testDeck .td-place{padding-bottom:7px}
   .td-place b,.td-place small{margin-top:2px}
-  .td-link{font-size:0}
+  .td-link{font-size:0;gap:0}
   .td-link select{font-size:12px;width:100%;padding:2px}
   .dialog:has(#testDeck) .actions{grid-template-columns:minmax(0,1fr) 85px 60px;padding-top:7px;margin-top:4px;gap:5px}
   .dialog:has(#testDeck) .actions button{padding:5px;font-size:13px;min-height:42px}
@@ -165,4 +165,7 @@
   #testDeck .td-place,#testDeck:has(.td-camera) .td-place{display:block;padding:5px 0}
   #testDeck .td-place i,#testDeck:has(.td-camera) .td-place i{position:static;padding:0 0 0 6px}
   .td-place b{font-size:12px;padding:0 0 0 4px}
+}
+@media (pointer:coarse){
+  #testDeck button,.dialog:has(#testDeck) .actions :is(button,select){min-height:44px}
 }

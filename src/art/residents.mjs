@@ -240,7 +240,10 @@ export function createResidents(scene,ground){
     let left=Math.min(.2,dt)
     while(left>0){
       const step=Math.min(left,1/30)
-      for(const c of staff)tick(c,pilot,radius,step)
+      for(const c of staff){
+        if(!scene.userData.kiteEscort?.(c,pilot,radius,step,space,ground,paths[c.index],dark))
+          tick(c,pilot,radius,step)
+      }
       left-=step
     }
     draw(gap(pilot,hab)>120?[]:staff,time,dark)

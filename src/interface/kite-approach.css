@@ -1,0 +1,60 @@
+#surveyView.kite-approach .ka-camera,
+#surveyView.kite-approach .ka-readout {
+  left:max(var(--sv-margin),env(safe-area-inset-left));
+  bottom:max(var(--sv-margin),env(safe-area-inset-bottom));
+}
+.kite-approach .ka-camera {
+  position:absolute;
+  font:600 13px system-ui,sans-serif;
+  border:1px solid #d4e8f961;
+  background:#021320ac;
+  border-radius:5px;
+  padding:11px;
+  pointer-events:auto;
+}
+.kite-approach .ka-camera:hover { background:#284569 }
+#surveyView.kite-approach .ka-readout {
+  bottom:calc(max(var(--sv-margin),env(safe-area-inset-bottom)) + 54px);
+  display:grid;
+  color:#bbfff8;
+  gap:3px;
+}
+.kite-approach .ka-readout span:first-child { color:white;font-size:1.25em }
+.kite-approach.ka-simple :is(.sv-input,.sv-reticle,.ka-readout),
+#surveyView.kite-approach.ka-fall :is(.sv-head,.sv-clock,.sv-note,.ka-camera,.ka-readout,.sv-track,.sv-keys) { display:none }
+#surveyView.kite-approach.ka-fall {
+  background:linear-gradient(#0a0d15ce 0%,transparent 14%,transparent 67%,#060910b0);
+}
+.kite-approach .ka-impact {
+  display:grid;
+  bottom:8%;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(92%,680px);
+  gap:7px;
+  text-align:center;
+  font-family:system-ui,sans-serif;
+  line-height:1.5;
+}
+.ka-impact span {font-weight:600;color:#ffe0c8;letter-spacing:.08em}
+.ka-impact b {font-size:clamp(18px,3.2vmin,32px)}
+.touch #surveyView.kite-approach .ka-camera {
+  bottom:calc(max(var(--sv-margin),env(safe-area-inset-bottom)) + 52px);
+  height:44px;
+  width:calc(2 * clamp(45px,8.9vmin,68px) + 6px);
+  font-size:12px;
+}
+.touch #surveyView.kite-approach .ka-readout {
+  bottom:auto;
+  top:calc(max(var(--sv-margin),env(safe-area-inset-top)) + 84px);
+}
+@media (max-height:560px) {
+  .kite-approach .ka-impact {bottom:9%;gap:2px}
+  .kite-approach .ka-impact b {font-size:17px}
+  #surveyView.kite-approach.ka-fall .sv-skip {top:61px;bottom:auto}
+  #surveyView.kite-approach .sv-note {white-space:normal;text-align:center;max-width:60%;width:max-content}
+}
+@media (max-width:680px){
+  #surveyView.kite-approach .sv-note {white-space:normal;text-align:center;max-width:92%;width:max-content}
+  #surveyView.kite-approach.ka-fall .sv-skip {top:61px;bottom:auto}
+}

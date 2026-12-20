@@ -29,6 +29,7 @@
 .chart-pin-info span:not(.chart-help){color:#fff19a;font-weight:700}
 .chart-cursor{display:none}
 .chart-map:has(.chart-plot:focus-visible) .chart-cursor{display:block}
+.touch .chart-stop kbd{display:none}
 .chart-map:has(.chart-plot:focus-visible) .chart-cursor+span{display:none}
 .chart-pin-clear{background:#31475f;color:white;padding:4px 10px;min-height:36px;white-space:nowrap;font-weight:700}
 .chart-pin-clear:is(:hover,:focus-visible){background:#496881}

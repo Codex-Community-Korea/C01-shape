@@ -51,12 +51,24 @@ export function createFlightHud(){
   document.body.insertBefore(hud,document.getElementById('game'))
   const ui=Object.fromEntries(Array.from(hud.querySelectorAll('[data-f]'),el=>[el.dataset.f,el]))
   const marks=Array.from(hud.querySelectorAll('.fh-rail i'))
+  const throttle=hud.querySelector('[data-thrust=go]')
+  const brake=hud.querySelector('[data-thrust=brake]')
+  const booster=hud.querySelector('[data-thrust=boost]')
   const fire=hud.querySelector('[data-thrust=fire]')
   const port=hud.querySelector('[data-thrust=left]')
   const starboard=hud.querySelector('[data-thrust=right]')
   const pointers=new Map(), taps=new Set()
   function text(id,value){
     if(ui[id].textContent!==String(value))ui[id].textContent=value
+  }
+  function control(button,available,label,description){
+    // Keep pointer capture through a temporary brake or empty boost tank.
+    // Otherwise a button disabled under a finger can miss its release.
+    const disabled=!available&&!button.classList.contains('down')
+    if(button.disabled!==disabled)button.disabled=disabled
+    button.classList.toggle('unavailable',!available)
+    if(button.textContent!==label)button.textContent=label
+    if(button.getAttribute('aria-label')!==description)button.setAttribute('aria-label',description)
   }
   function release(e){
     const press=pointers.get(e.pointerId)
@@ -101,7 +113,7 @@ export function createFlightHud(){
     hud.hidden=!visible
     if(!visible){clear();previous=null}
   }
-  function update(flight,practice=false,landing){
+  function update(flight,practice=false,landing,rehearsing=false){
     const {race}=flight
     const {ship,result}=race
     const escape=race.escape===true
@@ -116,7 +128,10 @@ export function createFlightHud(){
       badgeUntil=hitUntil=0
       text('points','')
       hud.classList.toggle('fh-escape',escape)
-      if(!escape)text('mode',(practice||race.practice?'비행 연습':'지구 귀환')+'　/　'+(race.distance/1000).toFixed(2)+' km')
+      const training=practice||race.practice
+      const excluded=training&&rehearsing&&!escape
+      hud.classList.toggle('fh-rehearsing',excluded)
+      if(!escape)text('mode',(excluded?'기록 제외':training?'비행 연습':'지구 귀환')+'　/　'+(race.distance/1000).toFixed(2)+' km')
     }
     if(escape)text('mode','화성 탈출　/　'+sectors[race.sector])
     if(race.next!==passed){
@@ -126,6 +141,7 @@ export function createFlightHud(){
       const start=race.startGate??0
       text('passed',pad(passed-start))
       text('total',race.gates.length-start)
+      ui.zone.classList.toggle('upcoming',start>0&&passed<race.gates.length)
       text('zone',escape?'중심 '+race.centered+'회':passed===race.gates.length?'착수':
         start?(passed+1)+'번 게이트':'게이트')
       if(escape&&race.lastGate&&!race.lastGate.centered){
@@ -156,16 +172,29 @@ export function createFlightHud(){
     text('speed',Math.round(descent?ship.speed*Math.max(0,1-landing/3):ship.speed))
     text('shield',ship.shield)
     text('ammo',ship.ammo)
-    const fuel=Math.round(ship.boost)
+    const fuel=ship.boost>0?Math.max(1,Math.round(ship.boost)):0
     if(boost!==fuel){
       boost=fuel
       ui.fuel.style.transform='scaleX('+fuel/100+')'
     }
-    if(fire.hidden!==!ship.ammo)fire.hidden=!ship.ammo
+    // Keep the launcher's footprint after the last shot. A second tap should
+    // never trigger the adjacent boost just because the magazine ran out.
+    const armed=ship.modules?.missile>0||ship.ammo>0
+    if(fire.hidden===armed)fire.hidden=!armed
     const threat=race.threat
     const target=ship.ammo>0&&!result?lockTarget(race):null
-    const locked=!!target&&ship.cooldown<=flightTick+1e-9
+    const reloading=ship.cooldown>flightTick+1e-9
+    const locked=!!target&&!reloading
     const canIntercept=locked&&(!threat||target===threat.rock)
+    const braking=touch&&brake.classList.contains('down')
+    if(touch&&!result){
+      control(throttle,true,braking?'정렬':'가속 + 정렬',braking?'감속 중 정렬 유지':'가속 + 정렬 길게 누르기')
+      control(booster,fuel>0&&!braking,'부스트',!fuel?'부스트 소진 · 정밀 통과로 충전':
+        braking?'감속 중 부스트 사용 불가':'부스트')
+      control(fire,ship.ammo>0,!ship.ammo?'소진':reloading?'장전 중':'발사',
+        !ship.ammo?'미사일 소진':locked?'미사일 발사':
+          (reloading?'재장전 중':'표적 탐색 중')+' · 길게 누르면 잠금 후 미사일 발사')
+    }
     const airborne=race.missiles.length>0
     const claimed=threat&&race.missiles.some(m=>m.target===threat.rock)
     const impact=race.lastImpact&&race.elapsed-race.lastImpact.at<.65
@@ -177,7 +206,7 @@ export function createFlightHud(){
     fire.classList.toggle('locked',canIntercept)
     const lock=canIntercept?(touch?'표적 잠금 · 발사':'표적 잠금 · K'):''
     text('lock',result?'':airborne?'요격 중'+(lock?'　'+lock:''):impact?'요격 성공 +50':
-      lock||(!ship.ammo?'':ship.cooldown>flightTick?'재장전 중':'표적 탐색'))
+      lock||(!ship.ammo?'':reloading?'재장전 중':'표적 탐색'))
     if(race.elapsed>=badgeUntil||result||returning||threat||hit||airborne||impact)text('points','')
     let alert=''
     let hint=touch?'가속 + 정렬을 길게 누르세요':'W + G를 길게 눌러 가속 · 정렬'
@@ -190,7 +219,7 @@ export function createFlightHud(){
     }else if(returning){
       alert='항로 이탈　·　편차 '+Math.ceil(race.deviation)+' m'
       const direction=side>0?'오른쪽 ▷':side<0?'◁ 왼쪽':'중심'
-      hint=(touch?'가속 + 정렬 유지':'W + G 유지')+'　·　'+direction+' 복귀'
+      hint=(braking?'감속 해제':touch?'가속 + 정렬 유지':'W + G 유지')+'　·　'+direction+' 복귀'
       warning=true
     }else{
       const gate=race.gates[passed]
@@ -203,13 +232,14 @@ export function createFlightHud(){
         hint=(touch?'정렬 유지':'W + G')+'　·　'+(claimed?'요격 중':direction+' 회피'+fireHint)
         warning=true
       }else if(hit){hint=hitStatus;warning=true}
+      else if(braking)hint='감속 중　·　놓으면 가속 가능'
       else if(escape){
         if(ship.speed>50)hint=(touch?'가속 + 정렬 유지':'W + G 유지')+'　·　중심 통과 +100'
       }else if(dz<0){hint='게이트 이탈';warning=true}
       else if(Math.abs(dx)>race.radius&&dz<80&&dx*Math.sin(ship.course)<=0){
         hint=(dx>0?'오른쪽 ▷':'◁ 왼쪽')+(touch?'　정렬 유지':'　G 정렬')
         warning=true
-      }else if(left<5)hint=touch?'가속 + 정렬 유지':'W + G 유지　·　Shift 부스트'
+      }else if(left<5)hint=touch?'가속 + 정렬 유지':fuel?'W + G 유지　·　Shift 부스트':'W + G 유지'
       else if(passed>race.startGate&&ship.speed>50)hint=touch?'가속 + 정렬 유지':'W + G 유지　·　자동 정렬'
     }
     text('alert',alert)

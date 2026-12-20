@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createMars} from './mars.mjs'
 
 // Stage coordinates are metres, -Z is forward. All scenery is generated here.
 const TAU = Math.PI * 2
@@ -293,8 +294,7 @@ function skyAndSea(scene, grain, rand) {
   }
 }
 
-// Baked bands of volcanic rock. Each ridge joins its neighbour at the
-// same cross-section, and the two halves share geometry across the wrap.
+// The shoreline is unchanged after re-entry.
 function stone() {
   const positions = [], colors = []
   const tint = new T.Color()
@@ -314,175 +314,6 @@ function stone() {
     return new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
   }
   return { tri, quad, build }
-}
-
-const span = 540
-function makeCanyon(scene,rand) {
-  const soil = stone()
-  soil.quad([-250,0,0],[250,0,0],[250,0,-span],[-250,0,-span],0xa7492d)
-  const layers = [
-    [14,0,.08,0x913728], [21,1,.21,0xcc6740], [26,5,.42,0xb3482f],
-    [29,6,.53,0x842d26], [31,12,.84,0xb4442b], [35,13,1,0xf68a49],
-    [36,16,.9,0x61232a], [38,26,1.4,0x92342a], [39,27,1.4,0xd36a35],
-    [40,34,1.4,0xb44225], [45,35,1.4,0xee7643], [56,36,1.4,0x9b3330],
-    [66,15,1,0x71302d], [87,34,2.3,0x99362d], [94,39,2.3,0xbb4732],
-    [130,8,.1,0x782734], [202,44,2.8,0x983f37], [216,50,2.9,0xda643a]
-  ]
-  for (const side of [-1,1]) {
-    const sections = []
-    for (let i=0;i<90;i++) {
-      const u = TAU*i/90
-      const shoulder = 11*Math.sin(u*3+side)+5*Math.cos(u*7-side)+rand()*3
-      const height = Math.cos(4*u+side)*5+Math.sin(9*u)*3+rand()*3
-      sections.push(layers.map(([x,y,spread],j)=>[
-        side*Math.max(14,x+shoulder*Math.min(1,spread)+rand()*(j>10?8:1.4)),
-        Math.max(.02,y+height*spread+rand()*(j>10?9:.7)),
-        -i*span/90
-      ]))
-    }
-    sections.push(sections[0].map(([x,y])=>[x,y,-span]))
-    for (let i=0;i<90;i++) {
-      const a=sections[i],b=sections[i+1]
-      const shade = (.76+rand()*.21)*(side<0 ? .71 : 1.3)
-      for (let j=0;j<layers.length-1;j++)
-        soil.quad(a[j],b[j],b[j+1],a[j+1],layers[j+1][3],shade)
-    }
-
-    // Flat-topped buttes with eroded vertical seams and bright cap rock.
-    for (let j=0;j<27;j++) {
-      const z = -12-j*(span-24)/27
-      const x = side*(36+rand()*38), radius = 4+rand()*10
-      const peak = 18 + rand()*44, sides = 7+Math.floor(rand()*5)
-      let foot
-      const profile = [[0,1.45,0x80342f],[.29,1.1,0xaf422a],[.31,.86,0xf67940],
-        [.66,.78,0x8b2921],[.69,.79,0xdf6630],[.89,.7,0x9c3526],[.965,.71,0xcb5630],[1,.59,0xf98c45]]
-      const offset = rand()
-      const rough = Array.from({length:sides},()=>.87+rand()*.21)
-      for (const [h,width,hue] of profile) {
-        const top = rough.map((s,k)=>{
-          const a=TAU*k/sides+offset
-          return [x+radius*width*Math.cos(a)*s,peak*h*(.96+.04*s),z+radius*.7*width*Math.sin(a)*s]
-        })
-        if (foot) for (let k=0;k<sides;k++) {
-          const b=(k+1)%sides
-          const light = Math.max(.26,.72-.49*Math.cos(TAU*(k+.5)/sides+offset))
-          soil.quad(foot[k],foot[b],top[b],top[k],hue,light)
-        }
-        foot=top
-      }
-      for (let k=0;k<sides;k++)
-        soil.tri(foot[k],foot[(k+1)%sides],[x,peak,z],0xe87d3d,.94)
-    }
-    for (let j=0;j<250;j++) {
-      const x=side*(3+rand()*22), z=-rand()*span, r=.16+rand()*1.4
-      const a=[x-r,0,z], b=[x,0,z+r], c=[x+r,0,z], tip=[x-.18*r,.56*r,z]
-      soil.tri(a,b,tip,0xd06b39,.97)
-      soil.tri(b,c,tip,0x652b2c,.92)
-    }
-  }
-  const group = new T.Group()
-  const cliff = soil.build()
-  const far = cliff.clone()
-  far.position.z = -span
-  group.add(cliff,far)
-  scene.add(group)
-  return group
-}
-
-// Static hangars, tank farms, beacons and landing lights use one draw per primitive type.
-function base(scene,rand) {
-  const group = new T.Group()
-  const batches = [[],[],[]]
-  const matrix = new T.Matrix4(), rot = new T.Quaternion(), pos = new T.Vector3(), scale = new T.Vector3()
-  const angle = new T.Euler()
-  function item(type, color, x,y,z,w,h,d,pitch=0,yaw=0,roll=0) {
-    rot.setFromEuler(angle.set(pitch,yaw,roll))
-    batches[type].push([matrix.compose(pos.set(x,y,z),rot,scale.set(w,h,d)).clone(),new T.Color(color)])
-  }
-  const box = (...a)=>item(0,...a)
-  const lamp = (...a)=>item(1,...a)
-  const tube = (c,x,y,z,r,h)=>item(2,c,x,y,z,r,h,r)
-  const pale=0xf4cf9f, orange=0xe75b28, dark=0x253044, alloy=0x696877, mint=0x98ffff
-  box(0x51434a,0,0,-184,24,.44,454)
-  box(0x45404a,0,.214,-184,16,.04,454)
-  for (const s of [-1,1]) {
-    box(0x8a6357,15*s,-.05,-184,6,.26,454)
-    box(orange,10*s,.25,-184,.44,.04,454)
-    box(pale,9.4*s,.25,-184,.18,.05,454)
-    lamp(mint,11.55*s,.26,-184,.094,.06,454)
-  }
-  for (let i=0;i<56;i++) {
-    const z = 35-i*8
-    box(0x282633,0,.245,z,23,.025,.072)
-    box(pale,0,.29,z,.28,.06,3.8)
-    for (const s of [-1,1]) {
-      lamp(mint,s*10.75,.36,z,.42,.14,1.36)
-      if (i%6 === 0 || i%6===1)
-        box(pale,s*3,.31,z,5.7,.05,.64,0,-s*.41)
-      if (i%2) continue
-      box(dark,s*13.1,.62,z,1.32,1.42,3.4)
-      box(orange,s*13.1,1.38,z,1.4,.15,3.45)
-      lamp(0xffefad,s*13.1,1.58,z,1.1,.34,.77)
-    }
-  }
-  for (const s of [-1,1]) {
-    for (let i=0;i<9;i++) {
-      const z = 15-47*i
-      const x = s*(25+rand()*3)
-      // Stepped blast doors and ribs on the inner face of each hangar.
-      box(alloy,x,2.7,z,15,5.6,23)
-      box(pale,x,5.6,z,15.6,.7,24)
-      box(orange,x,5,z,15.4,.53,23.6)
-      box(dark,x-7.51*s,2.3,z,.2,4.65,17)
-      for (let j=-2;j<=2;j++) box(pale,x-7.8*s,2.6,z+j*5.2,.94,5.4,.53)
-      for (let j=-1;j<=1;j++) {
-        lamp(mint,x-7.73*s,4.27,z+j*5.4,.4,.18,3.3)
-        box(dark,x+j*3.1,6.5,z+6,2.4,1,3)
-      }
-      // Fuel cells with bands, catwalks, uplink masts and aircraft warning beacons.
-      for (const shift of [15,21]) {
-        const r = 2.4, h = 7+rand()*7
-        tube(pale,x,h/2,z+shift,r,h)
-        tube(orange,x,h*.7,z+shift,r+.05,.94)
-        tube(alloy,x,h,z+shift,r+.1,.5)
-        tube(dark,x,h+.42,z+shift,1.5,.58)
-      }
-      const pole = 13+rand()*15
-      const ax = s*(17.6+rand()*2), az = z-15
-      for (const delta of [-.8,.8]) box(pale,ax+delta,pole/2,az,.3,pole,.52)
-      for (let h=1;h<pole-1;h+=2.5) {
-        box(orange,ax,h,az,2.45,.29,.52)
-        box(alloy,ax,h+1.25,az,.22,2.89,.26,0,0,Math.sin(h)>0?.56:-.56)
-      }
-      box(dark,ax,pole,az,3.6,1.14,1.28)
-      lamp(0xff5735,ax,pole+.91,az,.58,.79,.58)
-      for (let j=-1;j<=1;j++) lamp(pale,ax+j,pole,az+.68,.84,.6,.12)
-      if (i%3===1) {
-        const height = 13+rand()*9
-        tube(alloy,x,height/2,z,2.9,height)
-        tube(dark,x,height,z,5.2,1.4)
-        tube(0x30536a,x,height+1.8,z,4.6,2.5)
-        tube(pale,x,height+3.3,z,5.4,.58)
-        tube(orange,x,height+3.81,z,3.4,.56)
-        tube(dark,x,height+6,z,.15,6)
-        lamp(0xff6252,x,height+9,z,.42,.52,.42)
-        for(let j=0;j<8;j++) {
-          const a=j*TAU/8
-          lamp(mint,x+Math.cos(a)*4.61,height+2.45,z+Math.sin(a)*4.61,.16,.14,2.6,0,-a)
-        }
-      }
-    }
-  }
-  const shell = new T.MeshLambertMaterial()
-  const lit = new T.MeshBasicMaterial()
-  for (const [i,objects] of batches.entries()) {
-    const g = i===2 ? new T.CylinderGeometry(1,1,1,12) : new T.BoxGeometry()
-    const mesh = new T.InstancedMesh(g,i===1?lit:shell,objects.length)
-    objects.forEach(([m,c],j)=>{mesh.setMatrixAt(j,m);mesh.setColorAt(j,c)})
-    group.add(mesh)
-  }
-  scene.add(group)
-  return group
 }
 
 // Only distant scenery lives here. Destructible rocks and warnings are the mission's.
@@ -552,17 +383,18 @@ function islands(scene,rand) {
   return banks
 }
 
-export function createWorld(scene) {
+export function createWorld(scene,options={}) {
   const root = new T.Group()
   root.name = 'Return corridor'
   scene.add(root)
   const rand=randomSource(1220)
   const grain=makeGrain(rand)
   const sky=skyAndSea(root,grain,rand)
-  const valley=makeCanyon(root,rand)
-  const launch=base(root,rand)
-  const belt=asteroidBelt(root,rand)
-  const coast=islands(root,rand)
+  const mars=createMars(root,options)
+  // Keep the original asteroid and shoreline sequence independent of ground scenery.
+  const orbitRand=randomSource(2904383122)
+  const belt=asteroidBelt(root,orbitRand)
+  const coast=islands(root,orbitRand)
   const previousFog = scene.fog
   const haze = new T.FogExp2(0xffa36b,.0048)
   scene.fog = haze
@@ -572,17 +404,7 @@ export function createWorld(scene) {
     if (disposed) return
     const ocean = ending >= 0
     const orbit = ocean || chapter<2 ? 0 : chapter>2 ? 1 : smooth(1,11,t)
-    const ascent = chapter===2 ? smooth(0,9,t) : 0
-    const takeoff = chapter===0 ? smooth(5,12,t) : 1
-    const distance = chapter===0 ? t*(16+1.75*t) : 444+(chapter===1?t:14+t)*58
-    launch.visible = !ocean && chapter===0
-    valley.visible = !ocean && chapter<=2 && ascent<1
-    if (valley.visible) {
-      const altitude = -7.35-7*takeoff-245*ascent
-      valley.position.set(0,altitude,32+distance%span)
-      valley.scale.set(1.55-.55*takeoff,.67+.33*takeoff,1)
-      launch.position.set(0,altitude+.22,distance)
-    }
+    mars.update(chapter,t,elapsed,ending,low)
     coast.visible = ocean
     if (ocean) {
       coast.position.z = Math.min(6,ending)*4
@@ -590,7 +412,7 @@ export function createWorld(scene) {
       haze.density = .0041
     } else {
       haze.color.lerpColors(amber,blue,orbit)
-      haze.density = (.0048+.0007*takeoff)*(1-orbit)+.0015*orbit
+      haze.density = (.0092+.002*Number(low))*(1-orbit)+.0015*orbit
     }
     sky(camera,chapter,t,elapsed,ending,low,orbit)
     belt(chapter,elapsed,ending,low)
@@ -599,6 +421,7 @@ export function createWorld(scene) {
     if (disposed) return
     disposed = true
     if (scene.fog===haze) scene.fog = previousFog
+    mars.dispose()
     root.removeFromParent()
     const assets = new Set([grain])
     root.traverse(o=>{

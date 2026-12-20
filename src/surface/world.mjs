@@ -6,6 +6,7 @@ import {PerspectiveCamera,Scene,HemisphereLight} from 'three'
 import {demoInput,demoLimit} from '../campaign/demo.mjs'
 import {createLander} from '../art/lander.mjs'
 import {createResidents} from '../art/residents.mjs'
+import {createGroundDetail} from '../art/ground-detail.mjs'
 import {createCamp} from '../art/camp.mjs'
 import {createDirector} from '../art/camera-director.mjs'
 import {createBase} from './base.mjs'
@@ -118,6 +119,7 @@ export function createWorld({radio,tune,open,canvas}){
   let boarding=dock(),hour,yaw,pitch,height,story=false,limited=false
   const ramp=createRamp(boarding.ramp), fill=new HemisphereLight(0xcbdfff,0x904877,.3)
   scene.add(kite.root,crew.pilot,crew.lumi,ramp,fill)
+  const groundDetail=createGroundDetail({scene,camera,crew,ground,work,suit,trip,director,restricted:()=>limited||defending||base.firstBreath>0})
   function reset(saved){
     scenery.resetShadow()
     environment.reset()
@@ -152,6 +154,7 @@ export function createWorld({radio,tune,open,canvas}){
     garage.view.reset()
     dust.reset()
     boarding=dock()
+    groundDetail.reset(boarding,saved?.escort)
     story=false
     hour=saved?.hour??7.7
     yaw=-.66
@@ -345,6 +348,7 @@ export function createWorld({radio,tune,open,canvas}){
     const rescue=suit.step(boarding,trip,input,dt,input.region,base.breathable(e))
     if(god)Object.assign(suit.state,{health:100,oxygen:100,jet:100})
     else if(rescue){recover();return}
+    if(!limited)groundDetail.command(input.pressed)
     if(prev==='walking'){
       if(!trip.riding){
         const pressed=input.pressed
@@ -477,12 +481,14 @@ export function createWorld({radio,tune,open,canvas}){
     if(task&&face){
       rig.face(Math.atan2(delta(task.x-p.x),delta(p.z-task.z)))
       scanner.pulse()
+      groundDetail.point(face,task)
       radio.play('scan')
       return
     }
     const target=node?.id==='construct'?base.plots[work.tracking]:node
     if(face&&target)rig.face(Math.atan2(delta(target.x-p.x),delta(p.z-target.z)))
     scanner.pulse()
+    groundDetail.point(face,target)
     radio.play('scan')
   }
   function nearShip(){return boarding.phase==='seated'||distance(boarding.pilot,boarding.ramp.end)<=2.85}
@@ -615,6 +621,7 @@ export function createWorld({radio,tune,open,canvas}){
     crew.lumi.rotation.y=yaw+Math.PI
     dust.update({time,height,player:p,recording:extended&&trip.survey.state.recording,walking:boarding.phase==='walking'&&!trip.riding&&!director.active})
     crew.update({time,speed:director.active?0:p.speed,grounded:p.grounded,mining:!!work.job,repairing:work.job?.repairing})
+    groundDetail.pose(time,low,launching)
     pack.update(time,suit.state.thrusting&&crew.pilot.visible&&!director.active,low)
     const target=work.target
     const point=work.job?.repairing?{x:142.75,y:pad+1.75,z:145.3}:work.job?{x:target.x,y:ground.height(target.x,target.z)+.38,z:target.z}:null
@@ -623,6 +630,7 @@ export function createWorld({radio,tune,open,canvas}){
     environment.update(camera,time,hour,p,boarding.phase==='walking'&&!launching,low,field.state,observer,rig.heading)
     nature.render(observer,time,dt,director.active)
     residents.update({economy:work.economy,player:{x:p.x,z:p.z,riding:trip.riding},time,dt,hour})
+    groundDetail.update(time,low,point)
     base.render(work.economy,time,hour,low,{pilot:p,riding:trip.riding,phase:boarding.phase,director:director.active,busy:!!work.job,shot})
     const observing=limited||base.firstBreath>0||greeting||nature.state.reply>0||!work.tracking&&nature.state.range<=6.6&&(!nature.state.observed||nature.state.canGreet)
     scanner.update({time,player:p,lumi:crew.lumi,target:target?.id==='construct'?base.plots[work.tracking]:target,items:resources.filter(r=>work.canMine(r.id)),visible:boarding.phase==='walking'&&!trip.riding&&!observing&&!director.active})
@@ -667,7 +675,7 @@ export function createWorld({radio,tune,open,canvas}){
     const fieldwork=field.save()
     if(supplies)fieldwork.paid=supplies.save()
     return {seed:ground.seed,stage,hour,...(extended?{planetSize:SIZE}:{}),player:{x:p.x,z:p.z,yaw:trip.riding?trip.yaw:rig.heading,seated},
-      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save(),suit:suit.save(),pinnedRoute,routes:routes.save(),fieldwork}
+      economy:work.economy,tracking:work.tracking,nature:nature.save(),expedition:trip.save(),suit:suit.save(),escort:groundDetail.save(),pinnedRoute,routes:routes.save(),fieldwork}
   }
   function restore(saved){
     reset(saved)
@@ -691,7 +699,7 @@ export function createWorld({radio,tune,open,canvas}){
     const e=work.economy
     return [boarding.phase,e.depleted.length,e.repaired,e.drillWide,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,e.upgrades.missile,
       trip.survey.state.coverage.percent,trip.survey.state.recording,field.revision,base.stamp(e),
-      suit.stamp(),trip.revision,routeRevision,nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
+      suit.stamp(),groundDetail.revision,trip.revision,routeRevision,nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
   }
   function recover(){
     trip.recover(boarding,work.economy)

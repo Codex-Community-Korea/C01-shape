@@ -1,3 +1,5 @@
+import {stepKiteDrive} from './kite-drive.mjs'
+
 // Metres, seconds, radians. At bearing 0 the nose faces -Z. +X is starboard.
 // Flight owns the hull and its consumables. Gate scoring, race timing, hit
 // detection, upgrades purchased on the ground and saving belong to the host.
@@ -64,16 +66,19 @@ function integrate(s, input, target) {
   }
   s.bearing = angle(s.bearing + steer*s.turn*dt)
   s.bank += (-steer*.68-s.bank)*gain(8,dt)
-  s.course = angle(s.course + angle(s.bearing-s.course)*gain(s.grip,dt))
-  s.boosting = Boolean(input.boost && throttle>=0 && s.boost>0)
-  if (s.boosting) s.boost = s.boost<=25*dt+1e-9 ? 0 : s.boost-25*dt
-  const cap = s.maxSpeed*(s.boosting ? 1.36 : 1)
-  if (throttle<0) s.speed = Math.max(0,s.speed + throttle*dt*s.acceleration*2.5)
-  else if (s.speed>cap) s.speed = approach(s.speed,cap,s.acceleration*dt*1.5)
-  else if (throttle>0 || s.boosting)
-    s.speed = Math.min(cap,s.speed + s.acceleration*dt*(s.boosting ? 1.85 : throttle))
-  else s.speed = Math.max(0,s.speed-9*dt)
-  if (s.boost===0) s.boosting=false
+  if (s.kiteFrame) stepKiteDrive(s,input,throttle,dt)
+  else {
+    s.course = angle(s.course + angle(s.bearing-s.course)*gain(s.grip,dt))
+    s.boosting = Boolean(input.boost && throttle>=0 && s.boost>0)
+    if (s.boosting) s.boost = s.boost<=25*dt+1e-9 ? 0 : s.boost-25*dt
+    const cap = s.maxSpeed*(s.boosting ? 1.36 : 1)
+    if (throttle<0) s.speed = Math.max(0,s.speed + throttle*dt*s.acceleration*2.5)
+    else if (s.speed>cap) s.speed = approach(s.speed,cap,s.acceleration*dt*1.5)
+    else if (throttle>0 || s.boosting)
+      s.speed = Math.min(cap,s.speed + s.acceleration*dt*(s.boosting ? 1.85 : throttle))
+    else s.speed = Math.max(0,s.speed-9*dt)
+    if (s.boost===0) s.boosting=false
+  }
   s.x += Math.sin(s.course)*s.speed*dt
   s.z -= Math.cos(s.course)*s.speed*dt
   s.cooldown = Math.max(0,s.cooldown-dt)

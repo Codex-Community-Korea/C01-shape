@@ -10,6 +10,7 @@ export function icon(id,key=id){
   el(id).innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+paths[key]+'</svg>'
 }
 export function button(action,label,detail='',cls=''){
+  if(/^(?:Esc|Enter|Backspace|[A-Z]|₩|Shift \+ ₩)$/.test(detail)&&globalThis.document?.body?.classList?.contains('touch'))detail=''
   return '<button data-act="'+action+'" class="'+cls+'">'+label+(detail?'<small>'+detail+'</small>':'')+'</button>'
 }
 export function dialog(kicker,title,body,actions,wide=false){
@@ -25,15 +26,30 @@ export function toast(message){
   dismiss=setTimeout(()=>show('toast',false),2400)
 }
 
-const chartKeys={KeyY:'record',KeyB:'base',KeyM:'maintenance',KeyX:'relay',KeyZ:'tow',KeyN:'close'}
+const chartKeys={KeyY:'record',KeyB:'base',KeyM:'maintenance',KeyJ:'maintenance',KeyX:'relay',KeyZ:'tow',KeyN:'close'}
 const lumiKeys={KeyQ:'point',KeyJ:'maintenance',KeyN:'chart',KeyB:'base',KeyI:'workbench',KeyV:'close'}
+
+// Use the rendered rows. The title and pause menus can both change column count.
+function neighbor(items,current,code){
+  const index=items.indexOf(current)
+  if(index<0)return items[0]
+  const sameRow=item=>item.offsetTop===current.offsetTop
+  if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(code)){
+    const next=items[index+(['ArrowRight','KeyD'].includes(code)?1:-1)]
+    return next&&sameRow(next)?next:current
+  }
+  const down=code==='ArrowDown'||code==='KeyS'
+  const first=items.findIndex(sameRow)
+  const next=items[down?items.findLastIndex(sameRow)+1:first-1]??items[down?0:items.length-1]
+  return items.filter(item=>item.offsetTop===next.offsetTop)[index-first]??next
+}
 
 function moveFocus(sheet,code,shift){
   const tab=code==='Tab'
-  const controls=tab?'button,input,select,textarea,[tabindex="0"]':'button'
+  const controls=tab?'button,a[href],input,select,textarea,[tabindex="0"]':'button'
   const order=Array.from(sheet.querySelectorAll(controls)).filter(item=>
     !item.disabled&&item.tabIndex>=0&&item.getClientRects().length&&
-    (item.matches('button,input,select,textarea')||item.scrollHeight>item.clientHeight+1))
+    (item.matches('button,a[href],input,select,textarea')||item.scrollHeight>item.clientHeight+1))
   const i=order.indexOf(document.activeElement)
   const backwards=tab?shift:code==='ArrowUp'
   const next=i<0?(backwards?order.length-1:0):(i+(backwards?-1:1)+order.length)%order.length
@@ -90,7 +106,11 @@ export function bindMenu(act,radio){
       if(code==='Tab')moveFocus(sheet,code,e.shiftKey)
       else if(code==='Escape'){
         if(!e.repeat)back()
-      }else if(focused.matches('input,textarea,select'))return
+      }else if(focused.matches('input,textarea,select,a[href]'))return
+      else if(code.startsWith('Arrow')&&command('guide')){
+        const actions=Array.from(sheet.querySelectorAll('.actions button:enabled'))
+        neighbor(actions,focused,code)?.focus()
+      }
       else if(code==='Enter'||code==='Space'){
         if(!e.repeat&&sheet.contains(focused)&&focused.matches('button:enabled'))focused.click()
       }else if(['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(code)){
@@ -103,7 +123,8 @@ export function bindMenu(act,radio){
         else moveFocus(sheet,code,false)
       }else{
         let button
-        if(code==='KeyR')button=command('retry')||command('pursuit-retry')
+        if(code==='KeyR')button=command('retry')||command('pursuit-retry')||command('practice-restart')
+        else if(code==='Backspace')button=command('practice-rewind')
         else if(code==='KeyC')button=command('abort')||command('end-pursuit')
         else if(/^Digit[1-6]$/.test(code)&&sheet.querySelector('.hangar')){
           if(!e.repeat)act('ship-'+(Number(code.at(-1))-1))
@@ -121,19 +142,9 @@ export function bindMenu(act,radio){
     }else if(!el('intro').hidden){
       if(e.target.closest?.('input,textarea,select'))return
       const items=choices()
-      if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(code)){
-        const d=code==='ArrowRight'||code==='KeyD'?1:-1
-        const next=items[items.indexOf(selected)+d]
-        if(next&&next.offsetTop===selected.offsetTop)select(next)
-        selected.focus({preventScroll:true})
-      }else if(['ArrowDown','ArrowUp','KeyW','KeyS'].includes(code)){
-        const d=code==='ArrowDown'||code==='KeyS'?1:-1
-        const i=items.indexOf(selected)
-        const row=items.findLastIndex(item=>item.offsetTop===selected.offsetTop)
-        const start=items.findIndex(item=>item.offsetTop===selected.offsetTop)
-        const adjacent=items[d>0?row+1:start-1]
-        const nextRow=adjacent&&items.filter(item=>item.offsetTop===adjacent.offsetTop)
-        select(nextRow?.[i-start]??adjacent??items[d>0?0:items.length-1])
+      if(!items.length)return
+      if(code.startsWith('Arrow')||['KeyA','KeyD','KeyW','KeyS'].includes(code)){
+        select(neighbor(items,selected,code))
         selected.focus({preventScroll:true})
       }else if(['Space','Enter'].includes(code)){
         if(!e.repeat)(e.target.closest('button')??selected).click()

@@ -62,30 +62,6 @@ export function landscapeLake(world,buildings) {
       put(x,y+2,z,z%2 ? B.FLOWER : B.ROSE);
     }
   }
-  // Two stepped glass arcades frame the rocket. Their upper decks connect
-  // above an open path, leaving room to fly or walk underneath.
-  for(const [x0,levels] of [[111,3],[118,5],[126,4],[133,3]]) {
-    for(let i=0;i<6;i++) for(let j=0;j<6;j++) {
-      const x=x0+i,z=49+j,corner=(i===0||i===5)&&(j===0||j===5);
-      for(let f=0;f<levels;f++) {
-        const y=28+4*f;
-        if((i===0||j===0||i===5||j===5) && !(f===0 && j===5 && (i===2||i===3))) {
-          put(x,y,z,B.PANEL);
-          put(x,y+1,z,corner ? B.BRICK : B.GLASS);
-          put(x,y+2,z,corner ? B.CRYSTAL_LAMP : B.GLASS);
-        }
-        if(i!==1||j!==1) put(x,y+3,z,i===3&&j===3 ? B.LAMP : B.PANEL);
-      }
-      if(i>=2&&i<=4&&j>=2&&j<=4) {
-        put(x,28+levels*4,z,B.GRASS);
-        put(x,29+levels*4,z,B.FLOWER);
-      }
-    }
-  }
-  for(let x=111;x<=138;x++) {
-    for(let z=55;z<=56;z++) put(x,35,z,B.PANEL);
-    put(x,36,56,x%5===0 ? B.LAMP : B.GLASS);
-  }
   for(let x=97;x<=151;x+=3) for(let z=58;z<=98;z+=3) {
     if(world.get(x,27,z)!==B.GRASS) continue;
     if(facilities.some(([type,bx,bz])=>{

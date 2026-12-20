@@ -1,0 +1,681 @@
+@import './workbench.css';
+@import './lumi.css';
+@import './field-garden.css';
+/* Shared instrument surfaces. Theme variables also cross the flight shadow root. */
+#title .menu button,.tbtn,.hull-photo,.mapwrap canvas,.jstrip button,
+#digFocus,#orePin,.surveyStatus,.creditsLink,.clock,.chapter,.ghost {
+  border-radius:var(--card-corner)
+}
+#title .menu button.current { border-left-color:transparent; background:linear-gradient(95deg,#b15c214f,#9f5f2514) }
+#title .menu button.current::before { content:"";position:absolute;left:3px;top:25%;bottom:25%;width:4px;background:var(--k-amber);border-radius:var(--pill) }
+.panel .ph { padding:16px 24px; background:#ffffff04 }
+.panel .ph h2 { font-size:22px; letter-spacing:-.02em }
+.panel .ph .x { font:600 14px var(--font); border-radius:var(--pill); letter-spacing:0; padding:7px 13px }
+.panel .tabs { gap:5px; border:none }
+.panel .tab { flex:none; border:0; margin:0; padding:9px 16px; font-size:16px; border-radius:var(--pill) }
+.panel .tab.on { background:#f9b578; color:#241b12 }
+.panel .btn { font-size:15px; min-height:38px }
+.panel .chip { font-size:16px }
+.panel .chip { padding:6px 10px }
+#hud .slot { border:1px solid #ffffff29; border-radius:14px }
+#hud .slot.sel { box-shadow:0 0 0 2px var(--k-amber); background:#523a27ee }
+#hud .slot .n { font:bold 18px var(--font) }
+#hud .hotbar { gap:6px }
+#hud .objective { border:1px solid #ffffff26; background:linear-gradient(120deg,#202d36f2,#0b111bee); padding:13px 17px }
+#hud .objective :is(.txt,.chap) { font-size:16px }
+#hud .objective .meta { font-size:14px }
+#hud .objective .pbar { height:6px }
+#hud .prompt,#hud .toast,#hud .feed .it { border-radius:var(--pill); font-size:15px }
+/* Keep the suit, held tool and reticle clear, even in the close camera. */
+#hud .prompt {
+  left:calc(50% + 22px);
+  top:calc(50% + 20px);
+  transform:none;
+  padding:8px 13px;
+  max-width:calc(50% - 36px);
+  white-space:normal;
+  word-break:keep-all;
+  line-height:1.45;
+  border-radius:14px;
+}
+#hud #digFocus { padding:12px 16px; font-size:17px; border:1px solid #f3bf8270; background:#0c131bef }
+#hud #digFocus small { font-size:15px }
+#hud #digFocus progress { height:6px; border-radius:var(--pill); overflow:hidden }
+/* The compass ends at 52px and the progression line starts at 74px. */
+#hud .clock { top:54px; padding-block:2px }
+#hud .clock.raidHit {
+  padding:0 6px; background:#35161ef2; color:#ffb4ae; white-space:nowrap;
+  font:700 clamp(11px,1.75vw,14px)/18px var(--font); font-variant-numeric:tabular-nums; letter-spacing:0; text-transform:none;
+}
+@media(max-width:600px) {
+  #hud .clock.raidHit { display:inline-flex; top:0; font-size:12px }
+  #hud:has(.clock.raidHit) :is(#obj,#region:not([hidden])) { top:22px }
+}
+#hud .vitals,#roverHUD,#region {
+  color:#fff; background:linear-gradient(125deg,#1b2732f7,#0b121bf5);
+  border:1px solid #d9edff38; box-shadow:0 5px 18px #0003,inset 0 1px 0 #ffffff0d;
+  border-radius:var(--window-corner)
+}
+#hud { --gauge-width:clamp(282px,25vw,368px); --edge:clamp(12px,1.55vw,26px) }
+#hud .vitals { position:absolute; left:var(--edge); bottom:var(--edge); width:var(--gauge-width); padding:13px 17px 10px }
+#hud .vrow { display:flex; align-items:center; gap:10px; min-height:29px; --ink:#ff846f }
+#hud [data-vital=o2] { --ink:#6fdaff }
+#hud [data-vital=jet] { --ink:#ffc36c }
+#hud .vrow .lab { color:#fff; width:68px; display:flex; gap:6px; align-items:center; font:700 15px/1.2 var(--font); letter-spacing:0 }
+#hud .vrow svg { width:19px; height:19px; fill:none; stroke:var(--ink); stroke-linecap:round; stroke-linejoin:round; stroke-width:2.2 }
+#hud [data-vital=hp] svg { fill:var(--ink) }
+#hud .vrow .vbar { height:12px; background:#465260; border-radius:var(--pill); box-shadow:inset 0 2px 3px #0005 }
+#hud .vrow .vbar i { background:var(--ink); box-shadow:inset 0 2px 0 #ffffff3f }
+#hud .vrow .num { min-width:64px; color:#fff; white-space:nowrap; text-align:right; font:700 20px/1.1 var(--disp); font-variant-numeric:tabular-nums }
+#hud .num small { font-size:16px; color:#c4d2df }
+#hud .vrow.critical :is(.num,.lab) { color:#ff9988 }
+#hud .vrow.critical .vbar { box-shadow:0 0 0 2px #ff8a75 }
+#hud .vrow.critical .vbar i { background:#ff705a }
+#hud .lsbadge { display:flex; align-items:center; gap:7px; font:600 14px/1.4 var(--font); border:0; background:none; padding:3px 0 0; margin:0 }
+#hud .lsbadge::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor }
+#hud .lsbadge.in { color:#7cdfff }
+#hud .lsbadge.out { color:#ffd099 }
+#hud .lsbadge.air { color:#b3efa8 }
+#hud #roverHUD { left:auto; right:var(--edge); bottom:var(--edge); max-width:calc(100% - var(--gauge-width) - 3 * var(--edge)); transform:none; white-space:normal }
+#roverHUD>div { column-gap:14px; row-gap:4px; flex-wrap:wrap }
+#roverHUD .driveKeys { font-size:14px; line-height:1.5 }
+#hud .feed { bottom:160px }
+#hud #region:not([hidden]) { position:absolute; top:var(--edge); left:var(--edge); padding:13px 17px; max-width:29vw; font:600 15px/1.45 var(--font) }
+#region strong { display:block; color:var(--tint); font-size:17px }
+#region span { display:block; color:#e4edf6; margin-top:2px }
+#hud .fate { top:110px }
+@media(max-width:1220px) {
+  #hud:not(.racing) .hotbar,#hud:not(.racing) .selname { left:calc(50% + var(--gauge-width) / 2) }
+  #hud .slot { width:min(54px,calc((100vw - var(--gauge-width) - 100px)/9)); height:min(54px,calc((100vw - var(--gauge-width) - 100px)/9)) }
+  #hud .hotbar { max-width:calc(100vw - var(--gauge-width) - 38px) }
+}
+@media(max-width:1150px) {
+  #hud.racing .hotbar,#hud.racing .selname { left:calc(50% + var(--gauge-width) / 2) }
+  #hud #roverHUD .driveKeys { font-size:12px }
+}
+@media(max-width:960px), (max-height:640px) {
+  #hud { --gauge-width:254px }
+  #hud .vitals { padding:9px 12px 8px }
+  #hud .vrow { min-height:25px; gap:6px }
+  #hud .vrow .vbar { height:10px }
+  #hud .objective { padding:9px 12px }
+  #hud #region:not([hidden]) { padding:9px 12px; font-size:14px }
+  .dialog { left:12px; bottom:130px; padding:11px 13px; width:34vw }
+  .dialog .text { font-size:14px }
+  #hud .feed { bottom:146px }
+}
+@media(max-width:680px) {
+  #hud .vitals { width:calc(100% - 24px); display:flex; gap:8px; padding:8px 12px }
+  #hud .vrow { display:grid; grid-template-columns:1fr auto; gap:3px; flex:1 }
+  #hud .vrow .vbar { grid-column:1/-1; grid-row:2 }
+  #hud .vrow .lab { width:auto; font-size:13px }
+  #hud .vrow svg,#hud .num small,#hud .lsbadge { display:none }
+  #hud .vrow .num { min-width:auto; font-size:18px }
+  #hud.racing .hotbar,#hud:not(.racing) .hotbar { left:50%; bottom:84px; max-width:96vw }
+  #hud .slot { width:8.8vw; height:8.8vw }
+  #hud.racing .selname,#hud:not(.racing) .selname { left:50%; bottom:calc(92px + 8.8vw) }
+  #hud #roverHUD { width:calc(100% - 24px); max-width:none; bottom:80px }
+  #hud #roverHUD .driveKeys { display:none }
+}
+
+.mapBody .legend { width:auto; flex:1; min-width:244px; font:500 15px/1.4 var(--font); color:var(--k-mute) }
+.mapBody .legend h3 { margin:0; font-size:20px }
+.mapBody .legend p { margin:6px 0 13px }
+.mapBody .mapwrap { min-width:0; max-width:58% }
+.regionLink { display:grid; grid-template-columns:32px 1fr auto; gap:3px 10px; align-items:center; width:100%; margin-bottom:8px;
+  font-size:15px; text-align:left; border:1px solid #ffffff20; background:#101822; color:white; padding:11px 13px; border-radius:var(--card-corner); cursor:pointer }
+.regionLink:hover,.regionLink[aria-pressed=true] { border-color:var(--tint); background:#233440 }
+.regionLink strong { font-size:17px; color:var(--tint) }
+.regionLink em { font-style:normal; font-weight:600 }
+.regionLink b { display:grid; place-items:center; background:var(--tint); color:#141d25; width:31px; height:31px; border-radius:50%; grid-row:1/3; font-size:17px }
+.regionLink span { grid-column:2/-1; color:#d0dbe7 }
+.mapKey { display:flex; gap:5px 13px; flex-wrap:wrap; margin:13px 0 0; font-size:14px }
+@media(max-width:900px){
+  .mapBody { gap:12px }
+  .mapBody .mapwrap { max-width:50% }
+  .regionLink { padding:8px 9px; gap:2px 6px }
+}
+@media(max-width:750px){ .mapBody .mapwrap { max-width:100% } }
+
+#hud .num em,#hud .unequipped .num :is(b,small) { display:none }
+#hud .unequipped .num em { display:inline; font:600 14px var(--font); color:#d2dce3 }
+#hud .unequipped .vbar i { visibility:hidden }
+#hud .unequipped .vbar { background:repeating-linear-gradient(120deg,#394956 0 3px,#263340 3px 6px) }
+#hud .unequipped .lab { color:#ccd5de }
+.mapBody .legend { opacity:1 }
+
+/* Flight livery, the same amber selection stripe in menus and in the field. */
+.panel .ph h2::before,.objective .chap::before {
+  content:""; display:inline-block; width:6px; height:.83em; margin:0 7px 0 3px;
+  transform:skew(-25deg); background:var(--k-amber); box-shadow:9px 0 #ffdfaf;
+}
+.objective .chap::before { width:5px; box-shadow:7px 0 #ffdfaf; margin-right:15px }
+#hud :is(.objective,.tfpanel,.colony) {
+  background:linear-gradient(98deg,#0d1016ed 46%,#10151bc7);
+  border-color:transparent;
+}
+#hud :is(.tfpanel,.colony) {
+  width:min(318px,29vw); right:22px; padding:10px 14px;
+  font:600 14px/1.3 var(--font); font-variant-numeric:tabular-nums;
+}
+#hud .tfpanel:not(.hidden) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 18px;
+}
+#hud .tfpanel .head { grid-column:1/-1; align-items:center; font-size:15px }
+#hud .tfpanel .big { font:800 19px/1.05 var(--disp); color:#e0f3ba }
+#hud .tfrow { grid-template-columns:auto 1fr; gap:3px 4px; margin:0; color:#d7e3e8; font-size:14px }
+#hud .tfrow span:last-child { justify-self:end; color:#fff }
+#hud .tfrow .vbar { grid-area:2/1/3/-1; height:4px; background:#ffffff2b }
+#hud .colony { justify-content:space-between; gap:4px 7px }
+@media(max-width:900px) {
+  #hud :is(.tfpanel,.colony) { right:12px; width:30vw; padding:8px 10px }
+  #hud .tfpanel:not(.hidden) { gap:5px 12px }
+}
+@media(max-width:600px) {
+  #hud :is(.tfpanel,.colony) { width:53vw }
+}
+#hud .objective .meta { font-size:15px; color:#fff }
+#hud .objective .pbar { background:#ffffff33 }
+#hud .vitals { background:linear-gradient(97deg,#0b1018f5,#0b1018d9 84%,#0b1018ac); border-color:transparent; box-shadow:0 5px 20px #0002 }
+#hud .vrow .vbar::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 2px),#152331aa calc(20% - 2px) 20%) }
+#hud .slot.sel { background:linear-gradient(#704625ed,#372115ea); box-shadow:0 0 0 2px #ffbc72,inset 0 2px #fff5 }
+#hud .slot.sel::after { content:""; position:absolute; bottom:-8px; width:60%; height:3px; border-radius:3px; background:#ffbc72 }
+#hud .slot .k { font:700 15px var(--disp); text-shadow:1px 1px 2px #000 }
+#hud .shortcuts { display:none }
+#hud kbd { display:inline-block; padding:1px 6px; font:700 15px var(--font); color:#17181b; background:#ffefda; border-radius:5px; text-shadow:none }
+#hud.racing:not(.driving) .shortcuts {
+  display:flex; align-items:center; gap:7px; position:absolute; right:var(--edge); bottom:var(--edge); font-size:15px;
+  font-weight:700; padding:10px 15px; border-radius:16px; background:linear-gradient(90deg,#0b1018ba,#0b1018df); text-shadow:0 2px 4px #000;
+}
+@media(max-width:1260px){
+  #hud.racing .objective .chap {display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap}
+  #hud.racing .objective .chap::after {content:'E  루미'; flex:none; color:var(--k-lumi);font:600 14px var(--font)}
+  #hud.racing .colony { padding:8px 10px; gap:5px 7px }
+  #hud.racing .colony span {font-size:13px}
+}
+@media (568px <= width <= 600px) and (max-height:500px) {
+  #hud.racing:has(#colony.hidden) #obj { width:calc(50% - 24px); padding-block:5px }
+  #hud.racing:has(#colony.hidden) #obj :is(.txt,.pbar,.meta) { margin-top:3px }
+}
+/* On a short landscape display, keep the pilot and the colony counters in view. */
+@media (600px < width <= 680px) and (max-height:440px) {
+  #hud.racing:has(#tf:not(.hidden)) .objective .chap { font-size:14px; gap:4px }
+  #hud.racing:not(.driving):has(#tf:not(.hidden)) .vitals { width:calc(70vw - 3 * var(--edge)) }
+}
+@media (680px < width <= 1150px) and (max-height:420px) {
+  #hud.racing:has(#colony.hidden) :is(.hotbar,.selname) { left:auto; right:var(--edge); transform:none }
+}
+@media (568px <= width <= 680px) and (max-height:440px) {
+  #hud.racing:not(:has(.slot:nth-child(5 of :not(.unused,.empty)))) :is(.hotbar,.selname) { left:var(--edge); transform:none }
+  #hud.racing .hotbar { bottom:76px }
+  #hud.racing .selname { bottom:calc(84px + 8.8vw) }
+}
+#hud .shortcuts kbd:not(:first-child) { margin-left:7px }
+#recipePin:not([hidden]) {
+  position:absolute; bottom:calc(var(--edge) + 54px); right:var(--edge); width:max-content;
+  max-width:min(316px,29vw); display:flex; gap:10px; align-items:center; padding:10px 14px;
+  border-radius:16px; background:#0b1018eb; font:600 15px/1.4 var(--font); word-break:keep-all;
+}
+#recipePin img { width:40px }
+#recipePin strong { font-size:17px; margin-right:10px }
+#recipePin span { display:block; color:#ffbd99 }
+#recipePin.ready span { color:#9fe8ca }
+@media(max-width:1260px){
+  #hud.racing:not(.driving) .shortcuts { display:none }
+  #recipePin:not([hidden]) { bottom:calc(var(--edge) + 90px); padding:9px 12px; max-width:30vw }
+  #recipePin img { display:none }
+}
+#recipePin small { display:block; color:#ffdcab; font:600 14px/1.5 var(--font) }
+#hud:not(.racing) #recipePin:not([hidden]) { bottom:calc(var(--edge) + 86px) }
+#hud.racing:has(.slot:nth-child(6):not(.unused)) .shortcuts { display:none }
+#hud.racing:has(.slot:nth-child(6):not(.unused)) #recipePin { bottom:calc(var(--edge) + 86px) }
+
+.panel.raceWindow { width:min(900px,95vw); max-height:96vh; word-break:keep-all }
+.panel.raceWindow:has(.refit) { width:min(1210px,96vw) }
+.raceWindow .pb { display:block; overflow:auto }
+.raceWindow .refit { display:grid; grid-template-columns:40% minmax(0,1fr); gap:12px 24px }
+.raceWindow .repair header { display:grid; grid-template-columns:40% 1fr; align-items:center; gap:24px }
+.raceWindow .hull-photo { margin:0; border:0; aspect-ratio:2/1 }
+.raceWindow header small,.raceWindow em { color:var(--k-amber); font:600 15px/1.45 var(--font); font-variant-numeric:tabular-nums }
+.raceWindow h3 { margin:4px 0 9px; font-size:22px }
+.raceWindow p { font-size:16px; color:#d4dbe0; line-height:1.5; margin:0 0 12px }
+.raceWindow dl { display:flex; gap:10px 20px; flex-wrap:wrap; margin:12px 0 0 }
+.raceWindow dt { color:#c1cdd6; font-size:14px }
+.raceWindow dd { margin:0; font:600 22px var(--disp) }
+.raceWindow .mods { display:grid; grid-template-columns:minmax(0,1fr); gap:6px }
+.raceWindow article {
+  display:grid; grid-template-columns:42px minmax(0,1fr) auto; grid-template-rows:auto auto 1fr; align-items:center; gap:4px 13px;
+  padding:12px; border-radius:16px; background:linear-gradient(100deg,#303d45a6,#151f27);
+}
+.raceWindow .refit dl { display:grid; grid-template-columns:repeat(3,1fr); row-gap:7px }
+.raceWindow .kitProgress { display:flex; align-items:center; gap:12px; font-size:16px }
+.kitProgress span { color:var(--k-amber); font-variant-numeric:tabular-nums }
+.kitProgress progress { flex:1; min-width:0; height:7px; appearance:none; border:0; border-radius:2px; overflow:hidden }
+.kitProgress progress::-webkit-progress-bar { background:#40515e }
+.kitProgress progress::-webkit-progress-value { background:var(--k-amber) }
+.kitProgress progress::-moz-progress-bar { background:var(--k-amber) }
+.raceWindow .kitBranch { display:flex; gap:16px; align-items:center }
+.kitBranch span { display:flex; gap:18px; position:relative }
+.kitBranch span::before { content:""; position:absolute; left:10px; right:10px; top:50%; border-top:2px solid #66747d }
+.kitBranch i { position:relative; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:#1a252e; font:700 16px var(--disp); color:#bfccd6; border:1px solid #66747d }
+.kitBranch i.next { border-color:var(--k-amber); color:var(--k-amber) }
+.kitBranch i.fitted { background:#9ee7cd; color:#12232a; border-color:#9ee7cd }
+.raceWindow .refit article:focus-within { outline:2px solid #9ee7cd }
+@media(max-width:540px){
+  .raceWindow .kitBranch { flex-wrap:wrap; gap:5px }
+  .raceWindow .mods article { gap:4px; padding:8px; grid-template-columns:minmax(0,1fr) auto }
+  .raceWindow .mods article .btn { min-width:0; padding-inline:6px }
+}
+.raceWindow article.tracked { box-shadow:inset 0 0 0 1px var(--k-amber) }
+.modIcon { width:100%; grid-row:1/4; padding:6px; fill:none; stroke:#ffcd91; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round }
+.raceWindow article em { font-style:normal; font-size:13px }
+.raceWindow article div>b { font-size:18px }
+.raceWindow article small { color:#d4dbe0; font-size:15px }
+.raceWindow article .btn { min-width:98px; grid-column:3; grid-row:1/4; padding:6px 9px; cursor:pointer }
+.raceWindow button:disabled { cursor:default; opacity:.77 }
+.raceWindow .parts { color:var(--k-sage); font-size:15px; display:flex; flex-wrap:wrap; gap:0 12px }
+.raceWindow .partCost { display:inline-flex; align-items:center; gap:5px; color:#ffd1c1; font:600 15px var(--font); white-space:nowrap }
+.raceWindow .partCost b { font:600 17px var(--disp); font-variant-numeric:tabular-nums }
+.raceWindow .partCost img { width:28px }
+.raceWindow .partCost.enough { color:#a0e7bd }
+.raceWindow .drillInfo { margin:0; font-size:15px; color:#b9c5cf }
+.raceWindow [data-surveys] { margin-left:8px; color:#e1b0ff; background:transparent; padding:3px 4px; border:none; text-decoration:underline; text-underline-offset:3px; font:inherit; cursor:pointer; white-space:nowrap }
+.raceWindow [data-surveys]:hover { color:#fff }
+.raceWindow footer { grid-column:1/-1; display:flex; align-items:center; gap:12px; padding-top:14px; border-top:1px solid #ffffff26; flex-wrap:wrap }
+.raceWindow .repair footer { margin-top:18px }
+.raceWindow footer span { flex:1; min-width:100px; font-size:16px; color:#f6ece2 }
+.raceWindow footer button:disabled { opacity:.55 }
+@media(max-width:970px),(max-height:695px){
+  .raceWindow .refit { grid-template-columns:38% minmax(0,1fr); gap:8px 16px }
+  .raceWindow :is(.ph,.pb) { padding:10px 15px }
+  .raceWindow h3 { margin:4px 0; font-size:18px }
+  .raceWindow p { font-size:14px; margin:0 }
+  .raceWindow dl { gap:6px 14px }
+  .raceWindow article { grid-template-columns:34px minmax(0,1fr) auto; gap:1px 7px; padding:6px 9px }
+  .raceWindow article small,.raceWindow .partCost,.raceWindow .drillInfo { font-size:14px }
+  .raceWindow .partCost img { width:23px }
+  .raceWindow article .btn { min-width:84px }
+  .raceWindow footer { padding-top:9px }
+}
+@media(max-width:760px){
+  .raceWindow .refit,.raceWindow .repair header { display:flex; flex-direction:column }
+  .raceWindow .hull-photo { display:none }
+  .raceWindow .modIcon { display:none }
+  .raceWindow article { grid-template-columns:1fr auto }
+  .raceWindow article .btn { grid-column:2 }
+}
+
+.panel .gameSettings { gap:9px; width:min(420px, 78vw) }
+.gameSettings .statline { align-items:center; gap:12px }
+.gameSettings select { font-size:15px; padding:7px 32px 7px 13px }
+.qualityInfo { display:grid; gap:2px; font-size:14px; line-height:1.42; color:var(--k-mute); font-variant-numeric:tabular-nums }
+.qualityInfo strong { color:var(--k-amber); font-size:15px }
+@media(max-height:650px) {
+  .panel .gameSettings { gap:5px }
+  .gameSettings .statline { padding:4px 0 }
+}
+
+/* Refit: keep launch available while scrolling a narrow or short lab. */
+.panel.raceWindow .pb:has(.refit) { padding-bottom:0; scroll-padding-block:6px 84px }
+.panel.raceWindow:has(.kiteShop) .ph { padding-block:10px }
+.panel.raceWindow:has(.kiteShop) .pb { padding-top:12px }
+.raceWindow .kiteShop { grid-template-columns:44% minmax(0,1fr); gap:10px 20px }
+.raceWindow .kiteShop header { display:grid; grid-template-rows:1fr auto; min-width:0 }
+.raceWindow .refit footer {
+  position:sticky; bottom:0; z-index:1; padding-block:11px;
+  background:linear-gradient(95deg,#1b262f,#131b21); box-shadow:0 12px 0 #141d24;
+}
+.raceWindow .loadout { margin-top:12px }
+.raceWindow .loadout strong { font-size:16px; color:var(--k-bone) }
+.raceWindow .kitProgress small { font:500 14px var(--font); color:#c4cfd5 }
+.raceWindow .partCost span { font-size:13px; color:#ffab8c }
+.raceWindow .flightReport { flex:1; min-width:200px; padding-left:12px; border-left:3px solid var(--k-amber) }
+.raceWindow .flightReport small { color:#bccad2; font-size:14px; font-variant-numeric:tabular-nums }
+.raceWindow .flightReport small:not(:empty) { margin-left:12px }
+.raceWindow .flightReport h3 { display:inline-block; margin:0 0 3px; font-size:17px; color:#ffcb91 }
+.raceWindow .flightReport p,.raceWindow .kiteShop .drillInfo { margin:0; font-size:14px }
+.raceWindow .kiteShop article { padding:7px 12px; gap:1px 12px; border-radius:10px }
+.raceWindow .kiteShop dl { margin-top:8px; row-gap:4px }
+.raceWindow .kiteShop .mods { gap:6px; grid-template-rows:auto repeat(4,1fr) auto auto auto }
+.raceWindow .refit article.advised { background:linear-gradient(100deg,#513b2aac,#1f282f); border-left:3px solid var(--k-amber) }
+@media(min-width:1090px) {
+  .raceWindow .kiteShop article {
+    grid-template-columns:38px minmax(0,1fr) minmax(135px,29%) 84px;
+    grid-template-rows:1fr 1fr; column-gap:8px; padding:6px 9px;
+  }
+  .raceWindow .kiteShop article .modIcon { grid-row:1/3; grid-column:1; padding:3px }
+  .raceWindow .kiteShop article .kitBranch { grid-column:2; grid-row:1; gap:9px; align-self:end }
+  .raceWindow .kiteShop article .kitBranch span { gap:10px }
+  .raceWindow .kiteShop article small { grid-column:2; grid-row:2; align-self:start; padding-top:3px; font-size:14px }
+  .raceWindow .kiteShop article .parts { grid-column:3; grid-row:1/3; flex-direction:column; align-items:flex-start; gap:2px }
+  .raceWindow .kiteShop article .partCost { gap:4px; font-size:14px; flex-wrap:wrap }
+  .raceWindow .kiteShop article .partCost img { width:23px; height:23px }
+  .raceWindow .kiteShop article .partCost span { font-size:12px; white-space:nowrap }
+  .raceWindow .kiteShop article .btn { grid-column:4; grid-row:1/3; min-width:0; padding-inline:3px; font-size:14px }
+}
+@media(min-width:971px) {
+  .raceWindow .kiteShop dl { grid-template-columns:1.4fr repeat(5,1fr); gap:6px; align-items:baseline }
+  .raceWindow .kiteShop dd { font-size:20px; white-space:nowrap }
+}
+.kiteDock { display:grid; grid-template-rows:1fr auto; min-width:0; overflow:hidden; background:#0e141b; border-radius:var(--card-corner); box-shadow:0 0 0 1px #8195a441 }
+.kiteStage {
+  position:relative; isolation:isolate; overflow:hidden; min-height:clamp(188px,39vh,348px);
+  background:radial-gradient(ellipse 40% 6% at 50% 88%,#070a0fbd,transparent),
+    radial-gradient(ellipse at 50% 32%,#495c69,#263744 50%,#0d141a 95%);
+}
+.kiteStage::before,.kiteStage::after {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(90deg,#101920d9 3%,transparent 4% 96%,#101920d9 97%),
+    repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#11192040 calc(12.5% - 1px) 12.5%);
+  mask-image:linear-gradient(#000,transparent 70%);
+}
+.kiteStage::after {
+  inset:70% -10% -16%; background:
+    radial-gradient(ellipse at center,transparent 47%,#a7c8dc54 47.6% 48%,transparent 48.6% 51%,#e6904e7a 51.3% 51.9%,transparent 52.2%),
+    linear-gradient(90deg,transparent 14%,#e6904e8f 14% 14.6%,transparent 14.6% 85.4%,#e6904e8f 85.4% 86%,transparent 86%),
+    repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#92ced938 calc(10% - 1px) 10%);
+  transform:perspective(86px) rotateX(51deg); mask-image:linear-gradient(transparent,#000);
+}
+.kiteStage canvas,.kiteStage img { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover }
+.kiteStage canvas { cursor:grab; touch-action:none }
+.kiteMarker {
+  position:absolute; width:clamp(32px,3vw,50px); aspect-ratio:1; translate:-50% -50%;
+  pointer-events:none; opacity:0; color:#ffbb75; border:2px solid currentColor;
+  border-radius:50%; box-shadow:0 0 12px currentColor,inset 0 0 6px #102136aa;
+}
+.kiteMarker[data-mount=guard] { color:#82eaff }
+.kiteMarker[data-mount=trim] { color:#deb3ff }
+.kiteMarker[data-mount=salvo] { color:#ff976d }
+.kiteStage canvas:active { cursor:grabbing }
+.kiteStage canvas:focus-visible { outline:2px solid var(--k-lumi); outline-offset:-3px }
+.kiteDock[data-ready=true] img,.kiteDock:not([data-ready=true]) :is(canvas,.kiteTools) { visibility:hidden }
+.kiteDock:not([data-ready=true]) { position:relative }
+.kiteDock:not([data-ready=true])::after {
+  content:"기체 불러오는 중"; position:absolute; inset:auto 0 0; text-align:center;
+  color:#cfdae0; font-size:14px; padding:9px;
+}
+.kiteDock[data-ready=false]::after { content:"기본 기체 사진 · 3D 보기 불가" }
+.kiteTools { display:flex; gap:4px; align-items:center; padding:5px 8px; min-height:40px }
+.kiteTools span { margin-right:auto; padding-left:5px; color:#c4d1d8; font-size:13px }
+.kiteTools span.fitted { color:#ffcc94; font-weight:700 }
+.kiteTools button[hidden] { display:none }
+.kiteTools button {
+  padding:5px 10px; border-radius:6px; color:var(--k-bone); font:600 14px var(--font);
+  background:#23313c; border:1px solid transparent; cursor:pointer;
+}
+.kiteTools button[aria-pressed=true] { color:var(--k-lumi) }
+.kiteTools button:is(:hover,:focus-visible) { border-color:var(--k-lumi) }
+
+.kitePick { display:grid; gap:6px; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.kitePick.frame { margin-top:7px; grid-template-columns:repeat(5,minmax(0,1fr)) }
+.kitePick button {
+  --lamp:#e8dccb; display:grid; grid-template-columns:29px minmax(0,1fr); column-gap:6px;
+  padding:6px 8px; font:600 15px var(--font); text-align:left; align-items:center;
+  background:#22303b; color:#f0efe8; border:1px solid #485862; border-radius:9px; cursor:pointer;
+}
+.kitePick :is([data-frame=tank],[data-barrier=reflect],[data-weapon=missile]) { --lamp:#efb577 }
+.kitePick :is([data-frame=compact],[data-barrier=ice]) { --lamp:#96cdc4 }
+.kitePick :is([data-frame=speed],[data-weapon=laser],[data-barrier=pulse]) { --lamp:#a6bcd5 }
+.kitePick :is([data-frame=assault],[data-weapon=scatter]) { --lamp:#edaa88 }
+.kitePick button[aria-pressed=true] { border-color:var(--lamp); box-shadow:inset 0 -3px var(--lamp); background:#31424d }
+.kitePick button:disabled { background:#19232c; color:#ccd6df }
+.kitePick button:enabled:hover,.kitePick button:focus-visible { outline:2px solid var(--lamp); outline-offset:-2px }
+.kitePick svg { width:26px; height:26px; fill:none; stroke:var(--lamp); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; grid-row:1/3 }
+.kitePick.frame button { display:flex; flex-direction:column; justify-content:center; gap:2px; padding:5px 1px; text-align:center }
+.kitePick.frame svg { width:22px; height:22px }
+.raceWindow .kitePick small { color:#c4d1d8; margin:0; font:500 13px/1.25 var(--font) }
+.kiteTip { color:#edc499; font-size:14px; margin-top:5px }
+@media(max-width:1060px),(max-height:760px){
+  .raceWindow .kiteShop article { padding:4px 8px; gap:1px 7px }
+  .raceWindow .kiteShop :is(.partCost img,.kitePick svg) { width:20px; height:20px }
+  .kitePick button { padding:4px; grid-template-columns:21px minmax(0,1fr); font-size:14px }
+  .raceWindow .kiteShop .mods { gap:4px }
+  .raceWindow .loadout { margin-top:7px }
+  .raceWindow .kiteShop dd { font-size:19px }
+  .raceWindow .kiteShop dl { margin-top:5px; row-gap:2px }
+  .raceWindow .refit footer { padding-block:7px }
+  .kiteTools { min-height:34px; padding:3px 6px }
+  .kiteTools button { padding:4px 7px; font-size:13px }
+}
+@media(max-width:1089px) {
+  .raceWindow .kiteShop .mods { grid-template-rows:none }
+}
+@media(min-width:761px) and (max-width:970px) {
+  .raceWindow .kiteShop { grid-template-columns:40% minmax(0,1fr); gap:9px 12px }
+}
+@media(max-width:970px){
+  .kiteTools { justify-content:center }
+  .kiteTools span { display:none }
+}
+@media(max-width:940px){
+  .raceWindow .kitePick small { font-size:12px }
+  .raceWindow .kitBranch { gap:7px }
+  .raceWindow .kitBranch b { font-size:16px }
+  .raceWindow .kiteShop .modIcon { display:none }
+  .raceWindow .kiteShop article { grid-template-columns:minmax(0,1fr) auto }
+  .raceWindow .kiteShop article .btn { grid-column:2 }
+}
+@media(max-width:760px){
+  .kiteStage { min-height:clamp(190px,54vw,320px) }
+  .raceWindow .refit footer { gap:6px; justify-content:flex-end }
+  .raceWindow .refit footer .flightReport { min-width:0; flex-basis:100% }
+  .panel.raceWindow .pb:has(.refit) { scroll-padding-bottom:148px }
+  .raceWindow .refit footer button { min-height:38px; padding:7px 10px }
+  .raceWindow .drillInfo { text-align:center }
+}
+@media(max-width:540px){
+  .kitePick:not(.frame) button { display:flex; flex-direction:column; justify-content:center; text-align:center }
+  .raceWindow .flightReport small:not(:empty) { display:block; margin:0 }
+  .raceWindow .flightReport p,.raceWindow .flightReport small { font-size:13px }
+  .raceWindow .flightReport h3 { font-size:15px }
+  .kiteTools { gap:2px }
+  .kiteTools button { padding-inline:4px; font-size:12px }
+  .raceWindow .refit footer button { font-size:14px }
+  .raceWindow .kitBranch span { gap:7px }
+  .raceWindow .kitBranch i { width:20px; height:20px }
+  .raceWindow .kitProgress { gap:7px; font-size:14px }
+  .raceWindow .kitProgress small { font-size:12px }
+  .raceWindow .ph.withLumi { gap:7px }
+  .raceWindow .ph h2 { font-size:16px }
+  .raceWindow .ph .lumiReturn { padding:2px; background:none; border:0; font-size:0 }
+}
+
+/* A repair waypoint may add a line above the colony panel. */
+@media (max-height:600px) {
+  #hud .tfpanel:not(.hidden) ~ .prompt { top:calc(50% + 44px) }
+}
+#hud .colony { anchor-name:--colony }
+#hud #prompt { top:max(calc(50% + 20px),calc(anchor(--colony bottom,0px) + 10px)) }
+
+/* The classic inventory has nine permanent slots. Reserve the right column for
+   the colony, and keep interaction and recipe hints beside the selected tool. */
+@media (568px <= width <= 960px) and (max-height:480px) {
+  #hud:not(.racing,.driving):has(#tf:not(.hidden) + #colony:not(.hidden)) {
+    --hint-base:calc(var(--edge) + 124px);
+    #tf, #colony { padding:5px 7px; gap:3px 6px }
+    #tf .tfrow { font-size:13px; gap:2px }
+    #colony { margin-top:-6px }
+    #colony span { font-size:13px; gap:3px }
+    #colony span:first-child { min-width:calc(100% - 68px) }
+    #selname { left:calc(var(--gauge-width) + 2 * var(--edge)); transform:none; bottom:84px }
+    #selname, .slot .k, .slot .n { text-shadow:0 1px 3px #000,0 0 4px #000,0 0 2px #000 }
+    #prompt, #recipePin {
+      left:var(--edge); top:auto; bottom:var(--hint-base); padding:4px 8px;
+      max-width:calc(50vw - 36px); font-size:14px;
+    }
+    #recipePin { bottom:calc(var(--hint-base) + 36px); line-height:1.25 }
+    #recipePin :is(strong, kbd, small) { font-size:14px }
+    #recipePin span { display:inline; margin-left:8px }
+    #recipePin small { line-height:1.3 }
+    @media (max-height:332px) {
+      #tf, #colony { padding-block:3px }
+    }
+    /* watchPanels measures heights without margins. Close the gaps below the
+       objective from 20px to 8px and between the instruments from 12px to 6px. */
+    @media (600px < width <= 900px) {
+      #tf { margin-top:-12px }
+      #colony { margin-top:-18px }
+    }
+    @media (max-width:680px) {
+      --status-width:max(188px,30vw);
+      /* Nine equal slots, eight 4px gaps. */
+      --slot-size:calc((100vw - var(--status-width) - 3 * var(--edge) - 32px) / 9);
+      --hint-base:calc(82px + var(--slot-size));
+      #tf, #colony { width:var(--status-width) }
+      #hotbar { left:var(--edge); bottom:76px; transform:none; gap:4px }
+      .slot { width:var(--slot-size); height:var(--slot-size) }
+      .slot .k { left:3px; top:1px; font-size:14px }
+      .slot .n { right:3px; bottom:1px; font-size:14px }
+      #selname { left:auto; right:calc(var(--status-width) + 2 * var(--edge)); bottom:calc(var(--hint-base) + 2px) }
+    }
+
+    /* Keep Lumi above the active interaction. At the narrowest widths the
+       pinned recipe sits beside the dialogue, leaving the reticle clear. */
+    #prompt { anchor-name:--field-action }
+    #recipePin { anchor-name:--field-recipe }
+    & ~ .dialog {
+      bottom:152px;
+      bottom:max(152px,calc(anchor(--field-action top,0px) + 6px),calc(anchor(--field-recipe top,0px) + 6px));
+      padding:4px 8px; transform:none; transition-property:opacity;
+    }
+    & ~ .dialog .text { font-size:13px; line-height:1.3; margin-top:2px }
+    #keyhint b { padding-block:3px }
+    @media (width > 680px) {
+      #keyhint { left:calc(var(--gauge-width) + 2 * var(--edge) + 18px); bottom:108px }
+      & ~ .dialog { max-width:calc(50vw - 138px) }
+    }
+    @media (max-width:680px) {
+      #keyhint { left:calc(100% - var(--status-width) - 152px); bottom:var(--hint-base) }
+    }
+    @media (max-width:600px) {
+      & ~ .dialog { width:36vw; bottom:max(152px,calc(anchor(--field-action top,0px) + 6px)) }
+      &:has(~ .dialog:not(.off)) #recipePin {
+        left:calc(36vw + 18px); top:104px; bottom:auto; max-width:calc(64vw - 230px);
+        padding:3px 5px; font-size:13px; line-height:1.15;
+        strong { font-size:13px; margin-right:3px }
+        kbd { font-size:13px; padding-inline:3px }
+        span { margin-left:3px }
+        small { font-size:13px }
+      }
+    }
+
+    /* With the tank countdown active, group the colony counters in one row.
+       A chapter key hint also needs space for a longer objective. */
+    &:has(#colony time) {
+      #colony { gap:3px; padding:3px 5px; font-size:13px; line-height:1.15 }
+      #colony span:first-child { min-width:auto }
+      #tf { padding-block:2px; gap:2px 6px }
+      #tf .head { font-size:14px }
+      #tf .big { font-size:16px }
+      #tf .tfrow { line-height:1.15; gap:1px }
+      @media (width > 680px) {
+        #colony { min-width:230px }
+      }
+      @media (max-width:680px) {
+        --status-width:clamp(196px,100vw - 372px,230px);
+        #tf { width:max(188px,30vw) }
+      }
+      /* A second row of counters (for example <1% charge) must still
+         leave room above the gauges while the tank is counting down. */
+      @media (max-height:354px) and (max-width:680px) {
+        #colony { column-gap:2px; padding-inline:3px }
+        #colony span { gap:2px }
+        #colony .ic { width:12px }
+        @media (max-width:600px) {
+          #tf { margin-top:-10px }
+          #colony { margin-top:-16px }
+        }
+      }
+      &:has(#keyhint:not(.hidden)) {
+        #tf { width:252px; grid-template-columns:54px repeat(2,minmax(0,1fr)); padding-inline:5px }
+        #tf .head { grid-column:1; grid-row:1/3; flex-direction:column; justify-content:center; font-size:13px }
+        #tf .tfrow { line-height:1.1 }
+        #tf .vbar { height:3px }
+        @media (max-width:680px) {
+          --status-width:clamp(196px,100vw - 372px,252px);
+          #selname { bottom:calc(var(--hint-base) - 3px) }
+        }
+      }
+    }
+  }
+}
+
+/* Keep the power state, cost and actions together at short window heights. */
+.panel.facilityWindow { width:min(720px,94vw); word-break:keep-all }
+.facilityWindow .em { align-self:center }
+.facilityWindow .binfo { min-width:0 }
+.facilityWindow .binfo .col { flex:1 }
+.facilityWindow .binfo h3 { font-size:19px }
+.facilityWindow .binfo :is(.statline,.hint) { font-size:15px }
+.binfo .short { color:#ffab9f }
+.binfo .btn:disabled { opacity:1; background:#273139; color:#adb9c1; border-color:transparent }
+.binfo .btn.processMissing { font-size:15px; padding:8px 12px }
+@media (max-width:680px) {
+  .facilityWindow .em { display:none }
+  .facilityWindow .statline { flex-wrap:wrap; gap:4px 12px }
+}
+
+/* Only the opening wave banner shares the toast and progression strip. */
+#ui:has(> .alert.wave:not(.hidden,[hidden],[style*="display: none"])):not(:has(> #crisis[data-kind=rock]:not(.hidden))) {
+  > #tierbar, > .alert.wave { background:#080b10bc; box-shadow:0 0 4px 1px #080b1099; border-radius:4px }
+  #toasts { anchor-name:--wave-feed }
+  > .alert.wave { top:max(22%,152px); top:max(22%, 152px, anchor(--wave-feed bottom,144px) + 8px) }
+  /* The wave number remains in the toast during a higher-priority warning. */
+  &:has(:is(#crisis,#cd,#boss):not(.hidden,[hidden])) > .alert.wave { display:none }
+  &:where(:has(> #crisis:not(.hidden))) #toasts { top:162px }
+  @media (min-width:568px) and (max-height:560px), (568px <= width <= 860px) {
+    #hud :is(#obj,#region:not([hidden])) { top:18px }
+    #hud #toasts { top:0; width:max-content; flex-direction:row; gap:3px }
+    #toasts .toast { padding:0 6px; font-size:12px; line-height:15px }
+    > .alert.wave { top:100px; line-height:1.1 }
+    > .alert.wave .t { font-size:16px }
+    > .alert.wave .s { font-size:12px; margin:0 }
+  }
+  @media (568px <= width <= 680px) {
+    > #tierbar { left:auto; right:calc(30vw + 18px); transform:none; gap:2px }
+    > #tierbar .tname { font-size:11px }
+    > .alert.wave { left:calc(50% + 7px) }
+    > .alert.wave .s { font-size:11px }
+  }
+  @media (600px < width <= 680px) and (max-height:360px) {
+    > #tierbar .tname { text-align:center; line-height:1 }
+    > #tierbar .tname span { display:block; margin:0 }
+    > .alert.wave { top:112px }
+  }
+  @media (568px <= width <= 600px) {
+    #toasts, > #tierbar, > .alert.wave { left:12px; transform:none; right:auto }
+    #clock.raidHit { left:auto; right:12px; transform:none }
+    #hud #region:not([hidden]) { top:20px; padding:0 6px; line-height:1; font-size:12px; max-width:42vw }
+    #region strong, #region span:first-of-type { display:inline; margin-right:4px; font-size:inherit }
+    #hud:has(.clock.raidHit) #toasts:has(.toast + .toast) .toast { padding-inline:3px; font-size:11px; letter-spacing:-.02em }
+    > .alert.wave { top:51px; width:220px }
+    > #tierbar { top:82px }
+  }
+}
+
+/* A hidden meteor timer leaves the original alert available. */
+#crisis[data-kind=rock] {
+  top:104px; width:max-content; max-width:calc(42vw - 56px); padding:4px 10px;
+  white-space:pre-line; word-break:keep-all; text-align:center; line-height:1.2; letter-spacing:0;
+}
+#ui > .alert:is(.rock,.comet,.meteor) { top:min(22%,max(108px,50% - 176px)) }
+#ui:has(> #crisis[data-kind=rock]:not(.hidden), > .alert:is(.rock,.comet,.meteor):not(.hidden)) {
+  #region { anchor-name:--alert-region }
+  #toasts, #cd {
+    top:var(--edge); left:var(--edge); transform:none; max-width:29vw;
+    top:max(var(--edge),anchor(--alert-region bottom,0px) + 6px);
+  }
+  #toasts { align-items:flex-start; word-break:keep-all; anchor-name:--alerts }
+  #cd { font-size:21px; anchor-name:--alert-clock }
+  #cd:not(.hidden) ~ #toasts { top:calc(var(--edge) + 29px); top:calc(anchor(--alert-clock bottom) + 4px) }
+  > #fate { top:max(150px,anchor(--alerts bottom,0px) + 6px) }
+}
+#ui:has(> #crisis[data-kind=rock]:not(.hidden, [hidden], [style*="display: none"])) {
+  > .alert.rock { display:none }
+  > .alert {
+    top:155px; display:flex; gap:6px; align-items:baseline; width:max-content;
+    max-width:calc(42vw - 56px); word-break:keep-all; line-height:1.1;
+  }
+  > .alert .t { font-size:15px; letter-spacing:0; flex:none }
+  > .alert .s { font-size:14px; margin-top:0 }
+}

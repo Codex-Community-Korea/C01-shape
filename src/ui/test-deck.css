@@ -1,0 +1,245 @@
+#title .testKey, #testDeck kbd, #testBar kbd {
+  font:600 12px/1 var(--font);
+  display:inline-block;
+  color:var(--k-mute);
+  border:1px solid #ffffff40;
+  border-radius:5px;
+  padding:3px 5px;
+}
+#title .testKey { margin-left:7px; vertical-align:1px }
+#testDeck, #testBar { color:var(--k-bone); font-family:var(--font); word-break:keep-all }
+#testDeck {
+  width:min(780px,95vw);
+  max-width:none;
+  max-height:94vh;
+  margin:auto;
+  padding:22px 26px 18px;
+  border-radius:var(--window-corner);
+  border:1px solid #8197aa55;
+  background:var(--window-skin);
+  box-shadow:var(--window-edge);
+  overflow:auto;
+  color-scheme:dark;
+}
+#testDeck::backdrop { background:#04070cb8 }
+#testDeck :is(header, footer, .testOptions) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+#testDeck h2 { margin:0; font-size:24px; letter-spacing:-.03em }
+#testDeck p { margin:5px 0 21px; font-size:15px; color:#d6dfe6; line-height:1.45 }
+#testDeck fieldset { border:0; padding:0; margin:0; min-width:0 }
+#testDeck :is(h3, legend) { padding:0; margin:0; font:700 16px/1.5 var(--font) }
+#testDeck .testShips { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin-top:8px }
+.testShips label {
+  cursor:pointer;
+  text-align:center;
+  position:relative;
+  border-radius:var(--action-corner);
+  border:1px solid #ffffff21;
+  background:#0a1019;
+  overflow:hidden;
+}
+.testShips img { display:block; width:100%; aspect-ratio:1.95; object-fit:cover }
+.testShips span { display:block; padding:5px 0 7px; font:600 16px/1 var(--disp); letter-spacing:.045em }
+.testShips input { position:absolute; inset:0; width:100%; height:100%; margin:0; cursor:pointer; opacity:0 }
+.testShips label:hover { border-color:#ffffffaa }
+.testShips label:has(:checked) { border-color:var(--k-amber); background:var(--k-amber); color:#25201c }
+#testDeck .testOptions { margin:16px 0 8px }
+#testDeck button, #testBar button {
+  font:600 14px/1.3 var(--font);
+  padding:7px 12px;
+  border:1px solid transparent;
+  border-radius:var(--pill);
+  background:#ffffff0d;
+  color:inherit;
+  cursor:pointer;
+}
+#testDeck [data-resources] b, #testBar [data-resources] b { margin-left:4px }
+#testDeck [aria-pressed=true], #testBar [aria-pressed=true] { background:#7fe3f019; color:#9ceff7; border-color:#7fe3f045 }
+#testDeck .testStages { display:grid; grid-template-columns:1fr 1fr; gap:7px }
+#testDeck [data-stage] {
+  text-align:left;
+  border-radius:var(--action-corner);
+  display:flex;
+  gap:15px;
+  padding:10px 15px;
+  align-items:center;
+  font-size:16px;
+}
+#testDeck [data-stage][data-current] { border-color:var(--k-amber-d); background:#b46e2824 }
+#testDeck .testShot:not([hidden]) {
+  grid-column:-2/-1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  color:#c4d0d9;
+  font-size:14px;
+}
+#testDeck .testShot select {
+  font:600 14px/1.3 var(--font);
+  color:#9ceff7;
+  background:#111f29;
+  border:1px solid #7fe3f057;
+  border-radius:var(--action-corner);
+  padding:5px 8px;
+  cursor:pointer;
+}
+#testDeck .testShot select:hover { border-color:#9ceff7 }
+#testDeck i { color:var(--k-amber); font:italic 800 23px/1 var(--disp) }
+#testDeck small { display:block; font:400 14px/1.4 var(--font); color:#c4d0d9; margin-top:3px }
+#testDeck footer { padding-top:15px; font-size:13px; color:#c4d0d9 }
+#testDeck [data-exit] { white-space:nowrap; color:#ffb79c }
+#testBar {
+  position:fixed;
+  z-index:110;
+  top:max(9px, env(safe-area-inset-top));
+  left:max(12px, env(safe-area-inset-left));
+  display:flex;
+  align-items:center;
+  padding:3px;
+  gap:3px;
+  background:#0c121bf0;
+  border:1px solid #ffffff29;
+  border-radius:14px;
+  box-shadow:0 3px 12px #0003;
+}
+#testBar button {
+  height:31px;
+  padding:0 8px;
+  border-radius:10px;
+  font-size:13px;
+  display:flex;
+  align-items:center;
+  white-space:nowrap;
+  gap:4px;
+  background:none;
+}
+#testBar em { color:var(--k-amber); font:italic 900 16px var(--disp); margin-right:3px }
+#testBar kbd { padding:2px 4px; margin-left:2px }
+#testBar [data-resources] b { margin:0 }
+#testBar [aria-pressed=true] b { font:600 19px/1 var(--font) }
+#testBar [data-exit] { color:#c6cccf }
+#testBar button:hover, #testDeck button:hover { background-color:#ffffff1d; border-color:#ffffff54; color:white }
+#testDeck :is(button, select):focus-visible, #testBar button:focus-visible,
+.testShips label:has(:focus-visible) { outline:2px solid var(--k-amber); outline-offset:1px }
+/* Keep the left edge free for flight telemetry and preserve a full row for
+   maintenance and survey controls when a panel fills a small display. */
+body:has(#testBar) #hud #region:not([hidden]) { top:58px }
+body:has(#testBar) #ui .overlay { padding:54px 0 8px }
+body:has(#testBar) #ui .overlay .panel { max-height:100% }
+/* Keep the result's scroll area below the 39px toolbar, even at high zoom.
+   A transparent border lets the background continue behind the controls. */
+body:not(.testFilm):has(#testBar) #ui .ending.finish {
+  border-top:max(5vh,54px,calc(env(safe-area-inset-top) + 45px)) solid transparent;
+  padding-top:0;
+}
+body:has(#orbit:not([hidden])) #testBar { left:calc(50% - 48px); transform:translateX(-50%) }
+@media (max-width:1320px) {
+  #testBar button { padding:0 6px }
+}
+@media (max-width:1260px) {
+  #testBar [data-change] span { display:none }
+}
+@media (max-width:1080px) {
+  #testBar [data-change] kbd { display:none }
+}
+@media (max-width:960px) {
+  #testBar [data-replay] span { display:none }
+  #testBar [data-replay] { font-size:18px }
+}
+@media (max-width:830px) {
+  #testBar { left:5px; gap:0 }
+  #testBar button { padding:0 5px }
+  #testBar kbd { display:none }
+}
+@media (max-width:720px) {
+  body:has(#testBar) #hud .compass { max-width:calc(100vw - 472px) }
+  body:has(#orbit:not([hidden])) #testBar { left:6px; top:70px; transform:none }
+  #testDeck { padding:16px }
+  #testDeck .testShips { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .testShips img { max-height:63px }
+  #testDeck [data-stage] { font-size:15px; padding:10px; gap:8px }
+  #testDeck i { font-size:18px }
+  #testDeck small { font-size:13px }
+}
+@media (max-width:560px) {
+  #title .utilities { gap:4vw; flex-wrap:wrap }
+  #title .testKey { display:none }
+  #testDeck .testStages { grid-template-columns:1fr }
+  #testDeck:has(.testShot:not([hidden])) p { margin-bottom:8px }
+  #testDeck:has(.testShot:not([hidden])) [data-stage] { padding-block:5px }
+  #testDeck footer { flex-wrap:wrap; line-height:1.9 }
+}
+@media (max-height:660px) {
+  #testDeck { padding:13px 17px 11px }
+  #testDeck h2 { font-size:20px }
+  #testDeck p { margin:2px 0 9px; font-size:14px }
+  #testDeck .testOptions { margin:8px 0 5px }
+  #testDeck .testShips { margin-top:4px }
+  #testDeck [data-stage] { padding:6px 12px }
+  #testDeck small { margin-top:1px }
+  #testDeck footer { padding-top:9px }
+}
+@media (max-height:580px) and (min-width:721px) {
+  #testDeck { max-height:97vh; padding:9px 16px }
+  #testDeck [data-stage] { padding:4px 12px }
+  #testDeck .testShips img { max-height:49px }
+  #testDeck .testStages { gap:5px }
+  #testDeck footer { padding-top:5px }
+}
+@media (max-height:440px) and (min-width:721px), (max-height:660px) and (max-width:560px) {
+  #testDeck:has(.testShot:not([hidden])) .testShips img { max-height:35px }
+  #testDeck:has(.testShot:not([hidden])) p { margin:0 0 2px }
+  #testDeck:has(.testShot:not([hidden])) .testOptions { margin:3px 0 }
+  #testDeck:has(.testShot:not([hidden])) [data-exit] { padding-block:3px }
+  #testDeck:has(.testShot:not([hidden])) { padding-block:6px }
+}
+#testDeck .testOptions h3 { margin-right:auto }
+#testDeck [data-film] b { margin-left:4px }
+body.testFilm #loading { background:#000; transition:none }
+body.testFilm #loading > *,
+body.testFilm #testBar,
+body.testFilm #ui > :not(.overlay, .death, .ending) { display:none !important }
+body.testFilm:has(#testBar) #ui .overlay { padding:8px 0 }
+@media (max-width:520px) {
+  body:has(#testBar) #hud .objective { top:56px }
+  #testDeck .testOptions { flex-wrap:wrap; justify-content:flex-start; gap:4px }
+  #testDeck .testOptions h3 { width:100% }
+  #testDeck .testOptions button { font-size:13px; padding:6px 9px }
+}
+@media (max-height:600px) and (min-width:761px) {
+  body:has(#testBar) .raceWindow:has(.refit) :is(.ph,.pb) { padding-block:5px }
+  body:has(#testBar) .raceWindow .refit { row-gap:5px }
+  body:has(#testBar) .raceWindow .refit article { padding-block:3px; row-gap:0 }
+  body:has(#testBar) .raceWindow .refit .partCost img { width:20px }
+  body:has(#testBar) .raceWindow .refit .mods { gap:4px }
+  body:has(#testBar) .raceWindow .refit footer { padding-top:5px }
+}
+
+#shooting-stage:empty::before {
+  content: "귀환 항로 준비 중　 ·　 Esc 돌아가기";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #d8e9ee;
+  font-size: clamp(15px, 1.4vw, 20px);
+}
+
+#testDeck .showcase { margin-top:14px; padding-top:11px; border-top:1px solid #ffffff24; display:grid; gap:8px }
+#testDeck .showcase>div { display:grid; grid-template-columns:104px 1fr; gap:8px; align-items:center }
+#testDeck .showcase h3 { font-size:15px; margin:0 }
+#testDeck .showcase small { display:block; font-size:12px; color:#93a8b7; margin-top:0 }
+#testDeck .destinations { display:flex; flex-wrap:wrap; gap:5px }
+#testDeck .destinations button { flex:1 1 auto; min-height:34px; padding:6px; font-size:14px }
+#testDeck .destinations b { font:600 14px var(--disp); color:#9ceff7; margin-right:3px }
+#testDeck [data-terra][data-current] { background:#58ddfb1c; border-color:#85c9dc; color:#b5f1ff }
+@media(max-width:670px) {
+  #testDeck .showcase>div { grid-template-columns:1fr; gap:5px }
+  #testDeck .showcase small { display:inline; margin-left:6px }
+  #testDeck .destinations button { min-height:40px; font-size:13px }
+}

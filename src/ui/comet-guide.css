@@ -1,0 +1,20 @@
+.cometGuide:not([hidden]) {
+  --ice:#9befff;
+  position:absolute; left:50%; top:50%; pointer-events:none;
+  display:flex; width:102px; height:32px; gap:5px; align-items:center; justify-content:center;
+  border:1px solid #a2ebff70; border-radius:var(--pill);
+  background:linear-gradient(115deg,#173446ec,#08111cea);
+  box-shadow:0 2px 9px #03142159,inset 0 1px 0 #def8ff29;
+  color:#f1fcff; font:700 14px/1 var(--font);
+}
+.cometGuide .ic { width:20px; height:20px; color:var(--ice) }
+.cometGuide .ic circle { fill:white; filter:drop-shadow(0 0 3px var(--ice)) }
+.cometTimer { display:flex; gap:1px; align-items:center; justify-content:center; min-width:32px; color:var(--ice) }
+.cometTimer b { font:700 20px/1 var(--num); font-variant-numeric:tabular-nums }
+.cometGuide.imminent .cometTimer { color:#ffbf7d }
+.cometArrow {
+  position:absolute; width:20px; height:22px; left:calc(50% - 10px); top:calc(50% - 11px);
+  fill:var(--ice); stroke:#0e2939; stroke-width:1.5; stroke-linejoin:round;
+  filter:drop-shadow(0 1px 2px #030f18a6) drop-shadow(0 0 4px #7be8ffad);
+}
+body:has(#testDeck[open]) .cometGuide, #hud:has(~ .death, ~ .overlay) .cometGuide { display:none }

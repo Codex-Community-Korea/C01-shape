@@ -1,0 +1,20 @@
+:root {
+  --c-cyan: #9edce2; --c-mag: #ff815c; --c-org: #ff9a4a; --c-red: #ff827a; --c-green: #a8c895; --c-gold: #ffd36e;
+  --glass: rgba(14,15,16,.74); --glass2: rgba(18,19,21,.92); --line: #ffffff35;
+  --font: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  /* bundled Barlow Condensed first; then condensed faces that ship with macOS / Windows so the look survives without it */
+  --cond: 'Barlow Condensed', 'DIN Condensed', 'Avenir Next Condensed', 'Bahnschrift Condensed', 'Bahnschrift SemiBold Condensed', 'Roboto Condensed', 'Arial Narrow';
+  --disp: var(--cond), 'Pretendard', 'Apple SD Gothic Neo', sans-serif;
+  --num: var(--cond), 'Pretendard', sans-serif;
+  --k-bg: #121315; --k-bg2: #1b1c1e; --k-bg3: #27282a; --k-seam: #4c4b46; --k-seam2: #373637;
+  --k-bone: #f7f4e9; --k-mute: #c5c2b9; --k-dim: #aaa79f;
+  --k-amber: #ffae65; --k-amber-d: #c3814a; --k-sage: #a8c895; --k-yellow: #f2cf6a; --k-coral: #ff827a; --k-lumi: #7fe3f0;
+  --k-plate: #191a1c;
+  --window-skin: linear-gradient(130deg,#26313afa,#12191ffb 70%);
+  --window-edge: inset 0 1px 0 #ffffff2e, 0 14px 44px #03040673;
+  --window-corner: 24px;
+  --card-corner: 17px;
+  --pill: 999px;
+  --action-corner: 12px;
+  --k-hud: rgba(13, 15, 17, 0.84);
+}

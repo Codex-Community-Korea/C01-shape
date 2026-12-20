@@ -1,0 +1,107 @@
+/* Keep the hangar and the right seat visible through the transmission.
+   status('run') hides #prompt but leaves its children mounted. */
+#flight:has(> #prompt:not([hidden]) > .missionBrief)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  background: radial-gradient(ellipse max(760px,65vw) max(540px,81vh) at left bottom,
+    #0a1015fa, #0a1015d9 54%, transparent 100%);
+}
+#flight:has(> #prompt:not([hidden]) > .missionBrief) :is(#cam,#pause,#touch) {
+  display: none;
+}
+#deck #prompt:has(> .missionBrief) {
+  --offset: max(4.5vw,12px,env(safe-area-inset-left));
+  --base: max(10vh,env(safe-area-inset-bottom));
+  left: var(--offset);
+  bottom: var(--base);
+  transform: none;
+  width: min(500px,100vw - 2 * var(--offset));
+  max-height: calc(100vh - var(--base) - 64px);
+  padding: 6px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: 0 2px 8px #030609;
+}
+.briefChannel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 650 15px/1.3 var(--font);
+  color: var(--c-cyan);
+}
+.briefChannel b {
+  font: 600 19px/1 var(--disp);
+  letter-spacing: .04em;
+}
+#deck #prompt .missionBrief h2 {
+  margin: 12px 0 10px;
+  color: var(--k-bone);
+  font-size: clamp(23px,2.65vw,38px);
+  letter-spacing: -.04em;
+  line-height: 1.22;
+  word-break: keep-all;
+}
+#prompt .missionBrief p {
+  color: #edece6;
+  margin: 0;
+  font-size: clamp(15px,1.35vw,18px);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+#prompt .briefActions {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px,1.5vw,24px);
+  margin-top: 24px;
+}
+#deck #prompt .briefActions button {
+  width: auto;
+  margin: 0;
+  min-height: 46px;
+  padding: 0 22px;
+  background: var(--accent);
+  font: 700 17px/1.3 var(--font);
+  word-break: keep-all;
+}
+#deck #prompt .briefActions button:hover { filter: brightness(1.1) }
+#deck #prompt .briefActions button:active { filter: brightness(.9) }
+#deck #prompt .briefActions #practice {
+  padding: 0 8px;
+  background: none;
+  color: #e1e4e5;
+  font-size: 14px;
+  font-weight: 550;
+  text-shadow: inherit;
+  text-underline-offset: 5px;
+}
+#deck #prompt .briefActions #practice:is(:hover,:focus-visible) {
+  text-decoration: underline;
+}
+.briefActions kbd {
+  margin-left: 24px;
+  padding: 2px 6px;
+  font: 650 12px/1 var(--font);
+  border: 1px solid #24150a70;
+  border-radius: 5px;
+  vertical-align: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .briefChannel path:first-child {
+    stroke-dasharray: 1;
+    animation: briefSignal .9s ease-out;
+  }
+  @keyframes briefSignal { from { stroke-dashoffset: 1 } }
+}
+@media (pointer: coarse), (max-width: 410px) {
+  .briefActions kbd { display: none }
+}
+@media (max-height: 500px), (max-width: 580px) {
+  #deck #prompt:has(> .missionBrief) { --base: max(4vh,env(safe-area-inset-bottom)) }
+  #deck #prompt .missionBrief h2 { margin: 7px 0 }
+  #prompt .briefActions { margin-top: 12px }
+}

@@ -1,0 +1,85 @@
+/* Pause and settings share the ground HUD's window and livery. */
+.overlay:has(> .sessionWindow) { background:#060b13a1; backdrop-filter:blur(2.5px) }
+.panel.sessionWindow {
+  --inset:clamp(14px,4vw,22px);
+  --row:clamp(40px,6.7vh,50px);
+  width:min(400px,calc(100vw - 24px));
+  max-height:calc(100vh - 24px);
+  border-color:#ffffff2e; word-break:keep-all;
+}
+.panel.sessionWindow .ph { flex:none; padding:16px var(--inset); border-color:#ffffff1c }
+.panel.sessionWindow .pb { display:block; padding:14px var(--inset) 17px }
+.sessionWindow .ph .x { background:#0f151b; color:#e0e5e8; border-color:#ffffff40 }
+.panel.sessionWindow :focus-visible { outline:2px solid #ffdaa9; outline-offset:2px }
+
+.pauseActions { display:grid; gap:2px }
+.pauseActions .tbtn {
+  display:flex; align-items:center; gap:15px; min-height:var(--row);
+  font:600 17px/1.25 var(--font); padding:6px 14px;
+  border-radius:var(--action-corner); color:#f2f5f7;
+}
+.pauseActions .ic { color:#b9c8d3; width:21px; height:21px }
+.pauseActions .resume { margin-bottom:5px }
+.pauseActions .resume .ic { fill:currentColor }
+.pauseActions .tbtn:hover { background:#364651 }
+.pauseActions .tbtn:hover .ic { color:var(--k-amber) }
+.pauseActions .tbtn:focus { background:var(--k-amber); color:#24180e; font-weight:700 }
+.pauseActions .tbtn:focus:hover { background:#ffbe81 }
+.pauseActions .tbtn:focus .ic { color:inherit }
+.sessionWindow .pauseActions .tbtn:focus-visible { outline-color:transparent }
+.pauseActions hr,.pauseActions footer { margin:5px 0; border:none; border-top:1px solid #ffffff24 }
+.pauseActions footer {
+  margin-bottom:0; display:grid; padding:14px 3px 0;
+  color:#c6d1db; font:500 14px/1.35 var(--font); font-variant-numeric:tabular-nums;
+}
+.pauseActions footer>div:first-child { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap }
+.pauseActions footer span { margin-left:auto }
+.pauseActions footer b { color:var(--k-bone) }
+.pauseNotice:not(:empty) { margin-top:5px }
+.pauseNotice { color:var(--k-amber); line-height:19px }
+.pauseNotice.ok { color:#a6efcd }
+
+.panel.settingsWindow { width:min(508px,calc(100vw - 24px)) }
+.settingsWindow .pb .gameSettings { width:100%; display:grid; gap:0 }
+.settingsWindow .gameSettings .statline {
+  padding:4px 0; min-height:var(--row); color:#f1f4f6; border-color:#ffffff17;
+  font:600 16px/1.3 var(--font);
+}
+.settingsWindow .gameSettings .settingRange {
+  display:grid; grid-template-columns:6em minmax(0,1fr) 52px; gap:12px;
+}
+.settingsWindow .settingRange b { text-align:right; font:600 21px/1.1 var(--disp); color:#ffd09f }
+.settingsWindow .settingRange input[type=range] {
+  width:100%; min-width:0; height:32px; margin:0; border-radius:8px;
+  --track:linear-gradient(to right,var(--k-amber) var(--fill),#50606d var(--fill));
+}
+.settingsWindow .settingRange input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:5px; background:var(--track) }
+.settingsWindow .settingRange input[type=range]::-moz-range-track { height:6px; border-radius:5px; background:var(--track) }
+.settingsWindow .settingRange input[type=range]::-webkit-slider-thumb { width:14px; height:22px; margin-top:-8px; border:2px solid #182027; background:#ffd096 }
+.settingsWindow .settingRange input[type=range]::-moz-range-thumb { width:12px; height:18px; border:2px solid #182027; background:#ffd096 }
+.settingsWindow .gameSettings .statline:has(select) { padding-top:12px; border:none }
+.settingsWindow .gameSettings select {
+  min-width:0; min-height:38px; color:#f0f6f9; border-color:#6b7983;
+  background:
+    linear-gradient(45deg,transparent 50%,#cad6df 50%) right 17px center / 5px 5px no-repeat,
+    linear-gradient(-45deg,transparent 50%,#cad6df 50%) right 12px center / 5px 5px no-repeat,#111920;
+}
+.settingsWindow .gameSettings select:hover { border-color:var(--k-amber) }
+.settingsWindow .qualityInfo { padding:5px 0 14px; color:#bfccd5; line-height:1.4 }
+.settingsWindow .qualityInfo strong { font-size:16px }
+.settingsWindow .gameSettings .invertSetting { padding:7px 0; border-top:1px solid #ffffff17; border-bottom:none; cursor:pointer }
+.settingsWindow .invertSetting input[type=checkbox] { width:23px; height:23px; border-radius:6px; border:2px solid #93a6b4 }
+.settingsWindow .invertSetting input[type=checkbox]:checked { border-color:var(--k-amber) }
+.settingsWindow .gameSettings .btn { min-height:43px; margin-top:8px; background:#32404d; border-color:#546374; font-size:16px }
+.settingsWindow .gameSettings .btn:hover { background:#41505c; border-color:var(--k-amber) }
+@media(max-width:430px) {
+  .settingsWindow .gameSettings .statline { font-size:15px }
+  .settingsWindow .gameSettings .settingRange { grid-template-columns:5.4em minmax(0,1fr) 46px; gap:7px }
+  .settingsWindow .settingRange b { font-size:19px }
+}
+@media(max-height:600px) {
+  .panel.sessionWindow .ph { padding-block:9px }
+  .panel.sessionWindow .pb { padding-block:9px }
+  .pauseActions footer { padding-top:8px }
+  .settingsWindow .qualityInfo { padding-bottom:7px }
+}

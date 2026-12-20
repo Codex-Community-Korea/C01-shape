@@ -1,0 +1,27 @@
+.tabs:has(> .fieldGarden) { align-items:center }
+.fieldGarden {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:4px 16px;
+  max-width:100%; margin-left:auto; padding:5px 8px 5px 12px; border-radius:var(--card-corner);
+  color:var(--k-mute); background:#95db9c0e; font-size:14px; word-break:keep-all;
+}
+.fieldGarden b { display:flex; align-items:center; gap:6px; color:#b7dfa5; font-size:16px }
+.fieldGarden strong { color:var(--k-bone) }
+.gardenStock { display:flex; flex-wrap:wrap; gap:2px 12px; margin-top:2px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.gardenStock .short { color:var(--k-coral) }
+.fieldGarden .btn { justify-self:end; border-color:#93bb8c99; color:#d2f6c6; background:#314536 }
+.fieldGarden .btn:is(:hover,:focus-visible) { color:white; border-color:#c9f6b9; background:#405c46 }
+@media (max-width:960px) { .fieldGarden { width:100% } }
+@media (max-width:540px) {
+  .fieldGarden { grid-template-columns:auto 1fr; padding:5px 8px; column-gap:6px }
+  .fieldGarden #gardenInfo { grid-column:1/-1; grid-row:2 }
+  .fieldGarden .btn { white-space:normal; padding:6px 8px }
+}
+@media (max-width:400px) {
+  .panel .tabs:has(> .fieldGarden) .tab { font-size:14px; padding:8px 9px }
+  .panel .fieldGarden :is(b,.btn), .fieldGarden { font-size:13px }
+}
+@media (max-height:480px) {
+  .panel:has(.fieldGarden) { max-height:96vh }
+  .panel:has(.fieldGarden) .pb { padding:8px 14px }
+  .col:has(> .tabs .fieldGarden) { min-height:max-content }
+}

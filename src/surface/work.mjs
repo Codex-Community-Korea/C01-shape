@@ -16,6 +16,22 @@ export function bill(id,e,names=labels){
   return Object.entries(items??{}).map(([k,n])=>(names[k]??labels[k])+' '+(e?(e.bag[k]??0)+'/':'')+n).join(' · ')
 }
 const byId=new Map(deposits.map(item=>[item.id,item]))
+// Mine a single exposed layer. The surface model has metre positions rather
+// than unit voxels, so map the nearest vein to each neighbouring drill cell.
+export const drillSpacing=1.8
+export function drillPattern(center,candidates){
+  const cells=new Map()
+  for(const item of candidates){
+    if((item.depth??0)!==(center.depth??0))continue
+    const x=delta(item.x-center.x)/drillSpacing,z=delta(item.z-center.z)/drillSpacing
+    if(Math.abs(x)>=1.5||Math.abs(z)>=1.5)continue
+    const col=Math.round(x),row=Math.round(z),key=3*row+col
+    if(!key)continue
+    const error=(x-col)**2+(z-row)**2
+    if(!cells.has(key)||error<cells.get(key).error)cells.set(key,{item,error})
+  }
+  return [center,...Array.from(cells.values(),cell=>cell.item)]
+}
 function describe(item,d){
   const depth=item.depth?' · 지하 '+item.depth+' m':''
   return {...item,d,near:d<=reach,label:labels[item.kind]+depth}
@@ -55,6 +71,38 @@ export function createWork({radio,toast}){
     const node=byId.get(id)
     return !!node&&(!node.depth||drillReady(economy))&&!economy.depleted.includes(id)
   }
+  const wide=()=>drillReady(economy)&&economy.drillWide
+  function preview(id){
+    if(!canMine(id))return []
+    const center=byId.get(id)
+    if(!wide())return [center]
+    const spent=new Set(economy.depleted)
+    return drillPattern(center,deposits.filter(r=>!spent.has(r.id)))
+  }
+  function harvest(id){
+    const veins=preview(id)
+    if(veins.length<=1)return collect(economy,id)
+    // Don't partially consume the seam if any count fails validation.
+    const next={...economy,bag:{...economy.bag},depleted:[...economy.depleted]}
+    const loot=new Map()
+    for(const item of veins){
+      const result=collect(next,item.id)
+      if(!result.ok)return result
+      loot.set(item.kind,(loot.get(item.kind)??0)+1)
+    }
+    Object.assign(economy.bag,next.bag)
+    economy.depleted.push(...veins.map(node=>node.id))
+    return {ok:true,message:Array.from(loot,([kind,n])=>labels[kind]+' +'+n).join(' · ')}
+  }
+  function toggleDrill(){
+    if(!drillReady(economy)){toast('부품을 두 번 장착하면 드릴 Mk.III가 열립니다.');return false}
+    cancel()
+    economy.drillWide=!wide()
+    if(lastBoard)focus(lastBoard)
+    radio.play('select')
+    toast(wide()?'드릴 Mk.III · 같은 깊이 3×3':'드릴 Mk.III · 한 칸')
+    return true
+  }
   function aim(id,held=false){
     aimed=canMine(id)?byId.get(id):null
     holding=!!aimed&&held
@@ -67,6 +115,7 @@ export function createWork({radio,toast}){
   }
   function reset(saved){
     economy=saved?restoreEquipment(saved):createEconomy()
+    economy.drillWide??=true
     lastBoard=target=tracking=null
     cancel()
   }
@@ -77,6 +126,10 @@ export function createWork({radio,toast}){
     const item=job&&!job.mouse?byId.get(job.id):aimed
     target=item&&canMine(item.id)?describe(item,distance(board.pilot,item)):
       chooseTarget(economy,board.pilot,board.ramp.end,tracking)
+    if(target.kind&&wide()){
+      target.area=preview(target.id).map(r=>r.id)
+      if(target.area.length>1)target.label+=' · '+target.area.length+'곳'
+    }
     return target
   }
   function result(res,sound){
@@ -102,6 +155,7 @@ export function createWork({radio,toast}){
   function step(board,input,dt){
     if(board.phase!=='walking'){cancel();return false}
     const p=board.pilot
+    if(input.pressed.has('KeyC')&&toggleDrill())return false
     focus(board)
     if(job&&(!p.grounded||p.speed>.05||!target.near||target.id!==job.id))job=null
     if(target.id==='construct'){job=null;return false}
@@ -126,12 +180,13 @@ export function createWork({radio,toast}){
     p.heading=Math.atan2(delta(target.x-p.x),delta(p.z-target.z))
     job.progress+=dt/(job.repairing?1.45:.66+.2*(target.depth??0))
     if(job.progress<1)return false
-    const done=job.repairing?result(repair(economy),'repair'):result(collect(economy,job.id),'mine')
+    const done=job.repairing?result(repair(economy),'repair'):result(harvest(job.id),'mine')
     cancel()
     focus(board)
     return done
   }
   reset()
-  return {reset,focus,step,install,cancel,track,aim,canMine,
+  return {reset,focus,step,install,cancel,track,aim,canMine,preview,toggleDrill,
+    get wide(){return wide()},
     get economy(){return economy},get target(){return target},get job(){return job},get tracking(){return tracking}}
 }

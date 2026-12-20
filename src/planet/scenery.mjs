@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createHabitats} from './habitats/index.mjs'
 import { SIZE, random, delta } from './terrain.mjs'
 
 const skyVertex = `
@@ -97,7 +98,7 @@ export function createScenery(scene, ground) {
       mesh.setMatrixAt(i,matrix.matrix)
       mesh.setColorAt(i,color.set(tint))
     })
-    tile.add(mesh)
+    return mesh
   }
   const rocks=[], crystals=[]
   for(let i=0;i<7900;i++) {
@@ -114,14 +115,45 @@ export function createScenery(scene, ground) {
       crystals.push([u,ground.height(u,v)+h*.34,v,h*.23,h,h*.23,rng()*6,['#a590ee','#7575cf','#efc7ff'][j%3]])
     }
   }
-  scatter(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),rocks)
-  scatter(new T.ConeGeometry(1,1,5),new T.MeshStandardMaterial({flatShading:true,roughness:.21,emissive:0x261052}),crystals)
+  // One wrapped rock batch across all tiles. Keep the original seed, pad sizes
+  // and silhouettes nearby, and skip subpixel stones well beyond the player.
+  const rubble=scatter(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),rocks)
+  rubble.name='nearby-rocks'
+  rubble.castShadow=rubble.receiveShadow=true
+  rubble.frustumCulled=false
+  const poses=rubble.instanceMatrix.array.slice(),colors=rubble.instanceColor.array.slice()
+  let lastX=Infinity,lastZ=Infinity
+  function updateRocks(x,z){
+    if((x-lastX)**2+(z-lastZ)**2<16)return
+    lastX=x;lastZ=z
+    const dst=rubble.instanceMatrix.array,rgb=rubble.instanceColor.array
+    let count=0
+    for(let i=0;i<rocks.length;i++){
+      const dx=delta(rocks[i][0]-x),dz=delta(rocks[i][2]-z)
+      const reach=Math.min(110,43+rocks[i][3]*111)
+      if(dx*dx+dz*dz>reach*reach)continue
+      for(let j=0;j<16;j++)dst[count*16+j]=poses[i*16+j]
+      dst[count*16+12]=x+dx
+      dst[count*16+14]=z+dz
+      for(let j=0;j<3;j++)rgb[count*3+j]=colors[i*3+j]
+      count++
+    }
+    rubble.count=count
+    for(const a of [rubble.instanceMatrix,rubble.instanceColor]){
+      a.clearUpdateRanges()
+      a.addUpdateRange(0,count*a.itemSize)
+      a.needsUpdate=true
+    }
+  }
+  tile.add(scatter(new T.ConeGeometry(1,1,5),new T.MeshStandardMaterial({flatShading:true,roughness:.21,emissive:0x261052}),crystals))
   tile.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
   const tiles=[tile,tile.clone(),tile.clone(),tile.clone()]
-  root.add(...tiles)
+  root.add(...tiles,rubble)
   const tint = (out,a,b,t)=>out.set(a).lerp(color.set(b),t)
-  function update(camera,hour,density=.016) {
+  const habitats=createHabitats(scene,ground)
+  function update(camera,hour,density=.016,player,time=hour*60) {
     const {x,z}=camera.position
+    updateRocks(x,z)
     const cx=x+delta(SIZE/2-x)-SIZE/2, cz=z+delta(SIZE/2-z)-SIZE/2
     const dx=x-cx<SIZE/2?-SIZE:SIZE, dz=z-cz<SIZE/2?-SIZE:SIZE
     tiles.forEach((t,k)=>{
@@ -144,8 +176,10 @@ export function createScenery(scene, ground) {
     tint(uniforms.zenith.value,0x080e2a,0x486397,day)
     fog.color.copy(horizon).lerp(color.set(0x925187),.27*day)
     fog.density=density
+    habitats.update(camera,player,time,{day,horizon,zenith:uniforms.zenith.value,fill,fog})
   }
   return {update, dispose(){
+    habitats.dispose()
     scene.remove(root,sky,key,key.target,fill)
     key.shadow.dispose()
     if(scene.fog===fog) scene.fog=previousFog

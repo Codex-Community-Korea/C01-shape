@@ -44,9 +44,9 @@ function strata(sides,profile,wear,fold,phase) {
     const slip=fold*(.64*Math.cos(a+phase)+.36*Math.sin(3*a-phase))
     return [r*Math.sin(a),slip,r*Math.cos(a)]
   })
-  function vertex(p,c){
+  function vertex(p,c,light=1){
     points.push(...p)
-    colours.push(c.r,c.g,c.b)
+    colours.push(c.r*light,c.g*light,c.b*light)
   }
   let prev
   for(const [y,r,low,high=low] of profile){
@@ -56,9 +56,8 @@ function strata(sides,profile,wear,fold,phase) {
       const j=(i+1)%sides
       if(prev){
         const light=.93+.15*Math.sin(2.4*i+phase)
-        const a=base.clone().multiplyScalar(light), b=top.clone().multiplyScalar(light)
-        vertex(prev[i],a); vertex(prev[j],a); vertex(ring[j],b)
-        vertex(prev[i],a); vertex(ring[j],b); vertex(ring[i],b)
+        vertex(prev[i],base,light); vertex(prev[j],base,light); vertex(ring[j],top,light)
+        vertex(prev[i],base,light); vertex(ring[j],top,light); vertex(ring[i],top,light)
       }
       if(!prev || y===1){
         vertex([0,y,0],top)
@@ -190,6 +189,7 @@ function glacier({cut}){
   ]
   for(const [x,z,w,h,d,a,lean] of [
     [-.135,-.05,.146,.884,.326,.26,.32],[.094,-.087,.156,.719,.346,-.19,-.43],
+    [0,-.06,.167,.564,.192,.41,-.04],
     [.26,.044,.116,.498,.289,.33,-.68],[-.226,.169,.116,.413,.215,-.53,.74],
     [-.036,.22,.234,.502,.125,-.34,.16],[.202,.245,.188,.281,.119,.4,-.29],
     [.013,-.32,.234,.369,.16,.32,.31]
@@ -451,7 +451,7 @@ export function createOutpost(scene,ground,resources) {
   const marker = attach(root,use('ring',()=>new T.TorusGeometry(.765,.013,5,48,tau*.89)),
     use('light',()=>new T.MeshBasicMaterial({color:0x9cfff3})))
   marker.visible=marker.castShadow=marker.receiveShadow=false
-  let active=new Set(), depleted=null
+  let spent=null, depleted=null
   const sites=[]
   const kinds=new Set(['solar','hab','greenhouse'])
   function build({x,z,kind}){
@@ -505,22 +505,25 @@ export function createOutpost(scene,ground,resources) {
     }
   }
   function update(state,time,focusId){
-    // Keep snapshots of the actual values. A restore may replace the save with one
-    // containing the same number of buildings and completely different positions.
+    // A restore can exchange IDs without changing the length. Repack only
+    // the affected kinds, always from the original ground-aligned matrices.
     if(!depleted || depleted.length!==state.depleted.length || depleted.some((id,i)=>id!==state.depleted[i])){
       depleted=state.depleted.slice()
-      active=new Set(depleted)
+      const previous=spent
+      spent=new Set(depleted)
       for(const {items,mesh} of piles){
+        if(previous && items.every(p=>previous.has(p.id)===spent.has(p.id))) continue
         let count=0
-        for(const p of items)if(!active.has(p.id))mesh.setMatrixAt(count++,p.matrix)
+        for(const p of items)if(!spent.has(p.id))mesh.setMatrixAt(count++,p.matrix)
         mesh.count=count
         mesh.visible=count>0
         mesh.instanceMatrix.needsUpdate=true
         mesh.computeBoundingSphere()
+        if(mesh.boundingBox) mesh.computeBoundingBox()
       }
     }
     const p=byId.get(focusId)
-    marker.visible=!!p&&!active.has(p.id)
+    marker.visible=!!p&&!spent.has(p.id)
     if(marker.visible){
       marker.position.set(p.x,p.y+.18+.035*Math.sin(time*3),p.z)
       marker.quaternion.copy(p.alignment)

@@ -34,7 +34,7 @@ export function maintenance(work,near){
     const hint=ready?(near?'장착':'기체 위치 추적'):work.tracking===id?'추적 중':'재료 추적'
     return button((ready&&near?'install-':'find-')+id,name,price+'<br><b>'+hint+'</b>')
   }
-  const tip=drill?'드릴 Mk.III · 심층 광맥을 채굴할 수 있습니다.':'드릴 Mk.III · 부품 장착 '+installations(e)+'/2회 후 심층 채굴이 열립니다.'
+  const tip=drill?'드릴 Mk.III · '+(work.wide?'심층 3×3':'심층 한 칸')+' · C 범위 전환':'드릴 Mk.III · 부품 장착 '+installations(e)+'/2회 후 심층 채굴이 열립니다.'
   dialog('KITE 01   /   SERVICE','기체 정비','<p class="service">'+tip+'</p>',
     (near?button('hangar','지구 귀환 준비','출격','primary'):'')+
     '<div class="service-parts">'+modules.map(action).join('')+'</div>'+button('close','돌아가기','Esc'),true)

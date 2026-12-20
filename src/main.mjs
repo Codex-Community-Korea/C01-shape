@@ -73,6 +73,8 @@ function enter(mode){
       return
     }
     if(voyage.hasFlight&&saved.stage==='return'){
+      // The result remains pending until the player chooses to return to Mars.
+      change('summary',world)
       render()
       open('result')
       return

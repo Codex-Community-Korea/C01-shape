@@ -221,7 +221,8 @@ export function createWorld({radio,tune,open,canvas}){
     text('telemetry',Math.round(p.x)+' E   /   '+Math.round(p.z)+' S   ·   '+p.speed.toFixed(1)+' m/s')
     const e=work.economy, node=work.target, tracking=work.tracking
     const rec=trip.survey.state.recording?'● REC　':''
-    text('missionNo',rec+(trip.riding?'ROVER   /   SURVEY':'MARS   /   SOL 01'))
+    const region=nature.state.range<=6.6?nature.state.source:null
+    text('missionNo',rec+(trip.riding?'ROVER':'MARS')+'   /   '+(region||(trip.riding?'SURVEY':'SOL 01')))
     if(trip.riding){
       const target=trip.next(p),range=distance(p,target)
       text('headline',target.name)
@@ -269,7 +270,14 @@ export function createWorld({radio,tune,open,canvas}){
   function render(time){
     const dt=Math.max(0,Math.min(.15,time-previousTime))
     previousTime=time
-    scenery.update(camera,hour,.016)
+    // Preserve the horizontal view on narrow screens during a walking approach.
+    const approach=boarding.phase==='walking'&&!trip.riding?1-smooth(clamp((nature.state.range-5.5)/4)):0
+    const zoom=1-approach*(1-Math.max(.49,clamp(camera.aspect/.94)))
+    if(camera.zoom!==zoom){
+      camera.zoom=zoom
+      camera.updateProjectionMatrix()
+    }
+    scenery.update(camera,hour,.016,boarding.pilot,time)
     fill.intensity=hour>18||hour<6?.72:.23
     kite.root.position.set(144,pad+height,144)
     kite.update({time,gear:1-clamp(height/12),repaired:height>6||work.economy.repaired,thrust:clamp(height*.1)})
@@ -300,7 +308,7 @@ export function createWorld({radio,tune,open,canvas}){
       posts:trip.survey.state.posts.length,charge:trip.charge,samples:trip.samples,carried:trip.cargo,speed:trip.speed,
       hour,height,x,y,z,grounded,canBoard,phase,heading:rig.heading,
       bag:work.economy.bag,repaired:work.economy.repaired,upgrades:work.economy.upgrades,
-      tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null,drill:drillReady(work.economy)?3:1,
+      tracking:work.tracking,target:work.target?.id,near:!!work.target?.near,job:work.job?.id??null,drill:drillReady(work.economy)?3:1,wide:work.wide,
       goal:work.target?.id==='construct'?base.plots[work.tracking]:work.target}
   }
   function checkpoint(stage='surface'){
@@ -329,7 +337,7 @@ export function createWorld({radio,tune,open,canvas}){
   }
   function stamp(){
     const e=work.economy
-    return [boarding.phase,e.depleted.length,e.repaired,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,e.upgrades.missile,
+    return [boarding.phase,e.depleted.length,e.repaired,e.drillWide,e.buildings.length,e.upgrades.engine,e.upgrades.gyro,e.upgrades.shield,e.upgrades.missile,
       nature.state.observedCount,trip.riding,trip.samples,trip.cargo,trip.survey.state.posts.length,work.tracking].join('/')
   }
   function recover(){

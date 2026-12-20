@@ -26,6 +26,7 @@ import { fieldGarden } from './field-garden.js';
 import { rallyCityDesign, rallySignalReady, inviteSettlers } from '../game/rally-colony.js';
 import { callsign, diagnosis, damageNames } from '../game/recovery.js';
 import { data as fleetArt } from '../orbit/binary.js';
+import { chapterPicker } from './chapter-select.js';
 import { CHAPTERS } from '../game/quests.js';
 import { MIN_POWER, REPAIR_COST, productionRate } from '../game/buildings.js';
 import { ENDINGS, ENDING_ORDER, endingsSeen, TANK_MIN_POWER } from '../game/fate.js';
@@ -1768,7 +1769,7 @@ export class UI {
       ...(hasSave?['마지막으로 저장한 화성 기지에서 재개합니다.　'+W+' × '+W+' m']:[]),
       '기체를 골라 화성으로 향합니다. 불시착하면 광물로 기체를 개조하세요.',
       '10개 항로에서 레이스, 자유 비행, 도킹을 연습합니다.',
-      '정착 캠페인을 시작하거나 원하는 챕터를 체험합니다.'
+      '챕터별로 화성을 탐험하거나 자원 무제한으로 지형을 바꾸고 기지를 지어 보세요.'
     ];
     const hint=t.querySelector('.modeHint');
     const highlight=i=>{
@@ -1785,13 +1786,6 @@ export class UI {
     menu.firstElementChild.focus({preventScroll:true});
   }
   chapterSelect(cb) {
-    const b = h('div', 'col');
-    const grid = h('div', ''); grid.id = 'chsel';
-    CHAPTERS.forEach((c, i) => {
-      const e = h('button', 'tbtn', `<span style="font-family:var(--disp);font-size:12px;color:#ff9a4a;letter-spacing:3px">CHAPTER ${i + 1}</span><br>${c.name}<small>${c.sub}</small>`);
-      e.onclick = () => { this.closeAll(false); cb('chapter', i); };
-      grid.appendChild(e);
-    });
     const classic=h('button','btn big','정착 캠페인');
     classic.onclick=()=>{
       if(G.save.has({newCampaign:true}) && !classic.dataset.sure){
@@ -1799,11 +1793,11 @@ export class UI {
       }
       this.closeAll(false);cb('classic');
     };
-    b.appendChild(classic);
-    b.appendChild(h('div','hint','기지를 세우고 화성의 대기를 바꾼 뒤 지구로 돌아갑니다. 진행 상황은 자동 저장됩니다.'));
-    b.appendChild(grid);
-    b.appendChild(h('div', 'hint', '완성된 기지에서 우주비행사로 바로 이어서 플레이합니다. WASD 이동 · 마우스 시점 · Esc 일시정지. 시연 중에는 기존 저장이 유지됩니다.'));
-    this.open('chsel', this.panel('챕터 선택', b));
+    const body = chapterPicker(CHAPTERS, this.journeyStages(), i => {
+      this.closeAll(false);
+      cb('chapter', i);
+    }, classic);
+    this.open('chsel', this.panel('챕터 선택', body, 'chapterWindow'));
   }
   hideTitle() { if (this.titleEl) { this.titleEl.inert=true;this.titleEl.style.pointerEvents='none';this.titleEl.style.transition = 'opacity 1s'; this.titleEl.style.opacity = 0; setTimeout(() => this.titleEl && this.titleEl.remove(), 1000); } }
   ending(kind = 'escape') {

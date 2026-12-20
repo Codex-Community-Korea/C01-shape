@@ -8,6 +8,7 @@ import { ships } from '../orbit/ships.js';
 import { SHIP_FUEL, ITEMS, BUILDINGS } from '../data/content.js';
 import { MODULES } from '../orbit/breakout.mjs';
 import { Rally } from './rally.js';
+import { validFarm } from './farming.js';
 import { CHAPTERS } from './quests.js';
 import { planet, planetKey, DEFAULT_WIDTH } from '../core/world-size.js';
 import { underWater, waterDepth } from './immersion.js';
@@ -82,7 +83,7 @@ function canResume(d) {
   if (!finite(d, ['t','dayTime'])) return false;
   if (!finite(d.player, ['x','y','z','yaw','hp','o2']) || !Array.isArray(d.flags)) return false;
   if (!position(d.player.x,d.player.y,d.player.z)) return false;
-  if (!validClimate(d)) return false;
+  if (!validFarm(d.farm) || !validClimate(d)) return false;
   if (!Array.isArray(d.buildings?.list) || !d.buildings.list.every(validBuilding)) return false;
   if (!validComet(d)) return false;
   if (!counts(d.inv?.items) || (d.inv.collected != null && !counts(d.inv.collected))) return false;
@@ -180,7 +181,7 @@ export const Save = {
       const d = {
         ...(planet.pioneer ? {survey:G.routeAtlas?.survey?.serialize() ?? G.surveySave} : {}),
         ...encodeTerrain(G.world.edits), hasPass:G.world.hasPass, flight: G.flight, t: G.t, dayTime: G.dayTime, flags: [...G.flags], stats: G.stats,
-        trees:saveTrees(G.world),
+        trees:saveTrees(G.world), farm:G.buildings.farm?.save(),
         weather: G.events?.serializeWeather?.(),
         comet: G.events?.serializeComet?.(),
         rally:G.rally?.serialize(), expedition:G.expedition?.serialize(), inv: G.inv.serialize(),
@@ -215,6 +216,7 @@ export const Save = {
   },
   // apply everything else; called once systems exist
   applyGame(d) {
+    if (!validFarm(d.farm)) throw new Error('Invalid saved farm');
     if (!validClimate(d)) throw new Error('Invalid saved climate');
     if (!d.buildings.list.every(validBuilding)) throw new Error('Invalid saved building');
     if (!validComet(d)) throw new Error('Invalid saved comet');
@@ -232,6 +234,7 @@ export const Save = {
           Number.isSafeInteger(drop.n) && drop.n>0) G.inv.add(drop.item,drop.n,{silent:true});
     }
     G.terraform.load(d.terra);
+    G.buildings.farm?.load(d.farm);
     G.events?.loadWeather?.(d.weather);
     if (G.play) G.play.load(d.play);
     if (G.fate) G.fate.load(d.fate);

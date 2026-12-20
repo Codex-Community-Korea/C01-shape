@@ -174,7 +174,8 @@ function toolbar() {
     <button data-replay title="다시 시작 (Shift + ₩)" aria-label="다시 시작">↻ <span>다시</span></button>
     <button data-resources aria-label="자원 무제한">자원 <b></b></button>
     <button data-film aria-label="촬영 모드" title="화면 표시 숨기기 · F8 또는 ₩로 복원">촬영 <kbd>F8</kbd></button>
-    <button data-exit aria-label="테스트 종료" title="테스트 종료 · 첫 화면으로">종료</button>`;
+    <button data-exit aria-label="테스트 종료" title="테스트 종료 · 첫 화면으로">종료</button>
+    <button data-flight-tools aria-haspopup="dialog" aria-expanded="false" aria-label="테스트 도구"><em>TEST</em>⌄</button>`;
   document.body.append(bar);
   return bar;
 }
@@ -259,7 +260,36 @@ export function installTestDeck(initial, placeWreck) {
   let current = initial, free = initial ? G.unlimitedResources : false;
   let film = initial ? G.filmMode : false;
   let dialog, bar, busy = false, restoreLock = false;
+  let flightTools;
   if (initial) G.input.allowKeys = () => !busy && !dialog?.open && !G.paused && !document.hidden;
+
+  // Reuse the live controls and their handlers. A modal keeps outside taps
+  // off the stick and pause controls in the flight shadow tree.
+  function openFlightTools(toggle) {
+    if (!flightTools) {
+      flightTools = document.createElement('dialog');
+      flightTools.id = 'testFlightTools';
+      flightTools.setAttribute('aria-label', '테스트 도구');
+      flightTools.innerHTML = '<button data-fold>닫기</button>';
+      bar.append(flightTools);
+      flightTools.oncancel = e => { e.preventDefault(); closeFlightTools(); };
+      flightTools.onclick = e => {
+        if (e.target === flightTools || e.target.closest('button')) closeFlightTools();
+      };
+      matchMedia('(max-width:720px)').addEventListener('change', closeFlightTools);
+    }
+    flightTools.prepend(...bar.querySelectorAll(':scope > button:not([data-flight-tools])'));
+    toggle.setAttribute('aria-expanded', 'true');
+    flightTools.showModal();
+  }
+  function closeFlightTools() {
+    if (!flightTools?.open) return;
+    flightTools.close();
+    bar.prepend(...flightTools.querySelectorAll('button:not([data-fold])'));
+    const toggle = bar.querySelector('[data-flight-tools]');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.focus({preventScroll:true});
+  }
 
   function sync() {
     for (const root of [dialog, bar]) {
@@ -380,6 +410,7 @@ export function installTestDeck(initial, placeWreck) {
   }
   function bind(root) {
     root.addEventListener('keydown', e => {
+      if (e.target.matches('[data-flight-tools]') && !['Enter','NumpadEnter','Space'].includes(e.code)) return;
       e.stopPropagation();
       if (root === dialog) navigatePicker(root, e);
     });
@@ -388,6 +419,7 @@ export function installTestDeck(initial, placeWreck) {
       if (!button) return;
       if (root === bar && event.detail) button.blur();
       const data = button.dataset;
+      if ('flightTools' in data) return openFlightTools(button);
       if ('change' in data) open();
       if ('resources' in data) toggleResources();
       if ('film' in data) toggleFilm();
@@ -461,11 +493,12 @@ export function installTestDeck(initial, placeWreck) {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat || busy || G.mode === 'loading' || G.mode === 'landing') return;
+    closeFlightTools();
     if (camera) toggleFilm();
     else if (e.shiftKey && current) run(current);
     else if (film && current && !dialog?.open) toggleFilm();
     else if (dialog?.open) close();
     else open();
   }, true);
-  return { open, exit, renderFilm, replay: () => current && run(current), start: () => run(initial), get paused() { return busy || !!dialog?.open; } };
+  return { open, exit, renderFilm, replay: () => current && run(current), start: () => run(initial), get paused() { return busy || !!dialog?.open || !!flightTools?.open; } };
 }

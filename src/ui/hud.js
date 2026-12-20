@@ -2,6 +2,7 @@ import { hasSlot } from '../campaign/slots.mjs';
 import { updateCometGuide } from './comet-guide.js';
 import { MenuNavigation } from './menu-navigation.js';
 import { fieldControls, touchObjective, touchPrompt } from './field-controls.js';
+import { walkingFarm } from './field-actions.js';
 import { brief } from '../game/fieldwork.js';
 import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
@@ -151,7 +152,13 @@ export class UI {
     this.floatLayer = h('div', ''); r.appendChild(this.floatLayer);
     this.alertEl = h('div', 'alert hidden'); r.appendChild(this.alertEl);
     this.cineEl = h('div', 'cinetext hidden'); r.appendChild(this.cineEl);
-    this.skipEl = h('div', 'skip hidden', 'SPACE · 건너뛰기'); r.appendChild(this.skipEl);
+    this.skipEl = h('button', 'skip hidden', '<kbd>Space</kbd>건너뛰기');
+    this.skipEl.type = 'button';
+    this.skipEl.setAttribute('aria-label','건너뛰기');
+    this.skipEl.onclick = () => {
+      if (this.canSkip()) G.cine.skip();
+    };
+    r.appendChild(this.skipEl);
     this.ctp = h('div', 'clicktoplay hidden', '클릭해서 조종 시작'); r.appendChild(this.ctp);
     this.overlay = null;
     // hotbar slots
@@ -201,7 +208,16 @@ export class UI {
     this.dialog.style.visibility = on ? 'visible' : 'hidden';
   }
 
+  canSkip() {
+    const scene = G.cine?.cur;
+    return !G.menu && !G.testDeck?.paused && (
+      (G.mode === 'cinematic' && scene?.endTime > scene?.t) ||
+      (G.mode === 'ending' && scene?.kind === 'ending' && scene.t > 4 && scene.t < 22)
+    );
+  }
+
   update(dt) {
+    this.skipEl.classList.toggle('hidden', !this.canSkip());
     const P = G.player; if (!P) return;
     const q = this.q;
     // vitals
@@ -409,15 +425,20 @@ export class UI {
       const warning = powerWarning(hab, p);
       const battery=p.cap ? chargeText(p.stored/p.cap*100)+'%' : '';
       const people=(has('ch4') || G.entities.colonists.length) ? G.entities.colonists.length+' / '+G.buildings.housing() : '';
-      const buildings=G.buildings.list.length-1, shards=G.play?.count||0;
+      const buildings=G.buildings.list.length-(G.buildings.get('wreck')?1:0), shards=G.play?.count||0;
+      const farm=G.buildings.farm;
+      const beds=farm?.plots.length;
+      const water=beds ? G.inv.count('water') : 0;
+      const tending=beds ? farm.plots.reduce((n,b)=>n+(b.auto?1:0),0) : 0;
       // Compare the displayed values before constructing inline SVG strings.
-      const summary=`${power}|${warning}|${battery}|${people}|${buildings}|${shards}|${tankRisk}`;
+      const summary=`${power}|${warning}|${battery}|${people}|${buildings}|${shards}|${tankRisk}|${beds}|${tending}|${water}`;
       if(this.colonyPanel!==summary){
         this.colonyPanel=summary;
         col.innerHTML=`<span>${IC.power} ${power}${warning?` <b style="color:#ff9aa6">${warning}</b>`:''}</span>`+
           (battery?`<span>${IC.battery} ${battery}</span>`:'')+
           (people?`<span>${IC.people} ${people}</span>`:'')+
           `<span>${IC.build} ${buildings}</span>`+(shards?`<span>${IC.shard} ${shards} / 20</span>`:'')+
+          (beds?`<span style="color:#7cdfff">물 ${water}</span><span style="color:#bcf79a">자동 재배 ${tending}/${beds}</span>`:'')+
           (tankRisk?`<div style="flex-basis:100%;word-break:keep-all"><b style="color:#ff9aa6">거주 모듈 폭발까지 <time></time>초</b><br>발전량 ${p.cons*TANK_MIN_POWER} 이상(B) 또는 정제기 철거(F)</div>`:'');
         this.tankClock=tankRisk ? col.querySelector('time') : null;
       }
@@ -516,6 +537,7 @@ export class UI {
       else if (!rover.nearby && canLaunchBoard(P,G.water.level) && (!ptxt || P.swimming))
         ptxt = '<b>R</b>수상 보드　<b>Space</b>수면으로　<b>Z</b>잠수';
     }
+    if(interactive && walkingFarm()?.enabled) ptxt=G.buildings.farm.prompt;
     if (interactive && G.wildlife?.warning) ptxt = G.wildlife.warning;
     pr.classList.toggle('hidden', !ptxt);
     if (ptxt && (pr.dataset.hint !== ptxt || this.promptTouch !== G.input.touchMode)) {
@@ -640,7 +662,6 @@ export class UI {
       e.classList.remove('hidden'); e.style.opacity = 0; e.innerHTML = `<div class="t">${t}</div><div class="s">${s || ''}</div>`;
       this.captionFrame=requestAnimationFrame(() => (e.style.opacity = 1));
     }, delay * 1000);
-    this.skipEl.classList.toggle('hidden', !(G.mode === 'cinematic' || G.mode === 'ending'));
   }
   bigCount(n) { const e = h('div', 'bigcount', n); this.root.appendChild(e); setTimeout(() => e.remove(), 1000); }
   chapterCard(n, name, sub) {
@@ -1469,6 +1490,9 @@ export class UI {
       ...(labKey?[[labKey.slice(3),'시연 무기 장착 / 전환']]:[]),
       ...(G.noSave && G.quests?.chapter?.key==='blue_mars'
         ? [['Enter','기후 코어 가동'],['.','자동 도로 포장 켜기 / 끄기']] : []),
+      ...(G.input.touchMode ? [['더보기 → 농사 시작','작물 변경 · 심기 · 물 주기 · 수확'],['더보기 → 재배대 회수','가리킨 재배대와 작물 제거']] : []),
+      ['쉼표 (,)','농사 시작 / 종료'],['빗금 (/)','감자 · 토마토 · 옥수수 선택'],
+      ['농사 중 F','심기 · 물 주기 · 수확'],['농사 중 Shift+F','재배대와 작물 회수'],
       ['F','수리 · 장착 · 시설 이용'],['E','루미 · 제작과 가방'],['B','건설 / 배치 취소'],['R / 우클릭','건물 회전 / 배치 취소'],
       ['J',G.mode==='title'?'기체 개조 또는 캠페인 사진':G.rally?'광물 추적 / 개조':'캠페인 사진'],['Q / M','광물 스캔 / 지도'],['C','드릴 Mk.III · 한 칸 / 3×3'],['V','시점 전환'],
       ['H / F1','조작법'],['Esc','일시정지 / 이전 화면']

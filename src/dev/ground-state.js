@@ -32,7 +32,7 @@ function checkGround(G) {
 function boundary(G) {
   const r = G.rally, e = G.expedition, q = G.quests
   return JSON.stringify([
-    ...[G, G.player, G.inv, G.world, G.world.blocks, G.world.edits, G.world.trees, G.entities, G.camera, G.fate, G.play, r, e, G.routeAtlas, G.wildlife].map(identity),
+    ...[G, G.player, G.inv, G.world, G.world.blocks, G.world.edits, G.world.trees, G.entities, G.camera, G.fate, G.play, r, e, G.routeAtlas, G.wildlife, G.buildings?.farm].map(identity),
     G.buildings?.list.map(identity), G.entities?.crates?.map(identity),
     G.stats.startTime, G.stats.built, G.stats.deaths, G.stats.kills, G.stats.crafted, G.stats.pets,
     G.play?.got?.size, G.play?.cleared,
@@ -189,6 +189,7 @@ function restoreSurvey(G,state) {
 
 const fields = ('yaw pitch bodyYaw hp maxHp o2 maxO2 jet maxJet lowO2 inLS iframes checkResume ' +
   'camMode camDist camD camRise camDip camClose pivotY speed aimFace stepT footOff squash ' +
+  'boarding boardLean swimming submerged climbingOut diveTime airSource jetCeiling ' +
   'jumpT jumpBuf jumpHeld coyote jumps jetting boostTime labRecoveryUntil labO2Rate labWeaponIndex shootCd precise streak lastBreak tierWarn').split(' ')
 
 export function groundState(G) {
@@ -196,6 +197,7 @@ export function groundState(G) {
   const {player:p, camera, world:w, entities, inv} = G
   const log = journal(w,inv)
   const lens = camera.userData.sfLabLens
+  const climate = G.quests?.climate, farm = G.buildings?.farm
   const state = {
     boundary:boundary(G), t:G.t, dayTime:G.dayTime, stats:{...G.stats}, flags:[...G.flags],
     p:p.p.toArray(), v:p.v.toArray(), camPos:p.camPos.toArray(), grounded:p.body.grounded,
@@ -208,6 +210,11 @@ export function groundState(G) {
     // The campaign stores observations and the companion in flags. Only the
     // lab also needs the live animals' poses and timers at the start of a clip.
     wildlife:structuredClone(G.wildlife?.captureReplay?.()),
+    climate:climate && {time:climate.time,elapsed:climate.elapsed,paving:climate.paving,
+      meters:climate.meters,bloomed:climate.bloomed,last:climate.last && {...climate.last}},
+    // Copy the selection with the beds so a selected plot keeps its identity.
+    farm:farm && structuredClone({starter:farm.starter,plots:farm.plots,seed:farm.seed,
+      enabled:farm.enabled,target:farm.target}),
     pin:G.rally?.pin && {...G.rally.pin},
     inventory:structuredClone(inv.serialize()), survey:surveyView(G,log), scanCd:entities.scanCd,
     drops:entities.drops.map(({item,n,m,age,vx,vy,vz,bonus})=>({
@@ -241,6 +248,14 @@ export function restoreGround(G,state) {
   }
   // load() normalizes empty selected slots. A replay must keep the exact slot.
   Object.assign(inv,structuredClone(state.inventory))
+  if (state.farm) Object.assign(G.buildings.farm,structuredClone(state.farm))
+  const climate = G.quests?.climate
+  if (climate) {
+    // Chapter six creates its projection on the first simulation tick.
+    Object.assign(climate,structuredClone(state.climate) ??
+      {time:0,elapsed:Infinity,paving:false,meters:0,bloomed:false,last:null})
+    climate.paint(Math.min(1,Math.max(0,(climate.elapsed-1)/4)))
+  }
   for (const {m} of entities.drops) {
     entities.scene.remove(m)
     m.traverse(o=>o.material?.dispose())
@@ -260,6 +275,7 @@ export function restoreGround(G,state) {
   p.v.fromArray(state.v)
   p.camPos.fromArray(state.camPos)
   for (const k of fields) p[k] = state.player[k]
+  if (p.boardMesh) p.boardMesh.visible = !!p.boarding
   Object.assign(p.body,{grounded:state.grounded,gravity:state.gravity})
   Object.assign(p.mine,state.mine)
   p.region = fieldAt(p.p)

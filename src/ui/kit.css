@@ -501,7 +501,7 @@
 /* The classic inventory has nine permanent slots. Reserve the right column for
    the colony, and keep interaction and recipe hints beside the selected tool. */
 @media (568px <= width <= 960px) and (max-height:480px) {
-  #hud:not(.racing,.driving):has(#tf:not(.hidden) + #colony:not(.hidden)) {
+  #hud:not(.racing,.driving,.touchField):has(#tf:not(.hidden) + #colony:not(.hidden)) {
     --hint-base:calc(var(--edge) + 124px);
     #tf, #colony { padding:5px 7px; gap:3px 6px }
     #tf .tfrow { font-size:13px; gap:2px }

@@ -159,6 +159,7 @@ export class Player {
 
   resumeChapter() {
     this.respawn();
+    if(G.noSave && has('ch2')) G.buildings.farm?.preset(has('blue_mars')?6:has('ch4')?5:has('ch3')?4:3);
     // A wide view down the stepped avenue. Keep the normal safe spawn if
     // a generated prop occupies the overlook on a different world size.
     const hab=G.buildings.get('hab');
@@ -703,6 +704,12 @@ export class Player {
     const sel = inv.selected();
     // building ghost takes over the mouse
     if (G.buildings.ghost) { this.stopDrill(); G.buildings.updateGhost(dt, this); return; }
+    if (!this.swimming && !this.boarding && G.buildings.farm?.action(this,inp)) {
+      this.stopDrill();
+      this.face.visible=this.outline.visible=false;
+      terrainU.uTgt.value.w=0;
+      return;
+    }
     // scanner
     if (inp.hit('KeyQ')) G.entities.scan(this.p);
     // interact

@@ -49,11 +49,18 @@ test('low reflection probes retain all mip levels with fewer finite samples', ()
   for (const low of [true,false]) {
     const probe = new SurfaceProbe(low);
     assert.equal(probe.out.texture.mipmaps.length,probe.taps.length+1);
+    const original = probe.taps, version = probe.box.material.version;
+    assert.equal(probe.uniforms.sampleCount.value,low?12:48);
     for (const taps of probe.taps) {
-      assert.equal(taps.length,low?12:48);
       assert.equal(taps.length,probe.box.material.defines.TAPS);
       assert.ok(taps.every(v=>v.toArray().every(Number.isFinite)));
     }
+    probe.setLow(!low);
+    assert.equal(probe.uniforms.sampleCount.value,low?48:12);
+    assert.notEqual(probe.taps,original);
+    probe.setLow(low);
+    assert.equal(probe.taps,original);
+    assert.equal(probe.box.material.version,version);
     probe.dispose();
   }
 });

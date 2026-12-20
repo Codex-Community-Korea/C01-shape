@@ -54,7 +54,7 @@ function markEnemy(c,m,camera,W,H,special){
   const radius=H*.5*camera.projectionMatrix.elements[5]*m.rad/camera.position.distanceTo(m.pos)
   const r=clamp(radius+6,special?24:14,48)
   // raceHUD owns the special-weapon cue. The lead ring also covers a
-  // shared lock when raceHUD omits its K square.
+  // shared lock when raceHUD omits its lock square.
   if(!special){
    c.beginPath()
    for(const s of [-1,1]){
@@ -146,6 +146,63 @@ function meter(c,x,y,w,value,tone){
  c.fillStyle=tone;c.fillRect(x,y,w*clamp(value,0,1),4)
 }
 
+// A retry or a replay seek replaces the shot list. Never carry damage
+// trails across that boundary or advance them while the clock is stopped.
+const hullTrail=new WeakMap()
+function hull(c,g,x,y,w,small){
+ const hp=clamp(1-g.damage.hull,0,1)
+ const key=g.shots??g
+ let trail=hullTrail.get(key)
+ if(!trail||g.time<trail.time){
+  const hit=g.gun?.hitEvent
+  const loss=hit&&!hit.shield&&hit.at===g.lastStrike?hit.loss:0
+  trail={hp,from:min(1,hp+loss),at:g.lastStrike}
+  hullTrail.set(key,trail)
+ }
+ if(hp<trail.hp){
+  trail.from=trail.hp
+  trail.at=g.lastStrike
+ }else if(hp>trail.hp)trail.from=hp
+ trail.time=g.time;trail.hp=hp
+ const age=g.time-trail.at
+ const lost=max(0,trail.from-hp)*clamp((1.1-age)/.7,0,1)
+ const narrow=w<180
+ const compact=small||narrow
+ const height=compact?44:56
+ const tone=hp<=.35?'#ff6c65':hp<=.6?'#ffc361':'#68f5c3'
+ const pad=narrow?6:11
+ const track=w-2*pad
+ const barY=y+(compact?28:34),barH=compact?9:13
+ const rowY=y+(compact?15:18)
+ const shields=g.shields||0
+ const active=g.trial?.levels?.guard&&g.protection>0
+ const duration=active&&!narrow?'  '+(Math.ceil(g.protection*10)/10).toFixed(1)+'초':''
+ const badge=min(w*.48,active?114:86)
+ const badgeX=x+w-pad-badge
+ c.save()
+ panel(c,x,y,w,height)
+ c.textAlign='left'
+ c.font='800 '+(compact?16:21)+'px Pretendard, sans-serif'
+ c.fillStyle=hp<=.35?tone:ivory
+ const percent=hp>0?max(1,Math.round(hp*100)):0
+ c.fillText((hp<=.35?'! 선체 ':'선체 ')+percent+'%',x+pad,rowY,track-badge-5)
+ c.fillStyle=active?'#175671':'#132c42'
+ c.beginPath();c.roundRect(badgeX,rowY-10,badge,20,4);c.fill()
+ c.font='bold '+(compact?12:14)+'px Pretendard, sans-serif'
+ c.textAlign='center'
+ c.fillStyle=active?ivory:shields?'#8bdfff':'#b0becc'
+ c.fillText('방어막 '+shields+'회'+duration,badgeX+badge/2,rowY,badge-6)
+ c.fillStyle='#334354';c.fillRect(x+pad,barY,track,barH)
+ c.fillStyle=tone;c.fillRect(x+pad,barY,track*hp,barH)
+ if(lost>0){
+  c.fillStyle='#fff1d0';c.fillRect(x+pad+track*hp,barY,track*lost,barH)
+ }
+ c.fillStyle='#08131e99'
+ for(let i=1;i<10;i++)c.fillRect(x+pad+Math.round(track*i/10),barY,1,barH)
+ c.restore()
+ return height+5
+}
+
 // Put the hull and its current velocity on the same world XY slice as the
 // incoming salvo. The centre dot is the point used by clearance().
 function footprint(c,g,m,camera,W,H){
@@ -205,15 +262,15 @@ function feedback(c,g,camera,W,H){
  c.restore()
 }
 
-function magazine(c,gun,x,y,w,color){
- const stack=w<196
+function magazine(c,gun,x,y,w,color,short=false){
+ const stack=w<196&&!short
  const cell=stack?w-12:(w-12)/3
  const critical=gun.confirm>0&&gun.critical
  const tone=gun.locked?danger:gun.heat>.75?gold:color
  const reward=gun.reward>0
  const note=gun.locked?'과열 · 냉각 중':gun.interrupt>0?'공격 차단!':critical?'약점 명중':
-  gun.pickup>0?'산탄 +3 · 레이저 +2'+(gun.level?' · K +2':''):reward?'편대 격파 · 탄약 보급':stack?'J 연사 · R 교체':'우클릭 / J 연사   R 교체'
- panel(c,x,y,w,stack?105:61)
+  gun.pickup>0?'산탄 +3 · 레이저 +2'+(gun.level?' · F +2':''):reward?'편대 격파 · 탄약 보급':stack?'J 연사 · R 교체':'우클릭 / J 연사   R 교체'
+ panel(c,x,y,w,short?38:stack?105:61)
  rounds.forEach(({id,name,tone},i)=>{
   const selected=id===gun.mode
   const amount=i===0?'∞':gun.ammo[id]
@@ -222,8 +279,21 @@ function magazine(c,gun,x,y,w,color){
    c.fillStyle=color;c.beginPath();c.roundRect(left,top,cell,20,4);c.fill()
   }
   c.fillStyle=selected?ink:amount===0?'#96a1ab':tone
-  c.fillText((i+1)+' '+name+' '+amount,left+cell/2,top+10,cell-8)
+  const label=short&&w<196?(i+1)+'·'+amount:(i+1)+' '+name+' '+amount
+  c.fillText(label,left+cell/2,top+10,cell-8)
  })
+ if(short){
+  meter(c,x+8,y+29,w-16,gun.heat,tone)
+  const counter=gun.counter>0||gun.counterFlash>0
+  if(counter||gun.locked||gun.interrupt>0||gun.pickup>0||reward){
+   const message=gun.counter>0?'반격 '+(Math.ceil(gun.counter*10)/10).toFixed(1)+'초':
+    gun.counterFlash>0?'반격 발사!':note
+   panel(c,x,y+40,w,20)
+   c.fillStyle=counter?gold:gun.locked?danger:lock
+   c.fillText(message,x+w/2,y+50,w-10)
+  }
+  return
+ }
  const line=y+(stack?84:40)
  c.fillStyle=gun.locked?danger:gun.interrupt>0?lock:critical?gold:reward?lock:ivory
  const label=w>=252?'강화 +'+gun.level+'   '+note:note
@@ -282,7 +352,7 @@ function encounter(c,g,camera,boss,threat,x,y,w){
 
 export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
  if(g.mission!=='escape'||g.state!=='run'||g.minimal||g.result||g.impact||g.wreck||
-    !g.surveyStarted||!g.escapeEnemies?.length||W<220||H<200)return
+    !g.escapeEnemies?.length||W<220||H<200)return
  c.save()
  c.textAlign='center';c.textBaseline='middle';c.lineCap='round';c.lineJoin='round'
  let boss=null,threat=null,active=false
@@ -306,9 +376,13 @@ export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
  c.font='bold '+(small?12:13)+'px Pretendard, sans-serif'
  if(threat)footprint(c,g,threat,camera,W,H)
  const color=gun?'#'+gun.color.toString(16).padStart(6,'0'):ivory
+ const width=min(264,W*.5-edge-5)
+ const offset=g.cockpit&&g.damage?hull(c,g,edge,row,width,small):0
+ if(!g.surveyStarted){c.restore();return}
  if(gun){
   feedback(c,g,camera,W,H)
-  magazine(c,gun,edge,row,min(264,W*.5-edge-5),color)
+  const short=g.cockpit&&H*.62<row+offset+(width<196?135:90)
+  magazine(c,gun,edge,row+offset,width,color,short)
  }
  if(boss||threat){
   // Keep the centre clear when a navigation alarm uses the row below F2.

@@ -35,10 +35,19 @@ export function rollError(g,angle){
 const flightKeys={
  w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD','ㅈ':'KeyW','ㅉ':'KeyW','ㅁ':'KeyA','ㄴ':'KeyS','ㅇ':'KeyD',
  j:'KeyJ',k:'KeyK',r:'KeyR','ㅓ':'KeyJ','ㅏ':'KeyK','ㄱ':'KeyR','ㄲ':'KeyR',
+ f:'KeyF',y:'KeyY','ㄹ':'KeyF','ㅛ':'KeyY',
  '1':'Digit1','2':'Digit2','3':'Digit3','!':'Digit1','@':'Digit2','#':'Digit3'
 }
-export function flightCode({code,key}){
- return code&&code!=='Unidentified'?code:flightKeys[key?.toLowerCase()]||code
+export function flightCode({code,key},mission){
+ const physical=code&&code!=='Unidentified'?code:flightKeys[key?.toLowerCase()]||code
+ // Only translate live inputs. Tapes already store KeyK for the launcher
+ // and KeyF for the instant turn, including recordings from older flights.
+ if(mission==='escape'){
+  if(physical==='KeyF')return 'KeyK'
+  if(physical==='KeyY')return 'KeyF'
+  if(physical==='KeyK')return null
+ }
+ return physical
 }
 // A tap that starts and ends between draws still has a short impulse on the
 // simulation clock. Reversing direction cancels the previous impulse.

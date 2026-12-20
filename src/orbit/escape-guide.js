@@ -91,7 +91,7 @@ function choose(g,s,request){
   if(t-s.supplied<5&&say('supply','편대를 잡으면 산탄 2발, 레이저 1발이 보충돼요.',2))return
   if(enemy&&g.ammo>0&&!g.launchCd&&g.escapeTarget){
     const weapon=kiteReadout(g)?.weapon.name??'유도탄'
-    if(say('special','표적을 잡았어요. K로 '+weapon+' 발사!'))return
+    if(say('special','표적을 잡았어요. F로 '+weapon+' 발사!'))return
   }
   // The decoy works by drawing the pursuit away, even on a no-kill pass.
   // Manual requests should replay controls, never the story.

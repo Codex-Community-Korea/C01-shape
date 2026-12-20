@@ -8,6 +8,7 @@ import {createHotbar} from './interface/hotbar.mjs'
 import {lumi} from './interface/lumi.mjs'
 import {workbench} from './interface/workbench.mjs'
 import {maintenance} from './interface/maintenance.mjs'
+import {saveConflict} from './campaign/save.mjs'
 import {createJourney} from './campaign/journey.mjs'
 import {createReturn} from './campaign/return.mjs'
 import {createPursuit} from './race/pursuit.mjs'
@@ -47,6 +48,12 @@ let lastSave=-Infinity,lastStamp='',saveWarning=''
 function saveProgress(data,manual=false){
   const ok=journey.save(data&&{...data,signals})
   const msg=journey.status()
+  if(!ok&&msg===saveConflict){
+    // Stop this tab before it can launch or settle another copy of the old flight.
+    home()
+    toast(msg)
+    return false
+  }
   if(manual||(!ok&&saveWarning!==msg))toast(msg)
   saveWarning=ok?'':msg
   return ok
@@ -80,6 +87,7 @@ function enter(mode){
     if(voyage.hasFlight&&saved.stage==='launch'){
       selected=voyage.resume().ship.index
       fly()
+      if(stage==='intro')return
       render()
       open('pause')
       return
@@ -238,12 +246,13 @@ function fly(launchScene=false){
     el('cineText').textContent='루미　/　주 엔진 점화. 지구로 돌아갑니다.'
   }else change('flight',orbit)
   checkpoint()
-  radio.play('launch')
+  if(stage!=='intro')radio.play('launch')
 }
 function finishFlight(receipt){
   if(!receipt?.fresh)return
   if(practice)training.record(receipt)
   else checkpoint()
+  if(stage==='intro')return
   if(receipt.outcome!=='success'){
     radio.play('error')
     open('result')
@@ -263,7 +272,7 @@ function act(action){
   if(action.startsWith('track-')){
     const i=tracks.findIndex(t=>t.id===training.track)
     const next=(i+(action==='track-prev'?-1:1)+tracks.length)%tracks.length
-    training.prepare(training.distance,tracks[next].id)
+    training.prepare(training.distance,tracks.find(t=>t.id===action.slice(6))?.id??tracks[next].id)
     open('hangar')
     return
   }

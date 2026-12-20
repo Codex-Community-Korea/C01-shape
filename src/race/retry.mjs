@@ -171,9 +171,17 @@ export function createLedger(storage,key='starfall.escape.v1') {
     const {state:{best,wins,last,practiceBest},status}=read()
     return {best,wins,unlocked:best!==null,last,practiceBest,status}
   }
-  function retry() {
-    const {state:{ticket,last}}=read()
-    return ticket && last ? begin(ticket) : ticket
+  function retry(expectedId) {
+    // A reloaded host has no local ticket. An existing tab can only restart
+    // its own launch, even if another tab chose the exact same loadout.
+    const {state}=read()
+    if (expectedId!==undefined && state.ticket?.id!==expectedId) return null
+    if (state.last) {
+      state.ticket={...state.ticket,id:launchId()}
+      state.last=null
+      write(state)
+    }
+    return state.ticket
   }
   return {begin,pending,settle,retry,summary}
 }

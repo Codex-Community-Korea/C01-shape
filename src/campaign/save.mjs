@@ -1,3 +1,4 @@
+export const saveConflict = '다른 탭에서 진행 변경 · 다시 불러오세요'
 // Each slot is a complete checkpoint. Only replace the older copy.
 const record = v => v !== null && typeof v === 'object' && !Array.isArray(v)
 const count = v => Number.isSafeInteger(v) && v >= 0
@@ -96,7 +97,6 @@ export function createSave(storage, key='shape.onsite.save.v1') {
   function changed(latest) {
     return (latest?.raw ?? null) !== observed
   }
-  const conflict = '다른 탭에서 진행 변경 · 다시 불러오세요'
 
   function save(state) {
     try {
@@ -106,7 +106,7 @@ export function createSave(storage, key='shape.onsite.save.v1') {
     }
     try {
       const {latest} = read()
-      if (changed(latest)) return fail(conflict)
+      if (changed(latest)) return fail(saveConflict)
       const slot = latest ? 1 - latest.slot : 0
       const sequence = (latest?.sequence ?? 0) + 1
       if (!count(sequence)) return fail('저장 순서 확인 필요')
@@ -125,7 +125,7 @@ export function createSave(storage, key='shape.onsite.save.v1') {
   function clear() {
     try {
       const {latest} = read()
-      if (changed(latest)) return fail(conflict)
+      if (changed(latest)) return fail(saveConflict)
       // If removal is interrupted, preserve the latest checkpoint until last.
       const last = latest?.slot ?? 0
       for (const slot of [1-last,last]) {

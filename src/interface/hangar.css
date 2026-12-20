@@ -90,26 +90,26 @@
  .hangar .bay{padding:6px}
 }
 .hangar .track-step{display:flex;grid-column:1/-1;align-items:center;gap:14px;background:#0714208a;color:#c6d9ed}
-.hangar .track-step button{align-self:stretch;flex:0 0 52px;font:600 26px var(--mono)}
-.hangar .track-step>div{flex:1;padding-block:6px;font-size:15px}
+.hangar .track-step>button[data-act]{align-self:stretch;flex:0 0 52px;font:600 26px var(--mono)}
+.hangar .track-toggle>span{flex:1;padding-block:6px;font-size:15px}
 .hangar .track-step strong{color:var(--aqua)}
 .hangar .track-step small{margin-left:9px;font:600 12px var(--mono)}
-.hangar .track-step span{display:block;font-size:12px;line-height:1.4;margin-top:2px}
-.hangar .track-step svg{width:19%;color:var(--aqua)}
+.hangar .track-detail{display:block;font-size:12px;line-height:1.4;margin-top:2px}
+.hangar .track-step svg{width:22%;color:var(--aqua)}
 .dialog:has(.training) .actions{grid-template-columns:1.8fr 1fr 1fr .9fr}
 .dialog:has(.training) .actions [data-act=lessons]{justify-content:center;background:#254762}
 .dialog:has(.training) .actions [data-act=lessons]:is(:hover,:focus-visible){color:var(--ink);background:var(--aqua)}
 @media(max-width:680px),(max-height:500px){
  .hangar .track-step{gap:8px}
- .hangar .track-step button{flex-basis:42px}
- .hangar .track-step>div{font-size:14px}
+ .hangar .track-step>button[data-act]{flex-basis:42px}
+ .hangar .track-toggle>span{font-size:14px}
  .dialog:has(.training) .actions button{padding-inline:4px;justify-content:center;gap:4px}
  .dialog:has(.training) .actions small{display:none}
  .dialog:has(.training) .actions{grid-template-columns:1.2fr 1fr 1fr .7fr}
 }
 @media(max-width:535px){
  .hangar .track-step svg{display:none}
- .hangar .track-step span{font-size:11px}
+ .hangar .track-detail{font-size:11px}
  .dialog:has(.training) .actions button{font-size:13px}
 }
 @media(max-width:350px){
@@ -117,6 +117,38 @@
 }
 @media(max-height:440px) and (min-width:540px){
  .hangar .training{gap:4px}
- .hangar .track-step>div{padding-block:3px}
- .hangar .track-step span{font-size:11px}
+ .hangar .track-toggle>span{padding-block:3px}
+ .hangar .track-detail{font-size:11px}
+}
+.hangar .track-step .track-toggle{display:flex;align-items:center;flex:1;gap:9px;text-align:left;background:transparent}
+.hangar .track-step .track-toggle:hover{background:#30516b52}
+.hangar .track-toggle em{display:inline-block;font:600 11px system-ui;color:#d8e6f7;border-bottom:1px solid #acd2ef75;margin-left:12px}
+.hangar .track-toggle em:after{content:' ▾'}
+.hangar .track-toggle[aria-expanded=true] em:after{content:' ▴'}
+.hangar #routeList{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18%,116px),1fr));gap:6px}
+.hangar #routeList button{display:flex;flex-direction:column;text-align:left;padding:8px;gap:4px;border:1px solid #8fcff033;background:#12283c}
+.hangar #routeList button:hover,.hangar #routeList button:focus-visible{background:#2f5269}
+.hangar #routeList button[aria-pressed=true]{border-color:var(--aqua);background:#1a4854}
+.hangar #routeList strong{font-weight:700;font-size:13px}
+.hangar #routeList svg{width:100%;height:34px;color:var(--aqua)}
+.hangar #routeList small{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;font-size:11px;color:#d2e3ef}
+.hangar #routeList b{color:var(--aqua);font:600 11px var(--mono)}
+@media(max-width:650px){
+ .hangar #routeList{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hangar #routeList button{padding:5px 8px;gap:1px}
+ .hangar #routeList svg{height:25px}
+ .hangar .track-toggle em{margin-left:6px}
+}
+@media(max-width:365px){
+ .hangar .track-step{gap:5px}
+ .hangar .track-step small{margin-left:4px}
+ .hangar .track-step strong{font-size:12px}
+ .hangar .track-step>button[data-act]{flex-basis:38px}
+}
+@media(max-height:490px) and (min-width:540px){
+ .hangar #routeList{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+ .hangar #routeList button{padding:4px;gap:1px}
+ .hangar #routeList strong{font-size:11px}
+ .hangar #routeList svg{height:22px}
+ .hangar #routeList small,.hangar #routeList b{font-size:10px}
 }

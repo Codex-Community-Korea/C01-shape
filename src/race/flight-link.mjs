@@ -1,6 +1,13 @@
 import {createRace, stepRace, abortRace} from './race.mjs'
 import {createLedger} from './retry.mjs'
 
+export class FlightReplacedError extends Error {
+  constructor() {
+    super('This flight was replaced in another window')
+    this.name='FlightReplacedError'
+  }
+}
+
 // The campaign owns the economy. A launch consumes no resources, and a
 // receipt never mutates the host save. Keep its id alongside any granted reward.
 export function createFlightLink(storage,key) {
@@ -24,7 +31,7 @@ export function createFlightLink(storage,key) {
     if(race?.result && !receipt) {
       // The crossing time may precede the end of the enclosing render frame.
       receipt=ledger.settle(ticket.id,race.result)
-      if(!receipt) throw new Error('This flight was replaced in another window')
+      if(!receipt) throw new FlightReplacedError()
       const first=structuredClone(receipt)
       receipt.fresh=false
       return first
@@ -33,8 +40,16 @@ export function createFlightLink(storage,key) {
   }
   return {
     launch,
-    resume:()=>load(ledger.pending()),
-    retry:()=>load(ledger.retry()),
+    resume(expectedId){
+      const pending=ledger.pending()
+      if(expectedId!==undefined && pending?.id!==expectedId) throw new FlightReplacedError()
+      return load(pending)
+    },
+    retry(){
+      const next=ledger.retry(ticket?.id)
+      if(ticket && !next) throw new FlightReplacedError()
+      return load(next)
+    },
     pending:ledger.pending,summary:ledger.summary,
     step(input,dt){ stepRace(race,input,dt); return settle() },
     abort(){ abortRace(race); return settle() },

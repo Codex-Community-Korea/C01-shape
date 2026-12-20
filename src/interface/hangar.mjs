@@ -39,24 +39,72 @@ function profile(i){
     </g></svg>`
 }
 
-function trainingRoute(id,distance,startGate){
-  const i=Math.max(0,tracks.findIndex(t=>t.id===id))
-  const route=tracks[i]
-  const {gates}=createTrack(route.id,distance)
+// The same gate coordinates drive the plan view and the playable course.
+function drawRoute(id,distance,startGate){
+  const {gates}=createTrack(id,distance)
   const offset=Math.max(1,...gates.map(g=>Math.abs(g.x)))
   const points=gates.map(g=>[4-116*g.z/distance,18+13*g.x/offset])
   const [cx,cy]=points[startGate]
-  return `<div class="track-step" role="group" aria-label="훈련 항로">
-    <button data-act="track-prev" aria-label="이전 항로">‹</button>
-    <div aria-live="polite"><strong>${route.name}</strong><small>${i+1} / ${tracks.length}</small>
-      <span>${route.detail}</span></div>
-    <svg viewBox="0 0 124 36" aria-hidden="true">
+  const heights=gates.map(g=>g.y)
+  const relief=Math.round(Math.max(0,...heights)-Math.min(0,...heights))
+  const svg=`<svg viewBox="0 0 124 36" aria-hidden="true">
       <path d="M4 18H120" stroke="#b3daed44" stroke-dasharray="3 4"/>
       <polyline points="4,18 ${points.map(pt=>pt.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="2"/>
       <circle cx="${cx}" cy="${cy}" r="3.6" fill="var(--orange)"/>
-    </svg>
-    <button data-act="track-next" aria-label="다음 항로">›</button>
-  </div>`
+    </svg>`
+  return {svg,relief}
+}
+
+function trainingRoute(id,distance,startGate){
+  const i=Math.max(0,tracks.findIndex(t=>t.id===id))
+  const route=tracks[i]
+  return `<div class="track-step" role="group" aria-label="훈련 항로">
+    <button data-act="track-prev" aria-label="이전 항로" aria-keyshortcuts="ArrowLeft">‹</button>
+    <button type="button" class="track-toggle" aria-expanded="false" aria-controls="routeList">
+      <span>
+        <strong>${route.name}</strong><small>${i+1} / ${tracks.length}</small>
+        <em>항로 목록</em>
+        <span class="track-detail">${route.detail}</span>
+      </span>
+      ${drawRoute(route.id,distance,startGate).svg}
+    </button>
+    <button data-act="track-next" aria-label="다음 항로" aria-keyshortcuts="ArrowRight">›</button>
+  </div>
+  <div id="routeList" role="group" aria-label="전체 항로" hidden></div>`
+}
+
+function bindRoutes(sheet,id,distance,startGate){
+  const panel=sheet.querySelector('.dialog')
+  const toggle=panel.querySelector('.track-toggle')
+  const list=panel.querySelector('#routeList')
+  const body=panel.querySelector('.hangar')
+  toggle.addEventListener('click',()=>{
+    const expanded=list.hidden
+    if(expanded){
+      list.innerHTML=tracks.map((route,i)=>{
+        const {svg,relief}=drawRoute(route.id,distance,startGate)
+        return `<button data-act="track-${route.id}" aria-pressed="${id===route.id}" title="${route.detail}">
+          <strong>${route.name}</strong>
+          ${svg}
+          <small><b>${String(i+1).padStart(2,'0')}</b>고저차 ${relief} m</small>
+        </button>`
+      }).join('')
+    }else list.replaceChildren()
+    toggle.setAttribute('aria-expanded',String(expanded))
+    toggle.querySelector('em').textContent=expanded?'목록 접기':'항로 목록'
+    list.hidden=!expanded
+    body.scrollTop=0
+  })
+  // Keep the selected course visible when choosing from a scrolled list.
+  list.addEventListener('click',()=>{body.scrollTop=0})
+  panel.addEventListener('keydown',e=>{
+    if(e.altKey||e.metaKey||e.ctrlKey||!['ArrowLeft','ArrowRight'].includes(e.code))return
+    e.preventDefault()
+    e.stopPropagation()
+    if(e.repeat)return
+    body.scrollTop=0
+    panel.querySelector(e.code==='ArrowLeft'?'[data-act=track-prev]':'[data-act=track-next]').click()
+  })
 }
 
 export function hangar(index=0,modules={},practice=false,startGate=0,options={}){
@@ -98,6 +146,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
     button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
     (practice?button('lessons','조종 교습')+button('freeflight','자유비행'):'')+button('close','취소','Esc'),true)
+  if(practice)bindRoutes(el('sheet'),options.track??tracks[0].id,distance,startGate)
   el('sheet').querySelector('.hangar').scrollTop=scroll
   el('sheet').querySelector('[data-act="launch"]').focus({preventScroll:true})
 }

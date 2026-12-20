@@ -111,7 +111,8 @@ export function settleBlueMars() {
   landscapeLake(world,buildings);
   for(const part of SHIP_PARTS) buildings.ship[part.id]=true;
   buildings.ship.fuel=SHIP_FUEL;
-  for(const [type,x,z] of facilities) buildings.place(type,x,z,0,{y:28,instant:true,silent:true});
+  // greenAll rebuilds all lighting synchronously before anyone enters the city.
+  for(const [type,x,z] of facilities) buildings.place(type,x,z,0,{y:28,instant:true,silent:true,deferLight:true});
   buildings.power.stored=buildings.get('battery').def.store;
   terraform.greenAll(124,72);
   entities.populateBase(16,buildings.get('hab'));

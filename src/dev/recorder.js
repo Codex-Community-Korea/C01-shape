@@ -8,7 +8,7 @@ const flightKeys=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyG','KeyB','KeyT'
 const escapeKeys=[...flightKeys,'KeyJ','Digit1','Digit2','Digit3','KeyR']
 const controlsFor=g=>g.mission==='escape'?escapeKeys:flightKeys
 const instant=new Set(['KeyF','KeyM','KeyC','KeyV','KeyH','KeyU'])
-const valid=k=>/^(?:Key[A-Z]|Digit[0-9]|ShiftLeft|ShiftRight|Space|Arrow(?:Left|Right|Up|Down))$/.test(k)
+const valid=k=>/^(?:Key[A-Z]|Digit[0-9]|ShiftLeft|ShiftRight|Space|Enter|NumpadEnter|Period|Comma|Slash|Arrow(?:Left|Right|Up|Down))$/.test(k)
 const ready=G=>G.mode==='play'&&!G.menu&&!G.paused&&!G.player?.dead&&!G.buildings?.ghost?'ground':
  G.mode==='orbit'&&G.orbit.game?.state==='run'&&!G.orbit.game.lesson&&!G.orbit.game.sortie?.active&&!G.orbit.game.impact&&!G.orbit.game.result?'flight':''
 const player=(G,kind)=>kind==='flight'?G.orbit.game:G.player
@@ -30,25 +30,34 @@ function anchor(G,kind){
 }
 function input(G,kind){
  if(kind==='ground'){
-  const {keys,pressed,locked,mouse,free=false,taps=[],cx=.5,cy=.5}=G.input
+  const {keys,pressed,locked,mouse,free=false,taps=[],cx=.5,cy=.5,touch,touchMode=false}=G.input
+  // Buttons and aim are already merged. Short WASD taps use the longer
+  // duration, but keep the key sources separate for touch sprint vs Shift+F.
+  const duration=new Map()
+  for(const [key,t] of [...taps,...(touch?.taps??[])])
+   duration.set(key,Math.min(60,Math.max(duration.get(key)??0,t.seconds)))
   const edge=v=>free&&locked?Math.min(1,Math.max(0,v)):.5
   return {keys:[...keys].filter(valid),hits:[...pressed].filter(valid),locked,...mouse,
-   taps:[...taps].map(([key,t])=>[key,Math.min(60,t.seconds)]),free,cx:edge(cx),cy:edge(cy)}
+   touchMode,touchKeys:[...(touch?.keys??[])].filter(valid),touchHits:[...(touch?.pressed??[])].filter(valid),
+   taps:[...duration],free,cx:edge(cx),cy:edge(cy)}
  }
  const c=G.orbit.lab.controls,j=G.orbit.game.joystick,codes=controlsFor(G.orbit.game)
  return {keys:codes.filter(k=>c.held.has(k)),hits:codes.filter(k=>!c.held.has(k)&&c.has(k)),stick:j?[j.x,j.y]:null}
 }
 function inject(G,kind,frame){
- const {keys,hits,locked,stick,taps,free,cx,cy,...mouse}=frame
+ const {keys,hits,locked,stick,taps,free,cx,cy,touchMode,touchKeys,touchHits,...mouse}=frame
  if(kind==='ground'){
   const i=G.input
+  i.clearTouch?.()
   i.keys.clear();i.pressed.clear()
+  for(const k of touchKeys)i.touch.keys.add(k)
+  for(const k of touchHits)i.touch.pressed.add(k)
   for(const k of keys)i.keys.add(k)
   for(const k of hits)i.pressed.add(k)
   i.taps?.clear()
   for(const [key,seconds] of taps)i.taps?.set(key,{start:0,seconds})
   Object.assign(i.mouse,mouse)
-  Object.assign(i,{locked,free,cx,cy})
+  Object.assign(i,{locked,free,cx,cy,touchMode})
  }else{
   const c=G.orbit.lab.controls
   for(const k of c.held)if(!keys.includes(k))c.release(k)
@@ -63,7 +72,8 @@ function inject(G,kind,frame){
 export function clearKeys(G){
  if(!G?.input)return
  const i=G.input
- i.keys.clear();i.endFrame();i.mouse.left=i.mouse.right=false
+ if(i.releaseInput)i.releaseInput()
+ else {i.keys.clear();i.endFrame();i.mouse.left=i.mouse.right=false}
  i.cx=i.cy=.5
  G.orbit?.lab?.forgetInput()
 }
@@ -154,7 +164,7 @@ export function recorder(lab){
    if(!frames.length)throw Error('저장한 입력이 없습니다.')
    if(kind==='flight'){
     const codes=controlsFor(G.orbit.game)
-    if(frames.some(f=>f.keys.some(k=>!codes.includes(k))||
+    if(frames.some(f=>f.touchKeys.length||f.touchHits.length||f.keys.some(k=>!codes.includes(k))||
       f.hits.some(k=>!instant.has(k)&&!codes.includes(k))))throw Error('지원하지 않는 비행 입력이 포함되어 있습니다.')
    }
    const start=anchor(G,kind)
@@ -178,7 +188,7 @@ export function recorder(lab){
    if(ok===false)throw Error('시작 상태를 복원할 수 없습니다. 새 기록을 시작하세요.')
    clearKeys(G)
    if(orbit){G.orbit.lab.clear();G.orbit.lab.resume()}
-   lock={locked:G.input.locked,free:G.input.free}
+   lock={locked:G.input.locked,free:G.input.free,touchMode:G.input.touchMode}
    active={...s,index:0,from:s.unit.p.clone(),peak:0,side}
    lab.paused=false;lab.set(side);lab.notice(side+' 재생 중')
   },
@@ -195,7 +205,7 @@ export function recorder(lab){
    try{
     const f=input(G,kind)
     if(kind==='flight')f.hits.push(...pending)
-    const action=f.keys.length||f.hits.length||(kind==='flight'&&unit.flip)||f.dx||f.dy||f.left||f.right||f.leftDown||f.rightDown||f.wheel||f.stick||
+    const action=f.keys.length||f.hits.length||f.touchKeys?.length||f.touchHits?.length||(kind==='flight'&&unit.flip)||f.dx||f.dy||f.left||f.right||f.leftDown||f.rightDown||f.wheel||f.stick||
       f.taps?.some(([,t])=>t>0)||f.free&&(f.cx<.06||f.cx>.94||f.cy<.06||f.cy>.94)
     if(!action&&!time)return false
     if(time%60===0){

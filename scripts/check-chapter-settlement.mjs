@@ -67,6 +67,7 @@ test('푸른 화성의 부두에서 호수로 내려가며 양쪽 주거지를 �
 test('푸른 화성 시연은 완전한 대기·도시·기체를 갖추며 시설 부지가 겹치지 않는다',async t=>{
   const {G}=await import('../src/core/state.js');
   const {settleBlueMars}=await import('../src/game/blue-mars.js');
+  const {Terraform}=await import('../src/game/terraform.js');
   const {SHIP_FUEL,SHIP_PARTS}=await import('../src/data/content.js');
   const initial=Object.getOwnPropertyDescriptors(G);
   t.after(()=>Object.defineProperties(G,initial));
@@ -76,15 +77,20 @@ test('푸른 화성 시연은 완전한 대기·도시·기체를 갖추며 시�
     dims:type=>BUILDINGS[type].size,
     place(type,x,z,rot,opts){
       const def=BUILDINGS[type], [w,d]=def.size;
-      assert.ok(opts.instant && opts.silent);
+      assert.ok(opts.instant && opts.silent && opts.deferLight);
       for(const b of list) assert.ok(x+w<=b.x || b.x+b.w<=x || z+d<=b.z || b.z+b.d<=z, type+' / '+b.type);
       list.push({type,x,z,w,d,def});
     }
   };
   let people=0,climate;
-  Object.assign(G,{buildings,world:plain(),flags:new Set(),noSave:true,
-    terraform:{set(...values){climate=values;},greenAll(){}},
-    inv:{add(){},onUpgrade(){}},entities:{populateBase(n){people=n;}}});
+  const world=plain(), relights=[];
+  t.mock.method(world,'lightAll',()=>relights.push(list.length));
+  Object.assign(G,{buildings,world,flags:new Set(),noSave:true,
+    terraform:{set(...values){climate=values;},greenAll:Terraform.prototype.greenAll,patch(){}},
+    inv:{add(){},onUpgrade(){}},entities:{populateBase(n){
+      assert.deepEqual(relights,[list.length]);
+      people=n;
+    }}});
   settleBlueMars();
   assert.deepEqual(climate,[100,100,100,100]);
   assert.equal(people,16);

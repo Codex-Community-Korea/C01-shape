@@ -3,6 +3,7 @@ const LIMIT = HZ * 60;
 const defaults = {
   keys: [], hits: [], dx: 0, dy: 0, left: false, right: false,
   leftDown: false, rightDown: false, wheel: 0, locked: true, stick: null,
+  touchMode: false, touchKeys: [], touchHits: [],
   taps: [], free: false, cx: 0.5, cy: 0.5,
 };
 const fields = Object.keys(defaults);
@@ -66,6 +67,8 @@ function normalize(frame) {
   const f = { ...defaults, ...frame };
   f.keys = keys(f.keys);
   f.hits = keys(f.hits);
+  f.touchKeys = keys(f.touchKeys);
+  f.touchHits = keys(f.touchHits);
   f.taps = taps(f.taps);
   f.cx = number(f.cx, 1, 0);
   f.cy = number(f.cy, 1, 0);
@@ -73,7 +76,7 @@ function normalize(frame) {
   f.dx = number(f.dx, 65536);
   f.dy = number(f.dy, 65536);
   f.wheel = number(f.wheel, 4096);
-  for (const key of ['left', 'right', 'leftDown', 'rightDown', 'locked', 'free'])
+  for (const key of ['left', 'right', 'leftDown', 'rightDown', 'locked', 'free', 'touchMode'])
     check(typeof f[key] === 'boolean', '버튼과 포인터 상태는 참 또는 거짓이어야 합니다.');
   if (f.stick !== null) {
     list(f.stick, 2);
@@ -84,7 +87,8 @@ function normalize(frame) {
 }
 
 function copy(f) {
-  return { ...f, keys: [...f.keys], hits: [...f.hits], taps: f.taps.map(pair => [...pair]),
+  return { ...f, keys: [...f.keys], hits: [...f.hits], touchKeys: [...f.touchKeys], touchHits: [...f.touchHits],
+    taps: f.taps.map(pair => [...pair]),
     stick: f.stick && [...f.stick] };
 }
 

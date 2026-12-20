@@ -241,7 +241,7 @@ export class BuildingSystem {
           world.setRaw(x0 + dx, yy, z0 + dz, B.BARRIER);
         }
       }
-      world.relightArea(x0, z0, x0 + w, z0 + d);
+      if (!opts.deferLight) world.relightArea(x0, z0, x0 + w, z0 + d);
     }
     // register barrier cells
     for (let dz = -1; dz <= d; dz++) for (let dx = -1; dx <= w; dx++) for (let yy = y; yy < y + Math.max(def.h, 2) + 18 && yy < 64; yy++) {

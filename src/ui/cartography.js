@@ -181,7 +181,9 @@ function pin(ctx,x,y) {
   ctx.restore();
 }
 
-export const wildlifeLegend='발자국 친화　! 위험　♥ 펫　G 관찰 · P 동행';
+export function wildlifeLegend(){
+  return '발자국 친화　! 위험　♥ 펫　'+(G.input?.touchMode?'더보기 → 생물 관찰 · 동행':'G 관찰 · P 동행');
+}
 
 // Draw only on the chart. Paw prints never become route targets or pin hit areas.
 // All reserved rectangles are [centre x, centre y, half width, half height] on 512 px.

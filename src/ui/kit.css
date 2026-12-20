@@ -716,10 +716,6 @@
 }
 
 /* A hidden meteor timer leaves the original alert available. */
-#crisis[data-kind=rock] {
-  top:104px; width:max-content; max-width:calc(42vw - 56px); padding:4px 10px;
-  white-space:pre-line; word-break:keep-all; text-align:center; line-height:1.2; letter-spacing:0;
-}
 #ui > .alert:is(.rock,.comet,.meteor) { top:min(22%,max(108px,50% - 176px)) }
 #ui:has(> #crisis[data-kind=rock]:not(.hidden), > .alert:is(.rock,.comet,.meteor):not(.hidden)) {
   #region { anchor-name:--alert-region }
@@ -769,5 +765,33 @@
       #toasts .toast { font-size:14px; padding:5px 10px; border-radius:var(--card-corner) }
       > #fate { top:max(150px,anchor(--alerts bottom,0px) + 6px) }
     }
+  }
+}
+
+/* The persistent timer is the crisis opening message, too. It lives outside the
+   HUD, so explicitly follow the HUD when a menu or ending covers the field. */
+#ui:has(> #crisis:not(.hidden)) > .alert.planet,
+#ui:has(> #crisis[data-kind=crust]:not(.hidden)) > .alert.quake,
+#ui:has(> .overlay,> #hud[style*="opacity: 0;"]) > :is(#fate,#crisis) { display:none!important }
+#crisis[data-kind] {
+  top:104px; width:max-content; max-width:calc(42vw - 56px); padding:4px 10px;
+  white-space:pre-line; word-break:keep-all; text-align:center; line-height:1.2; letter-spacing:0;
+}
+#ui:has(> #hud:not(.touchField)) {
+  &:has(> #crisis:not(.hidden)) {
+    #region { anchor-name:--alert-region }
+    #toasts {
+      left:var(--edge); transform:none; align-items:flex-start;
+      top:56px; top:max(56px,anchor(--alert-region bottom,0px) + 6px); max-width:29vw;
+    }
+    #toasts .toast { font-size:14px; padding:5px 10px }
+    > .alert:not(.planet,.rock,.wave,.hidden) { top:158px }
+  }
+  @media (height < 600px), (width < 900px) {
+    > #fate { top:148px; left:clamp(12px,1.55vw,26px); width:clamp(210px,29vw,250px); padding:4px 7px; columns:2; column-gap:6px }
+    > #fate :is(.fh,.fb,svg) { display:none }
+    > #fate .fr { display:flex; justify-content:space-between; gap:2px; break-inside:avoid; margin:0; line-height:18px }
+    &:has(> #crisis:not(.hidden)) #toasts .toast:not(:last-child) { display:none }
+    &:not(:has(> #crisis:not(.hidden))) #hud:has(#toasts:not(:empty)) ~ #fate { visibility:hidden }
   }
 }

@@ -130,11 +130,11 @@ export class UI {
     this.root = document.getElementById('ui');
     this.talking = false; this.queue = []; this.floats = []; this.feedItems = [];
     this.navigation = new MenuNavigation(this);
-    // Reflowing the two facility columns can move the selected repair
-    // outside the window when a player rotates the device.
+    // A shorter viewport can leave the focused repair, pause action
+    // or setting out of view while the keyboard can still activate it.
     window.addEventListener('resize', () => {
       const target = document.activeElement;
-      if (target?.closest('.launchWindow .part, .repair-window .repair-action')) target.scrollIntoView({block:'nearest',inline:'nearest'});
+      if (target?.closest('.launchWindow .part, .repair-window .repair-action, .sessionWindow .pb :focus-visible')) target.scrollIntoView({block:'nearest',inline:'nearest'});
     });
     this.buildHUD();
     this.field = fieldControls(this);
@@ -643,7 +643,23 @@ export class UI {
   lootPopup(title, loot) {
     this.toast(`<b>${title}</b><br>` + Object.entries(loot).map(([k, n]) => `<span class="chip ok"><img src="${itemIcon(k, 32)}">${ITEMS[k].name} ×${n}</span>`).join(' '), 'ok');
   }
-  floatText(x, y, z, text, color = '#fff') { this.addFloat(x, y, z, text, 'txt', color, 1.6); }
+  floatText(x, y, z, text, color = '#fff') {
+    // Adjacent farm beds mature together. Combine the existing notifications
+    // in the pickup list without changing inventory or obscuring the reticle.
+    const crop = /^(.+) 자동 수확 · 식량 \+(\d+)$/.exec(text);
+    if (!crop) return this.addFloat(x, y, z, text, 'txt', color, 1.6);
+    if (!this.harvest) {
+      const el = h('div', 'it harvest', `<img alt="" src="${itemIcon('food',32)}"><span></span>`);
+      this.q('#feed').prepend(el);
+      this.harvest = { label:el.querySelector('span'), crops:new Set(), total:0 };
+      setTimeout(() => { el.remove(); this.harvest = null; }, 2000);
+    }
+    const batch = this.harvest;
+    batch.crops.add(crop[1]);
+    batch.total += Number(crop[2]);
+    const name = batch.crops.size === 1 ? crop[1] : batch.crops.size + '종';
+    setText(batch.label, `${name} 자동 수확 · 식량 +${batch.total}`);
+  }
   damageNumber(x, y, z, n, crit) { this.addFloat(x + (Math.random() - 0.5), y, z + (Math.random() - 0.5), crit ? `${n}!` : `${n}`, 'dmg' + (crit ? ' crit' : ''), null, 0.9); }
   addFloat(x, y, z, text, cls, color, life) {
     const el = h('div', 'float ' + cls, text); if (color) el.style.color = color;
@@ -1482,11 +1498,11 @@ export class UI {
     const wrap = h('div', 'mapwrap'); wrap.appendChild(cv); cv.style.width = Math.min(576, innerHeight * 0.66) + 'px';
     body.appendChild(wrap);
     const legend=h('div','legend','<h3>특수 환경</h3><p>구역을 선택하면 방향과 거리가 표시됩니다.</p>');
-    if(survey)legend.innerHTML='<h3>측량한 지형</h3><p>'+survey.hint+'<br>Y 경로 기록 · U 보급소 · N 원정 지도</p>';
+    if(survey)legend.innerHTML='<h3>측량한 지형</h3><p>'+survey.hint+'</p>';
     if(trips.length)legend.querySelector('p').innerHTML='구역 이름을 누르면 방향을 안내합니다.<br><span style="color:#d999ff">● 외곽 탐사</span> 보라색 표지를 눌러 로버 경로를 선택하거나 해제하세요.';
     if(away){
       legend.innerHTML='<h3>주변 탐사</h3><p>◆ 조사 지점　✚ 산소와 로버 충전<br>다른 지역을 찾으려면 N을 누르세요.</p>';
-      if(survey)legend.innerHTML='<h3>주변 탐사</h3><p>'+survey.hint+'<br>◆ 조사 지점　✚ 보급소<br>Y 경로 기록 · U 설치 및 회수</p>';
+      if(survey)legend.innerHTML='<h3>주변 탐사</h3><p>'+survey.hint+'<br>◆ 조사 지점　✚ 보급소</p>';
       for(const f of vicinity){
         const job=brief(f), selected=this.fieldTarget===f;
         const button=h('button','regionLink');
@@ -1494,7 +1510,7 @@ export class UI {
         button.style.setProperty('--tint',job?'#ffcb8e':'#80e4d0');
         button.dataset.stop=f.id;
         const location=mapReading(f,G.player.p);
-        const service=f.active===false?'지반 손상 · U 회수':G.player.submerged?'수면 위에서 산소 충전':'충전 반경 10m, 높이 차 5m 미만';
+        const service=f.active===false?(G.input.touchMode?'지반 손상 · 더보기에서 회수':'지반 손상 · U 회수'):G.player.submerged?'수면 위에서 산소 충전':'충전 반경 10m, 높이 차 5m 미만';
         button.append(h('b',null,job?String(G.routeAtlas.fields.indexOf(f)+1):'✚'),
           h('strong',null,f.name),h('em',null,selected?'안내 해제':location),
           h('span',null,job?job.title+'　'+job.progress+'<br>'+job.hint:
@@ -1512,8 +1528,15 @@ export class UI {
       b.onclick=()=>{this.fieldTarget=selected?null:f;this.closeAll(true);};
       legend.appendChild(b);
     }
+    if(survey){
+      const info=legend.querySelector('p');
+      const record=h('button','btn big');
+      record.type='button';
+      record.dataset.track='';
+      info.append(h('br'),record,h('br'),'보급소 설치·회수 · 지도 닫고 '+(G.input.touchMode?'더보기':'U'));
+    }
     // Near the landing site, region buttons replace the station list.
-    if(G.wildlife)readings.appendChild(h('span',null,wildlifeLegend));
+    if(G.wildlife)readings.appendChild(h('span',null,wildlifeLegend()));
     const post=survey?.posts.find(s=>wdist(px0,pz0,s.x,s.z)<=10);
     if(post&&(!away||!vicinity.includes(post)))note(post,post.name+(post.active?'':' · 손상'),post.active?'#94f5da':'#ffa388');
     if(readings.childElementCount)legend.querySelector('p').append(readings);
@@ -1700,14 +1723,19 @@ export class UI {
     // The return action belongs to this guide only. Switching menus discards it.
     const name=this.overlayName;
     const fieldPages=['craft','map','build','journey','expedition','fieldActions','lumi'];
-    if (G.mode==='play' && !G.paused && fieldPages.includes(name)) {
+    const workshop=name==='building' && G.rally && this.navigation.panel?.matches('.raceWindow');
+    if (G.mode==='play' && !G.paused && (fieldPages.includes(name) || workshop)) {
       const previous=this.navigation.panel, focus=document.activeElement, free=G.inv.unlimited;
       const scroll=[...previous.querySelectorAll('.pb,.scroll,.routeList,.bcards,.jstrip')].map(el=>[el,el.scrollLeft,el.scrollTop]);
+      const resume=previous.suspendPreview?.();
       panel.returnFromHelp=()=>{
+        if (workshop && free!==G.inv.unlimited) return this.openRally();
         G.menu=this.overlayName=name;
         previous.style.animation='none';
         panel.replaceWith(previous);
-        this.navigation.open(previous,null,focus);
+        // A finished upgrade card drops its temporary tab stop on blur.
+        if (workshop && focus?.matches('.refit article')) focus.tabIndex=0;
+        this.navigation.open(previous,null,resume ? resume(focus) : focus);
         for (const [el,x,y] of scroll) el.scrollTo(x,y);
         // TEST can change the available resources while the guide is open.
         if (free!==G.inv.unlimited) {

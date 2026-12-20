@@ -210,10 +210,31 @@ function switchButton(panel,label,action) {
 function postHint(post){
   const charge=post.active===false?'지반 손상 · 충전 불가':
     G.player.submerged?'잠수 중 산소 충전 불가':'산소·전력 충전 10m 이내';
-  return charge+'　U 회수 4m 이내<br>높이 차가 5m 미만이어야 합니다.';
+  return charge+'　회수 4m 이내<br>높이 차가 5m 미만이어야 합니다.';
 }
 export function linkAtlas(atlas,overlay) {
   switchButton(overlay,'N  원정 지도',() => atlas.open());
+  const map=overlay.querySelector('.mapWindow');
+  if(map&&atlas.survey)bindTracking(map,atlas.survey);
+}
+
+// Both maps pause field input. Start and stop the same survey without
+// forwarding Y to the next gameplay frame or changing the map selection.
+function bindTracking(panel,survey) {
+  const toggle=panel.querySelector('[data-track]');
+  function refresh(){
+    toggle.textContent=(G.input.touchMode?'':'Y　')+(survey.recording?'기록 중 · 중지':'탐사로 기록 시작');
+    toggle.setAttribute('aria-pressed',String(survey.recording));
+    if(toggle.classList.contains('btn'))toggle.classList.toggle('gold',survey.recording);
+  }
+  toggle.onclick=()=>{survey.toggle();refresh();};
+  refresh();
+  panel.tabIndex=-1;
+  panel.onkeydown=e=>{
+    if(e.code!=='KeyY'||e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
+    e.stopPropagation();e.preventDefault();
+    if(!e.repeat)toggle.click();
+  };
 }
 
 // The surface log is constructed from discovered sites only. No invisible
@@ -242,7 +263,8 @@ function surveyPanel(atlas,body,list) {
     <div class="signal"><b>루미 · 탐사 단서</b><span></span></div>
     <div class="operations">
       <div class="opsRow"><button type="button" data-track></button><b>기록 ${Math.round(survey.meters).toLocaleString('ko-KR')} m</b></div>
-      <b>U　보급소 설치 · 회수</b>　키트 ${survey.kits}개<br>
+      <b>보급소 설치 · 회수</b>　키트 ${survey.kits}개<br>
+      지도 닫고 ${G.input.touchMode?'더보기에서 선택':'U'}<br>
       키트 소진 후 고철 2개와 철판 1개로 설치
     </div>
     <div><div class="sectionLabel">발견한 지점</div></div>`;
@@ -252,13 +274,6 @@ function surveyPanel(atlas,body,list) {
   ledger.querySelector('[data-coverage]').prepend(pct);
   ledger.querySelector('.scale i').style.width=explored+'%';
   ledger.querySelector('.signal span').textContent=survey.hint;
-  const toggle=ledger.querySelector('[data-track]');
-  function updateToggle(){
-    toggle.textContent=survey.recording?'Y　기록 중 · 중지':'Y　탐사로 기록 시작';
-    toggle.setAttribute('aria-pressed',String(survey.recording));
-  }
-  toggle.onclick=()=>{survey.toggle(G.player.p);updateToggle();};
-  updateToggle();
   return ledger;
 }
 
@@ -376,20 +391,15 @@ export function openAtlas(atlas) {
   show(atlas.target);
   if(G.wildlife){
     const hint=document.createElement('span');
-    hint.textContent=wildlifeLegend;
+    hint.textContent=wildlifeLegend();
     body.querySelector('.routeLegend').appendChild(hint);
   }
   const panel = G.ui.panel('원정 지도',body,'routeMap');
   switchButton(panel,survey?'주변 지도':'행성 지도',() => G.ui.openMap());
+  if(survey)bindTracking(panel,survey);
   G.ui.open('map',panel);
   if(survey){
-    panel.tabIndex=-1;
     panel.focus({preventScroll:true});
-    panel.onkeydown=e=>{
-      if(e.code!=='KeyY'||e.altKey||e.metaKey||e.ctrlKey)return;
-      e.stopPropagation();e.preventDefault();
-      if(!e.repeat)ledger.querySelector('[data-track]').click();
-    };
     const selected=list.querySelector('[aria-pressed=true]');
     if(selected)list.scrollTop=selected.offsetTop-list.firstElementChild.offsetTop;
   }

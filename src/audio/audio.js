@@ -52,7 +52,9 @@ export class AudioEngine {
     this.ambienceBus = null;
     this.reverb = null;
     this.reverbGain = null;
-    this.volumes = { master: 0.8, music: 0.52, sfx: 0.8 };
+    // The title can play a click before a game or chapter has started.
+    const {volume, music, sfx} = G.settings;
+    this.volumes = { master: volume, music, sfx };
     this.voices = [];
     this.lastPlayed = new Map();
     this.loops = new Set();
@@ -185,7 +187,13 @@ export class AudioEngine {
     setParam(this.sfxBus?.gain, this.volumes.sfx, t, 0.04);
     // Both channels off must also silence the convolver's stored tail.
     setParam(this.reverbGain?.gain, this.volumes.music || this.volumes.sfx ? .27 : 0, t, .02);
-    if (this.volumes.master && this.volumes.sfx) this.effects?.bank.load();
+    // start() can apply saved mute settings in the same turn as init().
+    const bank = this.effects?.bank;
+    if (bank && !bank.pending && this.volumes.master && this.volumes.sfx) {
+      queueMicrotask(() => {
+        if (this.effects?.bank === bank && this.volumes.master && this.volumes.sfx) bank.load();
+      });
+    }
     if (!this.volumes.master || !this.volumes.sfx) {
       this.effects?.stop();
       this._quietSuit();
@@ -205,8 +213,8 @@ export class AudioEngine {
       this.quietField();
       this.field?.endContact();
     }
-    if (G.mode === 'play' && (!this.volumes.master || !this.volumes.sfx ||
-        globalThis.document?.hidden || ctx.state !== 'running')) return;
+    if (!this.volumes.master || !this.volumes.sfx) return;
+    if (G.mode === 'play' && (globalThis.document?.hidden || ctx.state !== 'running')) return;
     // Solar flares share the old warning cue. Avoid stacking both alarms.
     if (name === 'o2_low' && G.player?.lowO2) return;
     const now = ctx.currentTime;

@@ -280,7 +280,7 @@ export class Fate {
     flag(C.unlock);
     const hab = G.buildings.get('hab');
     this.crisis = { kind, t: t0, dur: C.dur, hab0: !!hab && !hab.damaged, deaths0: G.stats.deaths };
-    G.ui.alert('위기 · ' + C.name, C.goal, kind === 'rock' ? 'raid rock' : 'raid');
+    G.ui.alert('위기 · ' + C.name, C.goal, kind === 'rock' ? 'raid rock' : 'raid planet');
     G.ui.say('LUMI', C.start, 8);
     G.audio.play('warning', { volume: 1 });
     if (kind === 'wrath') G.events.startRaid([{ shardling: 6, spitter: 2 }, { shardling: 6, spitter: 3, brute: 1 }, { shardling: 8, spitter: 3, brute: 2 }], '대침공');
@@ -410,8 +410,8 @@ export class Fate {
       const left = C.dur ? Math.max(0, C.dur - c.t) : null;
       const t = left != null ? ` · ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '';
       const txt = c.kind === 'rock'
-        ? `⚠ ${C.name}${t}\n비콘 또는 방어막 전력 ${MIN_POWER * 100}% 이상 · 벙커(B)`
-        : `⚠ 위기 · ${C.name} — ${C.goal}${t}`;
+        ? `⚠ ${C.name}${t}\n비콘 또는 방어막 전력 ${MIN_POWER * 100}% 이상 · 벙커${G.input?.touchMode ? '' : '(B)'}`
+        : `⚠ 위기 · ${C.name}${t}\n${C.goal}`;
       this.cel.classList.remove('hidden');
       if (this.cel.textContent !== txt) {
         this.cel.textContent = txt;
@@ -421,7 +421,7 @@ export class Fate {
       this.cel.classList.add('hidden');
       // An early repair can beat the initial alert's fade.
       const alert = G.ui.alertEl;
-      if (alert?.classList.contains('rock')) alert.classList.add('hidden');
+      if (alert?.classList.contains('rock') || alert?.classList.contains('planet')) alert.classList.add('hidden');
     }
   }
 }

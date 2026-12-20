@@ -107,7 +107,7 @@ function rendererFor(canvas,options){
 
 // The HUD removes its overlay on every exit, including J, Esc and launch.
 // Mount once per overlay. Fitting a part only replaces the flight rig's kit.
-export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rendererFor}){
+export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rendererFor,view={}}){
   const low=G.renderTier==='low';
   const canvas=host.querySelector('canvas'),controls=host.querySelectorAll('[data-view]');
   const marker=host.querySelector('.kiteMarker');
@@ -115,9 +115,9 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
   const events=new AbortController(),options={signal:events.signal};
   const watch=new MutationObserver(()=>{if(!host.isConnected)dispose();});
   const resize=new ResizeObserver(()=>queue());
-  let [yaw,pitch]=front,spinning=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let {yaw=front[0],pitch=front[1],spinning=!window.matchMedia('(prefers-reduced-motion: reduce)').matches,manual=false}=view;
   let bounds,highlight,flash;
-  let renderer,raf=0,last=0,stopped=false,drag=null,manual=false,visible=true;
+  let renderer,raf=0,last=0,stopped=false,drag=null,visible=true;
   const visibility=new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting;
     if(visible)queue();
@@ -138,6 +138,7 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
     }
   }
   function fallback(){
+    if(stopped)return;
     dispose();
     host.dataset.ready='false';
   }
@@ -257,6 +258,12 @@ export function kitePreview(host,rally,{loadHull,studioLight,createRenderer=rend
     scene.add(new T.HemisphereLight(0xbcdcff,0x554455,.66));
     resize.observe(canvas);visibility.observe(canvas);update(highlight);
   }
+  // The guide can restore this workshop. Keep only the camera state while it is open.
+  update.suspend=()=>{
+    if(stopped)return;
+    dispose();
+    return {yaw,pitch,spinning,manual};
+  };
   watch.observe(host.closest('.overlay').parentNode,{childList:true});
   mount().catch(fallback);
   return update;

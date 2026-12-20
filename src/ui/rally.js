@@ -227,6 +227,23 @@ export function rallyPanel(ui){
     }
   }
   refresh();
-  ui.open('building',ui.panel(callsign()+'　·　정비창',body,'raceWindow'));
-  if(customize)updatePreview=kitePreview(body.querySelector('[data-preview]'),r,{loadHull,studioLight:()=>G.orbit.studioLight()});
+  const panel=ui.panel(callsign()+'　·　정비창',body,'raceWindow');
+  ui.open('building',panel);
+  if(customize){
+    const dock=body.querySelector('[data-preview]');
+    const mount=view=>kitePreview(dock,r,{loadHull,studioLight:()=>G.orbit.studioLight(),view});
+    updatePreview=mount();
+    panel.suspendPreview=()=>{
+      const view=updatePreview?.suspend();
+      updatePreview=null;
+      if(!view)return;
+      return focus=>{
+        // The old canvas belongs to a released WebGL context.
+        const old=dock.querySelector('canvas'),canvas=old.cloneNode(false);
+        old.replaceWith(canvas);
+        updatePreview=mount(view);
+        return focus===old?canvas:focus;
+      };
+    };
+  }
 }

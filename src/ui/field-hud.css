@@ -232,3 +232,34 @@ body:has(#testBar) #hud.touchField ~ .dialog { top:93px }
     }
   }
 }
+
+/* Reuse the warning strip while a planet crisis is running. */
+#ui:has(> #hud.touchField) {
+  &:has(> #crisis:not(.hidden)) {
+    > :is(#tierbar,#tierban) { visibility:hidden }
+    > #crisis[data-kind] {
+      inset:var(--warning-y) auto auto 8px; transform:none; width:var(--warning-width);
+      max-width:none; padding:4px; border-radius:9px; font-size:12px; line-height:15px;
+    }
+    #hud:has(#clock.raidHit) ~ #crisis[data-kind=wrath] { visibility:hidden }
+    @media (width >= 500px), (height < 460px) {
+      #hud { --note-top:92px }
+      #hud ~ .dialog { top:92px }
+      #hud:has(~ .dialog:not(.off)) #toasts .toast:not(:last-child) { display:none }
+    }
+  }
+  /* Place the four levels beside one another when the message area is free. */
+  > #fate {
+    inset:80px auto auto 8px; width:var(--warning-width); padding:3px; text-align:center;
+    border-radius:9px; font-size:11px; line-height:14px;
+  }
+  > #fate :is(.fh,.fb,svg) { display:none }
+  > #fate .fr { display:inline-flex; flex-direction:column; width:25%; gap:0; margin:0; align-items:center }
+  > #fate .fr b { font-size:12px }
+  &:has(> #crisis:not(.hidden)) > #fate { top:92px }
+  &:has(> .dialog:not(.off),> .alert:not(.planet,.rock,.hidden),
+      #hud :is(#toasts:not(:empty),#region:not([hidden]),#recipePin:not([hidden]),#surveyJob:not([hidden]),#boss:not(.hidden),#cd:not(.hidden),#clock.raidHit)) > #fate { visibility:hidden }
+  @media (width < 500px) and (height >= 460px) {
+    > #fate, &:has(> #crisis:not(.hidden)) > #fate { top:194px; width:calc(100vw - 16px) }
+  }
+}

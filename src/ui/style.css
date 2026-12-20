@@ -482,6 +482,11 @@ body.freecursor #game { cursor: crosshair; }
 /* feed / toasts / alerts: edge-striped rows */
 .feed .it { border-radius: var(--card-corner); background: var(--k-hud); border: 1px solid var(--k-seam2); border-right: 3px solid var(--k-sage); color: var(--k-bone); font-weight: 600; font-variant-numeric: tabular-nums; }
 .feed .it.rare { border-right-color: var(--k-amber); }
+#hud #feed .it.harvest { border-right-color:#beff79; color:#d1ff9f; font-size:13px; white-space:nowrap }
+#hud #feed .it.harvest:not(:only-child) { display:none }
+@media (width > 680px) and (height < 600px) {
+  #hud:not(.touchField) #feed:has(.harvest:only-child) { bottom:90px }
+}
 .toast { border-radius: var(--card-corner); background: var(--k-hud); border: 1px solid var(--k-seam2); border-left: 3px solid var(--k-mute); color: var(--k-bone); text-align: left; }
 .toast.ok { border-color: var(--k-seam2); border-left-color: var(--k-sage); color: var(--k-bone); }
 .toast.warn { border-color: var(--k-seam2); border-left-color: var(--k-yellow); color: var(--k-bone); }

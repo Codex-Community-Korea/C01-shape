@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { G } from '../src/core/state.js';
+import { AudioEngine } from '../src/audio/audio.js';
 import { SceneEffects } from '../src/audio/scene-effects.js';
 import { createCombatAudio } from '../src/orbit/escape-audio.js';
 import { entryTime } from '../src/orbit/earth-arrival-time.js';
@@ -22,6 +23,51 @@ function setup(t) {
   for(const [name] of clips)fx.bank.buffers.set(name,name);
   return {ctx,fx,started,audio};
 }
+
+test('챕터 선택을 먼저 열어도 첫 클릭부터 저장된 음소거를 지킨다', async t=>{
+  const {ctx}=setup(t);
+  const saved=G.settings;
+  t.after(()=>{G.settings=saved;});
+  G.mode='title';
+  for (const key of ['volume','sfx']) {
+    G.settings={...saved,volume:.26,music:.37,sfx:.48,[key]:0};
+    const audio=new AudioEngine();
+    assert.deepEqual(audio.volumes,{master:G.settings.volume,music:.37,sfx:G.settings.sfx});
+    audio.ctx=ctx;
+    let decodes=0;
+    ctx.decodeAudioData=async()=>{decodes++;return null;};
+    audio.effects=new SceneEffects(audio);
+    audio.setVolumes(audio.volumes);
+    audio.play('ui_click');
+    await Promise.resolve();
+    assert.equal(decodes,0);
+    assert.equal(audio.lastPlayed.has('ui_click'),false);
+    audio.dispose();
+  }
+});
+
+test('시작 시 음소거하면 효과음 디코딩을 미루고 소리를 켤 때 한 번만 요청한다', async t=>{
+  const {ctx}=setup(t);
+  G.mode='title';
+  let decodes=0;
+  ctx.decodeAudioData=async()=>{ decodes++; return null; };
+  for(const channel of ['master','sfx']){
+    const audio=new AudioEngine();
+    audio.ctx=ctx;
+    audio.effects=new SceneEffects(audio);
+    // A second volume adjustment may arrive during the activation gesture.
+    audio.setVolumes(audio.volumes);
+    audio.setVolumes({[channel]:0});
+    await Promise.resolve();
+    assert.equal(decodes,0);
+    audio.setVolumes({[channel]:1});
+    audio.setVolumes({music:.5});
+    await Promise.resolve();
+    assert.equal(decodes,1);
+    audio.dispose();
+    decodes=0;
+  }
+});
 
 test('귀환 렌더 시간으로 활주로 접지와 감속을 한 번만 재생하고 건너뛰면 끈다', t=>{
   const {ctx,fx,started}=setup(t);

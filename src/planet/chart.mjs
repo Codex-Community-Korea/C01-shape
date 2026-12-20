@@ -35,6 +35,30 @@ function terrainTiles(ground){
   return tiles
 }
 
+// Each 4 m pixel is centred 2 m from the edge of its survey square. Keep
+// every detail sample inside that square, even at the edge of measured land.
+function measuredRelief(height,x,z){
+  // Three equally spaced probes define a local plane around the centre.
+  const h=height(x,z),reach=1.75,side=reach*Math.sqrt(.75)
+  const north=height(x,z-reach)
+  const sw=height(x-side,z+reach/2),se=height(x+side,z+reach/2)
+  const dx=(se-sw)/(2*side),dz=(sw+se-2*north)/(3*reach)
+  // Northwest light on the surface normal, with the elevation tint retained.
+  const sun=(.57*dx+.72+.39*dz)/Math.hypot(1,dx,dz)
+  let tone=(h+3)/34+.62*(sun-.72)
+
+  // A contour needs an actual height crossing. A flat terrace exactly at
+  // the contour elevation must not turn into a solid band.
+  const low=Math.min(h,north,sw,se),high=Math.max(h,north,sw,se)
+  const level=6*Math.round(h/6)
+  if(low<level&&level<=high){
+    const weight=1-Math.min(1,2*Math.abs(h-level)/(high-low))
+    const ink=level%18===0?.28:.17
+    tone-=ink*(.45+.55*weight)
+  }
+  return 128+Math.round(127*Math.max(0,Math.min(1,tone)))
+}
+
 // The 1536 m map uses one offline, indexed bitmap. A pixel represents 4 m.
 // The upper half of the palette is reserved for directly surveyed relief.
 function terrainImage(ground){
@@ -63,10 +87,10 @@ function terrainImage(ground){
       dirty=true
       const k=offset+2*(row*side+col)
       if(known){
-        bytes[k]=128+shade(x+2,z+2,1)
-        bytes[k+1]=128+shade(x+6,z+2,1)
-        bytes[k+side]=128+shade(x+2,z+6,1)
-        bytes[k+side+1]=128+shade(x+6,z+6,1)
+        bytes[k]=measuredRelief(ground.height,x+2,z+2)
+        bytes[k+1]=measuredRelief(ground.height,x+6,z+2)
+        bytes[k+side]=measuredRelief(ground.height,x+2,z+6)
+        bytes[k+side+1]=measuredRelief(ground.height,x+6,z+6)
       }else{
         bytes[k]=bytes[k+1]=bytes[k+side]=bytes[k+side+1]=shade(x+4,z+4,4)
       }

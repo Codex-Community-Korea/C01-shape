@@ -97,7 +97,7 @@ export function createSuit(notify=()=>{}){
       if(input.pressed?.has('KeyO'))notify(use('oxygen').message)
       if(input.pressed?.has('KeyH'))notify(use('kit').message)
     }
-    state.source=source(board,trip)||(breathable===true?'대기':'')
+    state.source=source(board,trip)||(breathable===true?'대기':breathable==='산소 발생기'?breathable:'')
     const station=state.source==='기체'||state.source==='보급소'
 
     // Boarding owns jump, gravity and ground contact. Only add the powered

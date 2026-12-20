@@ -126,9 +126,9 @@ export function createHUD(root,g,camera){
         const pass=Math.hypot((g.ship.x-o.x)/o.radius,(g.ship.y-o.y)/(o.kind==='exit'?3.6:3.2))<1
         text(pass?'▼   정렬 완료':'◇   통과',x,y-34,14,pass?cyan:white,'center')
       }
-      if(['pod','sentry','ace'].includes(o.kind)){
+      if(o.armored||['pod','sentry','ace'].includes(o.kind)){
         const py=project({...o,y:o.y+o.radius+.58})[1]
-        bar(x-20,py,40,o.hp/o.max,o.flash?white:amber,3,4)
+        bar(x-20,py,40,o.hp/o.max,o.flash?white:o.armored?red:amber,3,4)
       }
       if(o===g.lock&&g.ship.ammo>0){
         const r=max(21,project({...o,x:o.x+o.radius})[0]-x+5)
@@ -174,7 +174,7 @@ export function createHUD(root,g,camera){
     if(g.boss){
       const q=part===3
       const count=g.enemies.filter(o=>o.kind==='pod')
-      const hp=q?(g.boss.hp+count.reduce((sum,o)=>sum+o.hp,0))/136:g.boss.hp/85
+      const hp=q?(g.boss.hp+count.reduce((sum,o)=>sum+o.hp,0))/136:g.boss.hp/g.boss.max
       const title=q?['','날개 동력핵   × '+count.length,g.boss.blocked?'회전 방패   /   대기':'방패 개방   /   집중 사격','핵 노출   /   최종 공격'][g.phase]:
         g.phase===1?'붕괴 핵 파괴':'초록 틈으로 탈출'
       text(title,cx-length/2,y,16,q&&g.phase===2&&!g.boss.blocked?cyan:white,'left',700,length-65)

@@ -256,39 +256,79 @@ function foundation(k,lot,ground,color){
   k.drum(shell,0,.45,0,r*.945,.08)
 }
 
-function habitat(k,ground,lot){
+// Deep sills, offsets and solid props give the room its parallax without a
+// second scene. Only the recessed back wall changes from blue to honey at dusk.
+function cabin(k,plan,detail){
+  const {box,light}=k
+  box(dark,0,1.542,1.764,1.249,.793,.321)
+  light(amber,0,1.541,1.927,1.074,.629,.022)
+  box(slate,0,1.92,1.892,1.286,.078,.273)
+  if(!detail)return
+  box(dark,0,1.228,1.996,1.224,.114,.208)
+  for(const side of [-1,1])box(dark,side*.581,1.561,1.988,.103,.657,.159)
+  light(0xffde98,0,1.812,1.964,.463,.032,.029)
+  if(plan%2){
+    box(0x7b462c,-.19,1.341,1.979,.158,.172,.095)
+    for(let j=-2;j<=2;j++){
+      const a=-j*.502
+      box(j%2?0x4f9c51:0x2f6a43,-.19+.121*sin(a),1.391+.133*cos(a),1.988,
+        .046,.261,.032,.23*j,0,-a)
+    }
+    box(dark,.348,1.466,1.993,.318,.035,.11)
+    for(let j=0;j<3;j++)box([slate,ember,dark][j],.235+j*.073,1.557,1.989,.048,.164,.063,0,0,j===2?.274:0)
+    box(dark,.096,1.544,2.047,.035,.621,.045)
+  }else{
+    box(0x4d2930,.153,1.445,1.962,.301,.327,.039)
+    box(0xb15a39,.153,1.465,1.987,.246,.232,.037)
+    box(slate,-.055,1.337,2.009,.84,.069,.098)
+    box(dark,.017,1.439,2.027,.231,.157,.035,0,.14)
+    box(0x853e24,-.295,1.428,2.005,.081,.108,.075)
+    box(metal,-.296,1.493,2.003,.093,.017,.079)
+  }
+}
+
+function habitat(k,ground,lot,detail){
   const {drum,oval,box,light}=k
   const trim=lot===homes[0]?teal:ember
   foundation(k,lot,ground,trim)
-  drum(shell,0,1.26,0,1.71,1.58)
-  drum(trim,0,.68,0,1.78,.21)
-  drum(dark,0,1.566,0,1.838,.738)
-  drum(slate,0,2.09,0,1.9,.16)
-  oval(glass,0,2.07,0,1.8,1.32,1.8)
-  for(let i=0;i<12;i++){
-    const a=i*turn/12,x=sin(a),z=cos(a)
-    if(i!==9){
-      light(i%4?amber:ice,x*1.841,1.56,z*1.841,.675,.409,.055,a)
-      box(slate,x*1.874,1.56,z*1.874,.037,.46,.038,a)
-    }
-    const f=a+PI/12
-    box(shell,sin(f)*1.83,1.51,cos(f)*1.83,.14,1.13,.15,f)
-    // Curved ribs tie the two halves of the pressure dome to its window belt.
-    if(i%2)continue
+  drum(shell,0,1.26,0,1.798,1.58)
+  drum(trim,0,1.022,0,1.82,.117)
+  drum(slate,0,.541,0,1.843,.133)
+  drum(slate,0,2.042,0,1.847,.097)
+  oval(shell,0,2.07,0,1.8,1.32,1.8)
+  const y=ground.height(lot.x,lot.z)
+  for(let i=0;i<8;i++){
+    k.origin(lot.x,y,lot.z,i*PI/4)
+    if(i!==6)k.box(slate,0,.783,1.812,.64,.252,.039)
+    if(i!==6&&detail)for(let j=0;j<3;j++)box(metal,0,.718+j*.066,1.835,.571,.023,.018)
+    if(i!==6)cabin(k,i+(lot===homes[0]?0:1),detail)
+    const a=(i+.5)*PI/4,x=sin(a),z=cos(a)
+    k.origin(lot.x,y,lot.z)
+    box(metal,1.813*x,1.33,1.813*z,.065,1.414,.063,a)
+    if(!detail&&i%2)continue
     for(let j=0;j<5;j++){
-      const b=(j+.5)*PI/10,r=1.81*cos(b)
+      const b=(j+.5)*PI/10,r=1.803*cos(b)
       const length=.325*Math.hypot(1.81*sin(b),1.32*cos(b))
-      box(metal,x*r,2.07+1.32*sin(b),z*r,.096,length,.105,a,-Math.atan2(1.81*sin(b),1.32*cos(b)))
+      box(j===2?slate:metal,x*r,2.07+1.32*sin(b),z*r,.067,length,.067,a,-Math.atan2(1.81*sin(b),1.32*cos(b)))
     }
   }
-  drum(shell,0,3.365,0,.59,.131)
-  drum(trim,0,3.48,0,.397,.13)
+  drum(trim,0,3.292,0,.734,.133)
+  drum(slate,0,3.391,0,.443,.098)
+  drum(shell,0,3.457,0,.331,.081)
+  if(detail){
+    drum(dark,.415,3.594,.114,.031,.487)
+    light(ember,.415,3.867,.114,.077,.095,.077)
+  }
   // Both airlocks face the promenade.
-  box(slate,-1.74,1.36,0,.64,1.86,1.19)
+  box(trim,-1.727,1.37,0,.584,1.956,1.297)
+  box(slate,-1.774,1.36,0,.619,1.86,1.19)
   box(dark,-2.08,1.34,0,.07,1.69,.91)
   for(const side of [-1,1]){
     box(metal,-2.112,1.29,.208*side,.038,1.55,.384)
-    light(mint,-2.136,1.59,.207*side,.016,.238,.223)
+    box(dark,-2.144,1.591,.207*side,.037,.349,.297)
+    box(glass,-2.17,1.591,.207*side,.024,.271,.239)
+    light(mint,-2.19,1.669,.207*side,.016,.021,.182)
+    if(detail)for(let j=0;j<3;j++)box(slate,-2.14,.729+j*.055,.219*side,.031,.021,.274)
   }
   light(amber,-2.086,2.246,0,.047,.079,1.04)
   for(let j=0;j<3;j++)box(slate,-2.12-.16*j,.335-.142*j,0,.216,.264,1.13)
@@ -383,15 +423,74 @@ function mill(k,ground){
   box(metal,0,.566,-1.35,2.25,.145,.57)
 }
 
-function district(k,ground,lots){
+const lanterns=[[159.21,159.66],[162.32,163.86],[159.19,166.25],[162.3,171.48]]
+function streets(k,ground,end,detail){
+  // The shuttle apron meets the main street at the northern roundabout.
+  for(let j=0;j<8;j++){
+    const x=156.335+.424*j,z=157.647+1.04*smooth(1,8,j)
+    const angle=-.326*sin(j*PI/7)
+    k.origin(x,ground.height(x,z),z,angle)
+    k.box(j%2?metal:0x7f888d,0,-.047,0,.408,.138,1.123)
+    for(const s of [-1,1])k.light(amber,0,.033,s*.448,.218,.022,.052)
+  }
+  for(const [x,z] of lanterns){
+    if(z>end+.92)continue
+    const side=x<laneX?1:-1
+    k.origin(x,ground.height(x,z),z)
+    k.box(slate,0,.165,0,.221,.409,.246)
+    k.box(ember,0,.312,0,.243,.084,.272)
+    k.box(dark,0,1.224,0,.078,1.752,.084)
+    k.box(metal,.183*side,2.037,0,.58,.136,.221,0,0,.08*side)
+    k.light(amber,.316*side,1.973,0,.267,.079,.177)
+  }
+  if(!detail)return
+  // Ground-level planters leave the path and the corals to its west clear.
+  for(let i=0;i<18;i++){
+    const side=i%2?-1:1
+    const x=laneX+side*(1.772+.18*sin(i*27)),z=159.324+i*.89
+    if(z>end||side===1&&homes.some(h=>Math.abs(h.z-z)<1.33))continue
+    k.origin(x,ground.height(x,z),z,i*2.4)
+    for(let n=0;n<6;n++){
+      const a=n*turn/6
+      k.box(n%2?0x517738:0x95ae47,.082*sin(a),.116,.082*cos(a),.089,.327,.035,a,.534+.433*sin(i*22+n))
+    }
+    if(i%3===2)continue
+    k.box(0x457745,0,.191,0,.029,.426,.031)
+    for(let n=0;n<5;n++){
+      const a=n*turn/5
+      k.box(i%2?0xe5565c:0xf4b944,.059*sin(a),.415,.059*cos(a),.092,.158,.047,a,.884)
+    }
+  }
+}
+
+function lamplight(fx,ground,lots,night){
+  if(!night)return
+  for(const lot of homes){
+    if(!lots.includes(lot))continue
+    const y=ground.height(lot.x,lot.z)
+    fx.glow(lot.x-2.16,y+2.236,lot.z,1.74,.892,amber,.43*night)
+    fx.pool(lot.x-2.76,y-.133,lot.z,1.47,amber,.36*night)
+  }
+  const end=streetEnd(lots)
+  for(const [x,z] of lanterns){
+    if(z>end+.92)continue
+    const u=x+(x<laneX ? .316 : -.316)
+    fx.glow(u,ground.height(x,z)+1.954,z,1.17,.987,amber,.68*night)
+    fx.pool(u,ground.height(u,z)+.084,z,2.17,amber,.369*night)
+  }
+}
+const streetEnd=lots=>lots.includes(factory)?175:lots.includes(lab)?173:lots.includes(homes[1])?169:163
+
+function district(k,ground,lots,detail){
   for(const lot of lots){
     if(lot===antenna)terminal(k,ground)
     else if(lot===lab)observatory(k,ground)
     else if(lot===factory)mill(k,ground)
-    else if(lot!==dock)habitat(k,ground,lot)
+    else if(lot!==dock)habitat(k,ground,lot,detail)
   }
   if(!lots.includes(antenna))return
-  const end=lots.includes(factory)?175:lots.includes(lab)?173:lots.includes(homes[1])?169:163
+  const end=streetEnd(lots)
+  streets(k,ground,end,detail)
   for(let z=158;z<=end;z++){
     // Fit the two banks independently where the avenue bends over the slope.
     for(const side of [-1,1]){
@@ -660,13 +759,14 @@ export function createSettlers(scene,ground){
   const clip=new T.Matrix4(),view=new T.Frustum()
   const town=new T.Box3(new T.Vector3(153,3,155),new T.Vector3(168,11,179))
   const approach=new T.Box3(new T.Vector3(143,4,150),new T.Vector3(159,28,172))
-  let kit,fx,layout,last,drive,flight,roster
+  let kit,fx,layout,last,drive,flight,roster,detail
   function reset(){
     root.visible=false
     layout=null
     joined.length=0
     last=-Infinity
     drive=0
+    detail=false
     flight=null
     roster=0
   }
@@ -701,7 +801,9 @@ export function createSettlers(scene,ground){
     fx??=atmosphere(root)
     root.visible=true
     const night=kit.lighting(hour,t,low,context)
-    const rebuild=layout!==lots
+    const dist=camera?.position ? (camera.position.x-laneX)**2+(camera.position.z-165)**2 : 0
+    const close=dist<((low?17:26)+(detail?3:0))**2
+    const rebuild=layout!==lots||close!==detail
     if(!rebuild&&low&&flight===arrival&&roster===n&&time>=last&&time-last<1/24)return
     if(t.powered&&Number.isFinite(last))drive+=Math.max(0,time-last)
     last=time
@@ -709,14 +811,18 @@ export function createSettlers(scene,ground){
     roster=n
     kit.start(rebuild)
     if(rebuild){
-      district(kit,ground,lots)
+      detail=close
+      district(kit,ground,lots,detail)
       kit.lock()
       layout=lots
     }
     machinery(kit,ground,t,drive)
     fx.begin()
+    if(detail)lamplight(fx,ground,lots,night)
     if(arrival!==null)transport(kit,ground,seconds,fx,low)
-    for(let i=0;i<count;i++)walk(kit,ground,i,joined[i],clock,context.pilot,fx)
+    if(dist<(low?1600:3600)||arrival!==null){
+      for(let i=0;i<count;i++)walk(kit,ground,i,joined[i],clock,context.pilot,detail?fx:null)
+    }
     fx.finish()
     kit.flush(rebuild)
   }

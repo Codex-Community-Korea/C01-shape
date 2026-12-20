@@ -19,7 +19,7 @@ export function createFieldSurvey(ground){
     const onRoute=driving&&riding&&t.step>1
     const inZone=range<=5&&Math.abs(player.y-t.y)<4
     // Avoid prompting a newly landed pilot to board a rover across the pad.
-    const near=onRoute?range<64:driving===riding?range<=12:inZone
+    const near=(outer&&t)||onRoute?range<64:driving===riding?range<=12:inZone
     const showKey=near&&driving===riding&&(inZone||onRoute)&&
       t.action!=='mine'&&t.action!=='drive'
     let hint=''
@@ -29,6 +29,10 @@ export function createFieldSurvey(ground){
       hint=t.name+' '+t.step+'/'+t.total+' · '+(showKey?'K ':'')+message
     }
     state={target:t,action:t?.action??null,range,near,showKey,hint,
+      signal:out.advanced?null:out.signal,
+      bearing:out.advanced?undefined:out.bearing,
+      heightDelta:out.advanced?undefined:out.heightDelta,
+      waterDelta:out.advanced?undefined:out.waterDelta,
       meter:out.advanced?0:out.meter,window:out.advanced?null:out.window,
       turn:out.advanced?undefined:out.turn,records,archive:records.length===siteCount}
   }
@@ -64,6 +68,7 @@ export function createFieldSurvey(ground){
       pressed:input.pressed?.has('KeyK'),held:input.held?.has('KeyK')
     },dt)
     out.discovered=discovered
+    if(discovered)out.discovery=ground.districts?.find(site=>site.name===discovered)?.id
     let target=out.target
     if(out.advanced){
       revision++

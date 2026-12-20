@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {applyStrata} from './strata.mjs'
 import {addTerrain} from './terrain-chunks.mjs'
 import {createSurfaceTiles} from './surface-tiles.mjs'
 import {createFieldScenes} from './field-scenes.mjs'
@@ -111,8 +112,25 @@ export function createScenery(scene, ground) {
     land.computeVertexNormals()
     return land
   }
+  // Blend into the downward sky before the lens or the streamed ring ends.
+  // Use the same fade on debris to prevent dots suspended in distant haze.
+  const aerial={value:0}
+  function skyFade(shader){
+    shader.uniforms.aerialFar=aerial
+    shader.uniforms.aerialHaze=uniforms.haze
+    shader.fragmentShader = 'uniform float aerialFar; uniform vec3 aerialHaze;\n' + shader.fragmentShader
+      .replace('#include <fog_fragment>',`
+        #include <fog_fragment>
+        if(aerialFar>0.){
+          float edge=max(smoothstep(.76,.995,vViewPosition.z/aerialFar),
+            smoothstep(174.,238.,length(vViewPosition)));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(aerialHaze,1.)).rgb,edge);
+        }
+      `)
+  }
   const surface = new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
   surface.onBeforeCompile = shader => {
+    skyFade(shader)
     shader.vertexShader = 'varying vec3 rock;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrock=position;')
     shader.fragmentShader = 'varying vec3 rock;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -131,9 +149,12 @@ export function createScenery(scene, ground) {
       diffuseColor.rgb*=1.+(.18*(speck-.5)+.045*ripple)*(1.-smoothstep(3.,16.,length(vViewPosition)));
     `)
   }
+  applyStrata(surface,ground)
+  const rubbleMat=new T.MeshStandardMaterial({flatShading:true})
+  rubbleMat.onBeforeCompile=skyFade
   const tile=new T.Group()
   const extended=ground.size>288
-  const stream=extended?createSurfaceTiles(root,ground,surface,geology):null
+  const stream=extended?createSurfaceTiles(root,ground,surface,geology,rubbleMat):null
   const formations=createFieldScenes(scene,ground)
   if(extended){
     // Preserve the original central rock and crystal distribution.
@@ -176,7 +197,7 @@ export function createScenery(scene, ground) {
   // and silhouettes nearby, and skip subpixel stones well beyond the player.
   const originalCount=rocks.length
   geology.deposit(rocks)
-  const rubble=scatter(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),rocks)
+  const rubble=scatter(new T.DodecahedronGeometry(1),rubbleMat,rocks)
   rubble.name='nearby-rocks'
   rubble.castShadow=rubble.receiveShadow=true
   rubble.frustumCulled=false
@@ -210,24 +231,39 @@ export function createScenery(scene, ground) {
       a.needsUpdate=true
     }
   }
-  tile.add(scatter(new T.ConeGeometry(1,1,5),crystalMaterial(),crystals))
+  const facets=crystalMaterial(), refract=facets.onBeforeCompile
+  facets.onBeforeCompile=shader=>{refract(shader);skyFade(shader)}
+  tile.add(scatter(new T.ConeGeometry(1,1,5),facets,crystals))
   tile.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
   const tiles=[tile,tile.clone(),tile.clone(),tile.clone()]
+  const copies=[[0,0],[1,0],[0,1],[1,1],[-1,0],[-1,1],[0,-1],[1,-1],[-1,-1]]
   root.add(...tiles,rubble)
   const tint = (out,a,b,t)=>out.set(a).lerp(color.set(b),t)
   const habitats=createHabitats(scene,ground)
   const tracks=createTracks(scene,ground)
-  function update(camera,hour,density=.016,player,time=hour*60,anchor,trail) {
+  function update(camera,hour,density=.016,player,time=hour*60,anchor,trail,low=false) {
     const {x,z}=camera.position
-    stream?.update(x,z)
+    const wide=density<.016
+    aerial.value=wide?camera.far:0
+    stream?.update(x,z,low,wide?camera:null)
+    // At high altitude the full landing square can fit inside the frame.
+    // Reuse its existing buffers for any farther edges, without new props.
+    if(wide&&!extended&&tiles.length===4){
+      while(tiles.length<copies.length){
+        const sheet=new T.Group()
+        for(const mesh of tile.children)if(!mesh.isInstancedMesh)sheet.add(mesh.clone())
+        root.add(sheet)
+        tiles.push(sheet)
+      }
+    }
     formations.update(player??camera.position,time)
     updateRocks(x,z)
     if(player&&trail)tracks.update(player,trail)
     const cx=x+delta(SIZE/2-x)-SIZE/2, cz=z+delta(SIZE/2-z)-SIZE/2
     const dx=x-cx<SIZE/2?-SIZE:SIZE, dz=z-cz<SIZE/2?-SIZE:SIZE
     tiles.forEach((t,k)=>{
-      t.position.set(cx+(k%2)*dx,0,cz+(k>>1)*dz)
-      t.visible = Math.hypot(Math.max(0,Math.abs(x-t.position.x-SIZE/2)-SIZE/2),Math.max(0,Math.abs(z-t.position.z-SIZE/2)-SIZE/2)) < 115
+      t.position.set(cx+copies[k][0]*dx,0,cz+copies[k][1]*dz)
+      t.visible = Math.hypot(Math.max(0,Math.abs(x-t.position.x-SIZE/2)-SIZE/2),Math.max(0,Math.abs(z-t.position.z-SIZE/2)-SIZE/2)) < (wide?252:115)
     })
     sky.position.copy(camera.position)
     const angle=(hour-6)*Math.PI/12, altitude=Math.sin(angle)

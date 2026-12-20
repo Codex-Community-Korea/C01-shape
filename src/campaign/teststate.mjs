@@ -132,8 +132,10 @@ function prepareGarden(checkpoint,n){
   restoreGarden(e,'upgrade')
   const s=e.terra
   Object.assign(s,{checkpoint:n,delay:0,crop:4.2,food:2,harvested:2})
-  Object.assign(player,{x:148.15,z:134.35,yaw:-2.12})
-  if(n===1)Object.assign(s,{food:1,harvested:1})
+  if(n===1){
+    Object.assign(player,{x:129.3,z:142.2,yaw:.68})
+    Object.assign(s,{food:1,harvested:1})
+  }
   if(n===2)Object.assign(player,{x:146.8,z:133.75,yaw:2.86})
   if(n<3)return
   Object.assign(s,{seeded:true,elapsed:60,growth:60,comet:15.6,rainStart:62.4,food:6})
@@ -149,7 +151,8 @@ function prepareGarden(checkpoint,n){
     return
   }
   Object.assign(s,{elapsed:160,growth:111.25,seen:true,station:true,homes:2,lab:true,factory:true,
-    settlers:4,incoming:3,arrival:0})
+    settlers:4,incoming:3,arrival:0,stockWater:6,glass:3,wood:2})
+  Object.assign(s.utilities,{water:true,oxygen:true,refinery:true,buffer:10,fuel:2})
   Object.assign(player,{x:151.8,z:158.1,yaw:2.04})
   checkpoint.hour=16
 }

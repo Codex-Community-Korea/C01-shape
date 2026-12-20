@@ -150,7 +150,7 @@ export function createView(root,g,createCraft,low){
     for(const e of alive){
       const rock=obstacle.has(e.kind)
       if(!models.has(e)){
-        const next=rock?createObstacle(e.kind):createCreature(e.kind)
+        const next=rock?createObstacle(e.kind):createCreature(e.kind,g.chapter,!!e.armored)
         if(['ice','rock'].includes(e.kind))next.root.scale.setScalar(e.radius)
         scene.add(next.root)
         models.set(e,next)

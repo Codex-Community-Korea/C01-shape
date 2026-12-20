@@ -50,7 +50,7 @@ export function createWildlife(scene,ground,radio){
       const sample=encounters[i].update(player,speed,dt,water)
       if(sample.observed)observedCount++
       if(i&&sample.range<animals[nearest].range)nearest=i
-      animals.push({...species[i],...sample})
+      animals.push({...species[i],...sample,riding})
     }
     state={...animals[nearest],nearest,animals,observedCount}
     state.hint=hint(state,riding,grounded)

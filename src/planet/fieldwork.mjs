@@ -2,6 +2,8 @@ import {species} from './fieldguide.mjs'
 import {SIZE} from './terrain.mjs'
 
 const position=p=>Number.isFinite(p?.x)&&Number.isFinite(p.z)
+const metres=n=>(Math.round(n*10)/10)+'m'
+const compass=['북','북동','동','남동','남','남서','서','북서']
 
 // Choose a passable summit or basin on the current terrain. Prefer nearby
 // ground if several cells reach the same height.
@@ -35,33 +37,33 @@ function plan(ground,wrap){
   }
   return [
     site('lava','whisker','남쪽 출구에서 서쪽으로 보낸 소리가 들린다. 두 통로가 이어져 있다.',[
-      ['echo','서쪽 바위에서 음파 보내기',-13,-4],
-      ['echo','아치 아래서 반사음 채집',-1.45,-4],
-      ['echo','남쪽 출구에서 신호 확인',0,8]
+      ['echo',districts?'동굴 서쪽 입구에서 음파 보내기':'서쪽 바위에서 음파 보내기',-13,-4],
+      ['echo','동굴 안쪽 아치에서 반사음 채집',-1.45,-4],
+      ['echo','남쪽 출구에서 탈출 경로 확인',0,8]
     ]),
     site('polar','frost','녹은 얼음에서 산소 기포가 올라왔다.',[
       ['mine','빙원에서 도보 드릴로 얼음 채취',-7,-13],
       ['hold',districts?'빙원 기준점에서 시료 녹이기':'서리부리 서식지에서 시료 녹이기']
     ]),
     site('sea','tide','분지의 바닥과 해안에 같은 무늬가 남아 있다. 이곳도 바다였다.',[
-      ['hold',districts?'해안 기준점에서 높이 측정':'물갈퀴고둥 옆에서 해안 높이 측정'],
-      ['hold','분지 바닥의 높이 측정',...basin]
+      ['hold',districts?'해안 거점에서 기준 수위 측정':'물갈퀴고둥 옆에서 기준 수위 측정'],
+      ['hold','분지 바닥으로 내려가 깊이 측정',...basin]
     ]),
     site('basalt','horn','도약하는 순간 신호가 산등성이를 넘었다.',[
       ['hold','능선에서 송신기 교정',...summit],
-      ['jump','교정한 자리에서 뛰어올라 송신',...summit]
+      ['jump','교정한 능선에서 Space로 점프 중 송신',...summit]
     ]),
     site('volcano','coal','두 관측선이 만나는 화구 동쪽에서 희미한 전파가 잡힌다.',[
-      ['aim','첫 수신 방향 고정'],
-      ['aim','북쪽 관측점에서 교차 수신',0,-18]
+      ['aim','첫 관측점에서 분화구를 향해 수신'],
+      ['aim','북쪽 관측점에서 분화구를 향해 교차 수신',0,-18]
     ]),
     site('storm','sand','세 번의 측정에서 모래바람이 잦아드는 간격을 찾아냈다.',[
       ['wind','첫 돌풍 측정'],['wind','두 번째 돌풍 측정'],['wind','마지막 돌풍 측정']
     ]),
     site('red','red','황무지에 처음으로 로버가 지나간 길을 그렸다.',[
-      ['start','황무지에서 로버 정차 후 주행계 켜기'],
-      ['drive','경로를 기록하며 28m 이상 주행'],
-      ['stop','제동 후 궤적 확정']
+      ['start','황무지 거점에 로버를 세워 주행 기록 시작'],
+      ['drive',districts?'서쪽 골짜기로 28m 이상 주행하며 기록':'경로를 기록하며 28m 이상 주행'],
+      ['stop','Space로 제동 후 궤적 확정']
     ])
   ]
 }
@@ -72,6 +74,11 @@ export function createFieldwork(ground){
   const wrap=v=>v-size*Math.floor(v/size)
   const delta=v=>wrap(v+size/2)-size/2
   const distance=(a,b)=>Math.hypot(delta(a.x-b.x),delta(a.z-b.z))
+  function bearing(from,to){
+    const east=delta(to.x-from.x),north=delta(from.z-to.z)
+    return (Math.round(Math.atan2(east,north)*180/Math.PI)+360)%360
+  }
+  const direction=degrees=>compass[Math.round(degrees/45)%8]+' '+degrees+'°'
   const sites=plan(ground,wrap)
   const counts=new Map()
   const discovered=new Set()
@@ -162,7 +169,23 @@ export function createFieldwork(ground){
     const site=sites.find(s=>s.id===t.id)
     const hint=message=>{out.hint=message;return out}
     const radius=distance(site.home,frame)
-    if(radius>=64){clear();return hint(outer?'조사 지역에 접근하세요.':'서식지에 접근하세요.')}
+    // Positive heightDelta means the destination is higher. A positive
+    // waterDelta measures depth below the previously surveyed coast.
+    out.distance=range
+    out.heightDelta=t.y-frame.y
+    out.bearing=bearing(frame,t)
+    const elevation=Math.abs(out.heightDelta)
+    const vertical=(out.heightDelta>0?'위로 ':'아래로 ')+metres(elevation)
+    const horizontal=range>.05?direction(out.bearing)+' · '+metres(range):'현재 위치'
+    let task=t.hint
+    if(t.id==='sea'){
+      const level=site.steps[0].y
+      out.waterDelta=level-frame.y
+      task=t.step===1?'해안 기준 수위 '+metres(level)+' 측정':
+        '기준 수위 '+(out.waterDelta<0?'위 ':'아래 ')+metres(Math.abs(out.waterDelta))+' · 바닥 깊이 측정'
+    }
+    const approach=task+' · '+horizontal+(elevation>=.5?' · '+vertical:'')
+    if(radius>=64){clear();return hint(t.name+' 거점 · '+approach)}
     if(focus!==t.id){clear();focus=t.id}
     elapsed+=dt
     const inZone=range<=5&&Math.abs(t.y-frame.y)<4
@@ -170,12 +193,12 @@ export function createFieldwork(ground){
     const drive=t.id==='red'
     if(drive!==!!frame.riding){
       held=0
-      return hint(drive?'로버에 탑승하세요.':'로버에서 내려 조사하세요.')
+      return hint((drive?'R 로버 탑승':'R 하차 후 도보 조사')+' · '+(inZone?task:approach))
     }
     if(drive&&(frame.grounded===false||!Number.isFinite(frame.speed)))return hint('로버를 지면에 정차하세요.')
     if(!inZone&&t.action!=='mine'&&!(drive&&t.step>1)){
       held=0
-      return hint(t.hint+' · '+Math.ceil(range)+'m')
+      return hint(approach)
     }
     switch(t.action){
       case 'echo':
@@ -184,33 +207,43 @@ export function createFieldwork(ground){
       case 'mine': {
         const ice=frame.minedIce
         if(!position(ice)||ice.kind!=null&&ice.kind!=='ice'||frame.grounded===false||
-          distance(ice,site.home)>46||distance(ice,frame)>8)return hint(t.hint)
+          distance(ice,site.home)>46||distance(ice,frame)>8){
+          if(!inZone)return hint(approach)
+          return hint('얼음 광맥 조준 · 멈춰서 좌클릭 길게')
+        }
         break
       }
       case 'aim':
       case 'hold': {
         const aiming=t.action==='aim'
         if(aiming){
-          const dx=delta(site.home.x+25-frame.x),dz=delta(site.home.z-23-frame.z)
+          const x=wrap(site.home.x+25),z=wrap(site.home.z-23)
+          out.signal={x,z,y:ground.height(x,z),bearing:bearing(frame,{x,z})}
+          const dx=delta(x-frame.x),dz=delta(z-frame.z)
           const turn=Math.atan2(dx,-dz)-frame.yaw
           out.turn=Math.atan2(Math.sin(turn),Math.cos(turn))
+          task=(t.step===1?'분화구 수신':'교차 수신')+' · '+direction(out.signal.bearing)
           if(!(Math.abs(out.turn)<.22-1e-12)){
             held=0
-            return hint(Number.isFinite(out.turn)?(out.turn<0?'왼쪽 ':'오른쪽 ')+Math.ceil(Math.abs(out.turn)*180/Math.PI)+'° 회전':'분화구를 향하세요.')
+            const rotation=Number.isFinite(out.turn)?
+              (out.turn<0?'왼쪽 ':'오른쪽 ')+Math.ceil(Math.abs(out.turn)*180/Math.PI)+'° 회전':'분화구를 향하세요.'
+            return hint(task+' · '+rotation)
           }
         }else if(!frame.grounded||!(speed<.85)){
           held=0
-          return hint('지면에 멈춰 서세요.')
+          return hint(task+' · 지면에 멈춰 서세요.')
         }
         const duration=aiming?1.15:1.25
         held=frame.held?held+dt:0
         out.meter=Math.min(1,held/duration)
-        if(held+1e-9<duration)return hint(t.hint+' · 길게 누르기')
+        if(held+1e-9<duration)return hint(task+' · '+duration+'초 길게 누르기')
         out.meter=1
         break
       }
       case 'jump':
-        if(!frame.pressed||frame.grounded!==false||frame.y<t.y+.75)return hint(t.hint)
+        if(frame.grounded!==false)return hint('Space로 점프 · 능선 위 0.75m에서 송신')
+        if(frame.y<t.y+.75)return hint('송신 높이까지 '+metres(t.y+.75-frame.y)+' 더 상승')
+        if(!frame.pressed)return hint('지금 공중에서 송신하세요.')
         break
       case 'wind': {
         const center=[.24,.72,.47][t.step-1]
@@ -225,19 +258,23 @@ export function createFieldwork(ground){
         break
       }
       case 'start':
-        if(!(speed<1)||!frame.pressed)return hint(t.hint)
+        if(!(speed<1))return hint('Space로 제동 · 거점에서 주행 기록 시작')
+        if(!frame.pressed)return hint(t.hint)
         out.startRecording=!frame.survey?.recording
         break
-      case 'drive':
+      case 'drive': {
         out.meter=Math.min(1,radius/28)
-        if(!frame.survey?.recording)return hint('Y로 주행 기록을 켜세요.')
-        if(!recordedFrom(frame,site.home))return hint('기준점을 지나며 경로를 기록하세요.')
-        if(radius<28)return hint(Math.floor(radius)+' / 28 m')
-        if(!(speed*3.6>=15))return hint('시속 15km 이상으로 가속하세요.')
+        const route=outer?'서쪽 골짜기 270°':'황무지 주행'
+        if(!frame.survey?.recording)return hint('Y로 주행 기록 재개 · 거점을 지나세요.')
+        if(radius<28)return hint(route+' · '+Math.floor(radius)+' / 28 m')
+        if(!recordedFrom(frame,site.home))return hint('기록을 켜고 거점부터 다시 주행 · '+horizontal)
+        if(!(speed*3.6>=15))return hint('W 가속 · '+Math.floor(speed*3.6)+' / 15 km/h')
         break
+      }
       case 'stop':
         if(!frame.survey?.recording)return hint('Y로 주행 기록을 켜세요.')
-        if(!(speed<1)||!frame.pressed)return hint(t.hint)
+        if(!(speed<1))return hint('Space로 제동 · '+Math.ceil(speed*3.6)+' km/h')
+        if(!frame.pressed)return hint('정차 완료 · 탐사 궤적 저장')
         break
       default:return out
     }

@@ -71,7 +71,7 @@ function production(t){
     <div class="terra-stock">식량 <b>${t.food}</b>물 <b>${t.stockWater}</b>유리 <b>${t.glass}</b>목재 <b>${t.wood}</b></div>${city}`
 }
 
-function status(vm){
+function status(vm,tools){
   const t=vm.terra
   return `<div class="terra-panel">
     ${landscape(vm)}
@@ -80,6 +80,7 @@ function status(vm){
       <div>축전지<b>${percent(vm.reserve)}%</b></div>
       <div>주민<b>${vm.residents}명</b></div>
     </div>
+    ${tools}
     ${t?`<div class="terra-bars">${gauge('관개',vm.water)}${gauge('녹화',vm.green)}</div>${production(t)}`:
       `<div class="terra-steps">${['태양광','거주동','온실'].map((name,i)=>
         `<span class="${i<vm.n?'built':i===vm.n&&vm.repaired?'next':''}">${i<vm.n?'✓':'0'+(i+1)} ${name}</span>`).join('')}</div>`}
@@ -100,49 +101,70 @@ const items=['온실 수확','첫 파종','혜성 착수','첫 호흡','이주 �
 // Reuse the mission area while reviewing a checkpoint. Let the normal task
 // and the rover reclaim it as soon as the pilot goes exploring.
 export function createGardenHud(){
-  let hud,mission,panel,readout,shown,cinema=false
+  let hud,mission,panel,readout,skip,skipButton,shown,cinema=false
   function reset(){
     panel?.remove()
+    skipButton?.remove()
     hud?.classList.remove('terra-breath')
     mission?.classList.remove('terra-review')
-    hud=mission=panel=readout=shown=null
+    hud=mission=panel=readout=skipButton=skip=shown=null
     cinema=false
   }
-  function update(index,t,context){
-    const film=t.firstBreath>0
-    if(!film&&!index&&!hud)return
+  function update(index,t,context={}){
+    const breathing=t?.firstBreath>0
+    const film=breathing||Number.isFinite(t?.shotTime)
+    const visible=t&&(film||index)&&!t.event&&context.phase==='walking'&&
+      !context.exploring&&!context.director&&!context.riding&&!context.busy
+    if(!visible){
+      if(panel)reset()
+      return
+    }
     if(!globalThis.document?.getElementById)return
     hud??=el('hud')
     if(!hud?.classList)return
-    if(film!==cinema){
-      cinema=film
-      hud.classList.toggle('terra-breath',film)
-    }
-    if(!index)return
     mission??=el('mission')
     if(!mission?.classList||!document.createElement)return
     if(!panel){
       panel=document.createElement('button')
       panel.className='terra-brief'
       panel.dataset.act='base'
-      panel.setAttribute('aria-label',items[index-1]+' · 기지 건설 열기')
-      panel.innerHTML='<small>테라포밍　0'+index+' / 05</small><b>'+items[index-1]+'</b><span></span>'
+      panel.setAttribute('aria-keyshortcuts','B')
+      panel.innerHTML='<small></small><b><strong></strong><kbd>B 기지</kbd></b><span></span>'
       readout=panel.lastElementChild
-      mission.append(panel)
+      skipButton=document.createElement('button')
+      skipButton.type='button'
+      skipButton.className='terra-skip'
+      skipButton.textContent='건너뛰기'
+      skipButton.hidden=true
+      skipButton.addEventListener('click',event=>{
+        event.stopPropagation()
+        skipButton.blur()
+        skip?.()
+      })
+      mission.append(panel,skipButton)
+      mission.classList.add('terra-review')
     }
-    const visible=context.phase==='walking'&&!context.director&&!context.riding&&!context.busy
-    if(shown!==visible){
-      shown=visible
-      mission.classList.toggle('terra-review',visible)
-      panel.hidden=!visible
+    if(film!==cinema){
+      cinema=film
+      hud.classList.toggle('terra-breath',film)
     }
-    if(!visible)return
+    skip=film&&typeof context.skip==='function'?context.skip:null
+    if(skipButton.hidden!==!skip)skipButton.hidden=!skip
+    const scene=breathing?4:index||0
+    if(shown!==scene){
+      shown=scene
+      const title=items[scene-1]??'기지 정원'
+      panel.firstElementChild.textContent=index?'테라포밍　0'+scene+' / 05':'테라포밍'
+      panel.querySelector('strong').textContent=title
+      panel.setAttribute('aria-label',title+' · 기지 건설 열기')
+    }
     let text
-    if(!t.seeded)text=t.food>=2?'B · 파종기 설치':'식량 '+t.food+'/2 · '+(t.harvestIn??0)+'초 뒤 수확'
+    if(breathing)text='이제 화성에서 숨을 쉴 수 있어요.'
+    else if(!t.seeded)text=t.food>=2?'B · 파종기 설치':'식량 '+t.food+'/2 · '+(t.harvestIn??0)+'초 뒤 수확'
     else if(t.comet===null)text='B · 얼음 혜성 유도'
     else if(t.comet<1)text='착수까지 '+Math.ceil(18*(1-t.comet))+'초'
     else if(index===3)text='호수 생성 · 물 +65%p'
-    else if(t.arrival!==null)text='이주선 도착까지 '+Math.ceil(14*(1-t.arrival))+'초'
+    else if(t.arrival!=null)text='이주선 도착까지 '+Math.ceil(14*(1-t.arrival))+'초'
     else if(t.settlers)text='주민 '+(3+t.settlers)+'명 · B 기지 보기'
     else if(!t.breathable)text='대기 '+percent(t.air)+'% · 잠시 멈추세요'
     else text='호흡 가능 · B 기지 보기'
@@ -174,11 +196,21 @@ export function baseMenu(vm){
   </div>`
   const actions=vm.actions.map(command).join('')+button('close','돌아가기','Esc')
   const demo=vm.admin===true?previews(vm.checkpoint):''
-  dialog('MARS　 /　 '+(vm.terra?'TERRAFORM':'OUTPOST'),'기지 건설'+tag,demo+goal+status(vm),actions,true)
+  const links=[['operations','기상·탐사'],['utilities','생명 유지']].filter(([id])=>typeof vm[id]==='function')
+  const tools=links.length?`<div class="terra-tools">${links.map(([id,label])=>
+    `<button type="button" data-terra-tool="${id}">${label}</button>`).join('')}</div>`:''
+  dialog('MARS　 /　 '+(vm.terra?'TERRAFORM':'OUTPOST'),'기지 건설'+tag,demo+goal+status(vm,tools),actions,true)
+  if(!demo&&!tools)return
+  // Keep Enter on the normal build action. A preview always restarts its scene.
+  const sheet=el('sheet')
+  sheet.querySelector('.actions button:not(:disabled)').focus({preventScroll:true})
+  for(const [id] of links){
+    sheet.querySelector('[data-terra-tool="'+id+'"]').addEventListener('click',event=>{
+      event.stopPropagation()
+      vm[id]()
+    })
+  }
   if(demo){
-    // Keep Enter on the normal build action. A preview always restarts its scene.
-    const sheet=el('sheet')
-    sheet.querySelector('.actions button:not(:disabled)').focus({preventScroll:true})
     sheet.querySelector('.terra-demo').addEventListener('keydown',event=>{
       if(!['ArrowLeft','ArrowRight'].includes(event.code)||event.altKey||event.metaKey||event.ctrlKey)return
       const buttons=Array.from(event.currentTarget.querySelectorAll('button'))

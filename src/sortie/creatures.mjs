@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createMartian } from './martians.mjs'
 
 // The swarm faces +Z. Each rigid part is one shell and one light mesh.
 // Instances share the baked geometry, but not their charge or damage response.
@@ -261,7 +262,11 @@ function bake(kind) {
   return {pieces,users:0}
 }
 
-export function createCreature(kind) {
+export function createCreature(kind, chapter, armored = false) {
+  if (chapter === 0 || chapter === 1) {
+    const animal = createMartian(kind, armored)
+    if (animal) return animal
+  }
   if(!['queen','sentry','drone','ace','pod'].includes(kind)) throw new RangeError('Unknown creature: '+kind)
   if(!pool.has(kind)) pool.set(kind,bake(kind))
   const shared=pool.get(kind)

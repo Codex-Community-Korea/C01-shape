@@ -1,4 +1,6 @@
 import {modules,recipe,resources} from './economy.mjs'
+import {restoreEvents} from './terra-events.mjs'
+import {restoreUtilities} from './terra-utilities.mjs'
 
 // The original three buildings and their irrigation remain a complete first garden.
 // The wider biosphere has its own clocks, all measured in active simulation seconds.
@@ -14,7 +16,7 @@ export const breathable=e=>e.terra?.growth>=stable&&landed(e.terra)&&e.terra.see
 export function lifeLevel(s){
   const progress=s.growth/stable
   // A tree only takes root above the threshold, including on high refresh rates.
-  return Math.abs(progress-.45)<1e-10?.45:Math.min(landed(s)?1:.62,progress)
+  return Math.abs(progress-.45)<1e-10 ? .45 : Math.min(landed(s)?1:.62,progress)
 }
 
 // Old checkpoints only knew the greenhouse. Do not re-award harvested produce on load.
@@ -44,6 +46,8 @@ export function restoreGarden(e,stage){
     station,homes,settlers,incoming,arrival:incoming?clamp(s.arrival,crossing):null,
     lab:station&&s.lab===true,factory:station&&s.factory===true,seen:seeded&&s.seen===true
   }
+  restoreEvents(e.terra,s.events)
+  restoreUtilities(e.terra,s.utilities)
 }
 
 function produce(s,dt,active,sun){

@@ -3,7 +3,7 @@ import {random} from './terrain.mjs'
 
 // A metre of mesh always corresponds to a metre of collision terrain. Recycle
 // only tiles outside the camera's fog so travelling never allocates a planet.
-const width=48, reach=132
+const width=48, near=132
 const align=n=>Math.floor(n/width)*width
 const polar=new T.Color('#bbd8df'),sand=new T.Color('#ed9859'),cliff=new T.Color('#733838')
 const sea=new T.Color('#ce9267'),basalt=new T.Color('#61404a'),ochre=new T.Color('#e6ad6c')
@@ -18,7 +18,33 @@ class FieldTile extends T.Mesh {
   }
 }
 
-export function createSurfaceTiles(root,ground,material,geology){
+// Keep identical metre edges on neighbouring tiles of different resolutions.
+// A fan around each border cell stitches the coarse interior to the full edge.
+function gridIndices(step){
+  const index=(x,z)=>x+(width+1)*z
+  const tris=[]
+  for(let z=0;z<width;z+=step)for(let x=0;x<width;x+=step){
+    const right=x+step,back=z+step
+    if(x&&z&&right<width&&back<width){
+      const a=index(x,z),b=index(x,back),c=index(right,z),d=index(right,back)
+      tris.push(a,b,c,b,d,c)
+      continue
+    }
+    const middle=index(x+step/2,z+step/2)
+    const side=(px,pz,dx,dz,outer)=>{
+      const stride=outer?1:step
+      for(let t=0;t<step;t+=stride)
+        tris.push(middle,index(px+t*dx,pz+t*dz),index(px+(t+stride)*dx,pz+(t+stride)*dz))
+    }
+    side(x,z,0,1,x===0)
+    side(x,back,1,0,back===width)
+    side(right,back,0,-1,right===width)
+    side(right,z,-1,0,z===0)
+  }
+  return new T.Uint16BufferAttribute(tris,1)
+}
+
+export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.MeshStandardMaterial({flatShading:true})){
   const span=ground.size
   const coord=x=>x-span*Math.floor(x/span)
   const delta=x=>x-span*Math.round(x/span)
@@ -26,19 +52,21 @@ export function createSurfaceTiles(root,ground,material,geology){
   const home=(x,z)=>x>=0&&x<288&&z>=0&&z<288
   const active=new Map(),pool=[]
   const rubbleGeo=new T.DodecahedronGeometry(1)
-  const rubbleMat=new T.MeshStandardMaterial({flatShading:true})
   const matrix=new T.Object3D()
   const normal=new T.Vector3(),up=new T.Vector3(0,1,0)
-  let previousX,previousZ
+  const projection=new T.Matrix4(), previous=new T.Matrix4(), view=new T.Frustum()
+  const medium=gridIndices(2),coarse=gridIndices(4)
+  let previousX,previousZ,lastLow,wasWide=false
   function allocate(){
     const plane=new T.PlaneGeometry(width,width,width,width)
+    plane.userData.full=plane.index
     const count=plane.attributes.position.count
     plane.setAttribute('color',new T.BufferAttribute(new Float32Array(count*3),3))
     const mesh=new FieldTile(plane,material)
     mesh.name='field-tile'
-    mesh.receiveShadow=mesh.castShadow=true
+    mesh.receiveShadow=true
     const rocks=new T.InstancedMesh(rubbleGeo,rubbleMat,384)
-    rocks.receiveShadow=rocks.castShadow=true
+    rocks.receiveShadow=true
     mesh.add(rocks)
     root.add(mesh)
     return mesh
@@ -68,6 +96,7 @@ export function createSurfaceTiles(root,ground,material,geology){
       color.setXYZ(k,shade.r,shade.g,shade.b)
     }
     position.needsUpdate=color.needsUpdate=true
+    geo.setIndex(geo.userData.full)
     geo.computeVertexNormals()
     geo.computeBoundingBox()
     geo.computeBoundingSphere()
@@ -97,31 +126,53 @@ export function createSurfaceTiles(root,ground,material,geology){
     }
     rocks.visible=rocks.count>0
   }
-  function update(x,z){
+  function update(x,z,low=false,camera=null){
     // Reconcile at 8 m intervals, including negative coordinates over a seam.
     const a=Math.floor(x/8)*8,b=Math.floor(z/8)*8
-    if(a===previousX&&b===previousZ)return
+    const wide=!!camera
+    if(wide){
+      camera.updateMatrixWorld()
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    }
+    if(a===previousX&&b===previousZ&&low===lastLow&&wide===wasWide&&(!wide||projection.equals(previous)))return
+    wasWide=wide
+    lastLow=low
     previousX=a;previousZ=b
+    // The aerial camera can see past the normal fog. Keep only the extra
+    // sheets in its view, including a buffer around all exposed edges.
+    const reach=wide?252:near
+    if(wide)view.setFromProjectionMatrix(previous.copy(projection))
     const desired=new Map()
     for(let i=align(a-reach);i<=a+reach;i+=width)for(let j=align(b-reach);j<=b+reach;j+=width){
-      if(Math.hypot(Math.max(0,i-a,a-i-width),Math.max(0,j-b,b-j-width))<=reach)
-        desired.set(coord(i)+span*coord(j),[i,j])
+      const r=Math.hypot(Math.max(0,i-a,a-i-width),Math.max(0,j-b,b-j-width))
+      if(r>reach)continue
+      if(r>near){
+        bounds.min.set(i-4,-8,j-4)
+        bounds.max.set(i+width+4,56,j+width+4)
+        if(!view.intersectsBox(bounds))continue
+      }
+      desired.set(coord(i)+span*coord(j),[i,j,r])
     }
     for(const [key,mesh] of active)if(!desired.has(key)){
       active.delete(key)
       mesh.visible=false
       pool.push(mesh)
     }
-    for(const [key,[left,top]] of desired){
+    for(const [key,[left,top,d]] of desired){
       // Crossing 1536 -> 0 moves the wrapped copies, not their vertices.
-      const old=active.get(key)
-      if(old){
-        old.position.set(left-coord(left),0,top-coord(top))
-        continue
+      let mesh=active.get(key)
+      if(mesh)mesh.position.set(left-coord(left),0,top-coord(top))
+      else{
+        mesh=pool.pop()??allocate()
+        populate(mesh,left,top)
+        active.set(key,mesh)
       }
-      const mesh=pool.pop()??allocate()
-      populate(mesh,left,top)
-      active.set(key,mesh)
+      const geo=mesh.geometry
+      geo.setIndex(d<(low?36:65)?geo.userData.full:d<(low?78:112)?medium:coarse)
+      const rocks=mesh.children[0]
+      mesh.castShadow=!low&&d<65
+      rocks.castShadow=mesh.castShadow
+      rocks.visible=rocks.count>0&&d<(low?50:88)
     }
   }
   return {update}

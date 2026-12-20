@@ -7,6 +7,15 @@ import {createTerraformView,treeCount,treeOffsets} from '../art/terraform.mjs'
 import {createFirstBreath} from '../art/first-breath.mjs'
 import {createBiosphere} from '../art/biosphere.mjs'
 import {createSettlers,settlementSites} from '../art/settlers.mjs'
+import {createTerraCamera,shotDuration} from '../art/terra-camera.mjs'
+import {createGlasshouse,glasshouseSite} from '../art/terra-garden.mjs'
+import {createTerraAtmosphere,createTerraSound} from '../art/terra-atmosphere.mjs'
+import {createTerraEvents} from '../art/terra-events.mjs'
+import {createUtilityView,utilityPlots,utilitySites} from '../art/terra-utilities.mjs'
+import {stepEvents,eventState,eventActions,actEvent} from './terra-events.mjs'
+import {stepUtilities,utilityState,utilityActions,actUtility,oxygenActive} from './terra-utilities.mjs'
+import {eventMenu,createEventHud} from '../interface/terra-events.mjs'
+import {utilityMenu} from '../interface/terra-utilities.mjs'
 import {distance, random} from '../planet/terrain.mjs'
 
 export const plots = Object.freeze({
@@ -18,10 +27,11 @@ const loads=[0,0,2,5]
 const capacity=150 // kJ, 30 s of essential loads with both buildings at night
 const daylight=h=>h>=6&&h<18
 const residents=e=>[0,0,2,3][e.buildings.length]
+const reducedMotion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 function occupied(site,{player,park,posts=[]},radius=1.5){
   if(player&&distance(site,player)<radius+.45)return '추천 부지에서 두 걸음 물러나세요.'
-  if(park&&distance(site,park)<radius+1.7)return '추천 부지의 로버를 옮겨 주세요.'
+  if(park&&distance(site,park)<radius+(site===glasshouseSite?1.2:1.7))return '추천 부지의 로버를 옮겨 주세요.'
   const post=posts.find(post=>distance(site,post)<radius+.6)
   if(post)return 'connected' in post?'X로 추천 부지의 산소 중계기를 회수하세요.':'U로 추천 부지의 보급소를 먼저 회수하세요.'
 }
@@ -121,14 +131,25 @@ function infrastructure(scene,ground){
   return {reset,render}
 }
 
-export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
+export function createBase(scene,ground,{camera,pilot,radio,toast=()=>{}}={}){
   const grid=infrastructure(scene,ground)
-  const hud=createGardenHud()
-  const views=[createTerraformView(scene,ground),createBiosphere(scene,ground),
-    createSettlers(scene,ground),createFirstBreath(scene,ground,{pilot,camera})]
+  const hud=createGardenHud(),eventHud=createEventHud()
+  const atmosphere=createTerraAtmosphere(scene,ground)
+  const views=[createTerraCamera(scene,ground,{camera,pilot}),
+    createTerraformView(scene,ground),createGlasshouse(scene,ground),
+    createBiosphere(scene,ground),createSettlers(scene,ground),
+    createUtilityView(scene,ground),atmosphere,createTerraEvents(scene,ground),createTerraSound(radio),
+    createFirstBreath(scene,ground,{pilot,camera})]
   const obstacles=[]
-  let current,stage,night=false,trees=[],layout,treeTotal=0,cut=0
-  let firstBreath=0,canBreathe=false
+  let current,stage,night=false,trees=[],layout,equipment,treeTotal=0,cut=0
+  let firstBreath=0,canBreathe=false,shotTime,origin,info={ground}
+  function skip(){
+    shotTime=undefined
+    firstBreath=0
+  }
+  function preview(s){
+    if(camera?.isPerspectiveCamera&&shotDuration(s?.checkpoint)&&!reducedMotion())shotTime=0
+  }
   // Adjacent seeds can put the eastern cliff across the habitat pad.
   // Choose the backup before checking occupancy so a parked rover cannot move a blueprint.
   const sites={...plots}
@@ -137,9 +158,10 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
   function syncSites(e){
     const s=e.terra
     if(!s)return
-    const lots=settlementSites(s),total=treeCount(lifeLevel(s))
-    if(layout===lots&&treeTotal===total&&cut===s.cut.length)return
+    const lots=settlementSites(s),extras=utilitySites(s.utilities),total=treeCount(lifeLevel(s))
+    if(layout===lots&&equipment===extras&&treeTotal===total&&cut===s.cut.length)return
     layout=lots
+    equipment=extras
     treeTotal=total
     cut=s.cut.length
     const dome=e.buildings[2]
@@ -150,23 +172,30 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
       trees.push({kind:'tree',id,x:dome.x+dx,z:dome.z+dz,radius:.22})
     }
     obstacles.length=0
-    obstacles.push(...lots,...trees)
+    obstacles.push(glasshouseSite,...extras,...lots,...trees)
+    // World notices a changed collision layout by the identity of its last site.
+    // A new machine can leave the last building in exactly the same spot.
+    obstacles[obstacles.length-1]={...obstacles.at(-1)}
   }
 
   function reset(testId,e){
     stage=testId
     current=e
-    layout=null
+    layout=equipment=origin=null
+    info={ground,stage,test:stage}
+    skip()
     night=canBreathe=false
     trees=[]
     obstacles.length=0
-    firstBreath=treeTotal=cut=0
+    treeTotal=cut=0
     grid.reset()
     hud.reset()
+    eventHud.reset()
     for(const view of views)view.reset()
     if(e){
       restoreGarden(e,stage)
       syncSites(e)
+      preview(e.terra)
     }
   }
   function ensure(e){
@@ -199,29 +228,61 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
     if(!sun&&(!load||e.reserve===0))e.power=0
     if(!e.terra)return
     cultivate(e,dt,active,sun,toast)
+    stepUtilities(e,dt,active,sun,toast)
+    stepEvents(e,dt,info,toast)
     syncSites(e)
+    if(shotTime!==undefined){
+      shotTime+=dt
+      if(shotTime>=shotDuration(e.terra.checkpoint))shotTime=undefined
+    }
     if(firstBreath>0)firstBreath=canBreathe?Math.max(0,firstBreath-dt):0
-    else if(breathable(e)&&!e.terra.seen&&canBreathe){
+    else if(breathable(e)&&!e.terra.seen&&canBreathe&&shotTime===undefined&&!e.terra.events.active){
       e.terra.seen=true
-      if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)firstBreath=6.5
+      if(!reducedMotion())firstBreath=6.5
     }
   }
 
+  function localAir(e){
+    if(breathable(e))return true
+    const p=info.pilot,u=e.terra?.utilities
+    return p&&oxygenActive(u)&&distance(p,utilityPlots.oxygen)<=10?'산소 발생기':false
+  }
+  function readGarden(e){
+    const t=gardenState(e,stage,night)
+    if(!t)return null
+    t.firstBreath=firstBreath
+    t.shotTime=shotTime
+    t.checkpoint=e.terra.checkpoint
+    t.event=eventState(e,info)
+    t.eventCooldown=Math.ceil(e.terra.events.cooldown)
+    t.utilities=utilityState(e)
+    return t
+  }
   function render(e,time,hour,low=false,context={}){
     ensure(e)
     night=!daylight(hour)
     grid.render(e,time,hour)
-    if(!e.terra)return
+    info={camera,ground,stage,test:stage,obstacles,skip,...context}
+    if(!e.terra){
+      atmosphere.render(e,null,time,hour,low,info)
+      return
+    }
     const p=context.pilot
     canBreathe=!!p&&context.phase==='walking'&&p.grounded&&p.speed<=.1&&
       !context.riding&&!context.director&&!context.busy
-    if(!canBreathe)firstBreath=0
-    const t=gardenState(e,stage,night)
-    t.firstBreath=firstBreath
+    if(!canBreathe)skip()
+    if(e.terra.checkpoint&&p){
+      origin??={x:p.x,z:p.z}
+      info.exploring=distance(p,origin)>8
+    }
+    info.shotTime=shotTime
+    info.firstBreath=firstBreath
+    const t=readGarden(e)
     if(context.shot==='rain'&&context.director)t.rain=0
-    const info={camera,test:stage,obstacles,...context}
     hud.update(e.terra.checkpoint,t,info)
-    for(const view of views)view.render(e,t,time,hour,low,info)
+    eventHud.update(t.event,info)
+    const viewInfo=shotTime===undefined?info:{...info,pilot:null}
+    for(const view of views)view.render(e,t,time,hour,low,viewInfo)
   }
 
   function population(e){
@@ -230,7 +291,8 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
   function menu(work){
     const e=work.economy,n=e.buildings.length,id=order[n]
     ensure(e)
-    const terra=gardenState(e,stage,night)
+    skip()
+    const terra=readGarden(e)
     const vm={n,terra,night,unlimited:e.unlimited===true,repaired:e.repaired,power:e.power??0,
       reserve:n?(e.reserve??capacity)/capacity:0,residents:population(e)+(stage==='escape'?1:0),
       green:e.green??0,water:e.water??0,actions:[],materials:[],admin:!!stage,checkpoint:e.terra?.checkpoint??0}
@@ -249,6 +311,12 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
         {id:'base-track-'+id,label:'부족한 재료 추적',detail:'Q 목표 보기',primary:true})
     }else if(terra){
       Object.assign(vm,gardenMenu(e,terra,trees))
+      vm.operations=()=>eventMenu({...vm,event:terra.event,admin:!!terra.checkpoint,actions:eventActions(e,info)})
+      vm.utilities=()=>utilityMenu({...vm,utilities:terra.utilities,plots:utilityPlots,actions:utilityActions(e)})
+      // B is also the field response key. The return button in a sub-menu
+      // always goes to construction, even while the event is still active.
+      if(terra.event&&!terra.event.countered&&!globalThis.document?.getElementById?.('terraEvents')&&
+        !globalThis.document?.getElementById?.('terraUtilities'))return vm.operations()
     }
     if(order.includes(work.tracking))vm.actions.push({id:'base-stop',label:'건설 재료 추적 해제'})
     if(night&&n)vm.actions.push({id:'base-day',label:'아침까지 대기',detail:'08시',primary:e.power===0})
@@ -259,6 +327,7 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
     const e=work.economy,id=order[e.buildings.length]
     const fail=message=>({ok:false,changed:false,message})
     ensure(e)
+    skip()
     if(!e.repaired)return fail('먼저 기체를 수리하세요.')
     if(action==='base-stop'){
       work.track(null)
@@ -270,6 +339,14 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
       return {ok:true,changed:true,day:true,message:'아침 8시 · 태양광 발전을 재개했습니다.'}
     }
     if(!id&&e.terra){
+      if(action.startsWith('base-event-')){
+        return actEvent(e,action,{...info,pilot:occupants.player??info.pilot})
+      }
+      if(action.startsWith('base-utility-')){
+        const result=actUtility(e,action,key=>occupied(utilityPlots[key],occupants,utilityPlots[key].radius))
+        if(result.ok)syncSites(e)
+        return result
+      }
       const t=gardenState(e,stage,night)
       const candidates=occupants.player&&action==='base-lumber'?
         [...trees].sort((a,b)=>distance(a,occupants.player)-distance(b,occupants.player)):trees
@@ -282,7 +359,10 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
           }
         }
       })
-      if(result.ok)syncSites(e)
+      if(result.ok){
+        syncSites(e)
+        if(action==='base-seed'&&e.terra.checkpoint===2)preview(e.terra)
+      }
       return result
     }
     if(!id)return fail('기지 건설이 완료됐습니다.')
@@ -292,7 +372,7 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
     }
     if(action!=='base-build-'+id)return fail('건설 순서를 다시 확인하세요.')
     const p=sites[id]
-    const blocked=placementError(ground,p,occupants)
+    const blocked=placementError(ground,p,occupants)||(id==='greenhouse'&&occupied(glasshouseSite,occupants,glasshouseSite.radius))
     if(blocked)return fail(blocked)
     const result=build(e,id,p.x,p.z)
     if(result.ok){
@@ -306,10 +386,9 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
 
   function snapshot(e){
     ensure(e)
-    const terra=gardenState(e,stage,night)
+    const terra=readGarden(e)
     if(terra){
       terra.cut=[...terra.cut]
-      terra.firstBreath=firstBreath
       terra.trees=trees.length
     }
     return {buildings:e.buildings.length,residents:population(e),green:e.green,water:e.water??0,
@@ -318,9 +397,12 @@ export function createBase(scene,ground,{camera,pilot,toast=()=>{}}={}){
   function stamp(e){
     const s=e.terra
     if(!s)return ''
+    const a=s.events?.active,u=s.utilities
     return [s.food,s.seeded,s.comet===null?0:s.comet<18?1:2,s.wood,s.glass,s.stockWater,s.cut.length,
-      s.station,s.lab,s.factory,s.homes,s.incoming,s.settlers,breathable(e),s.seen].join(':')
+      s.station,s.lab,s.factory,s.homes,s.incoming,s.settlers,breathable(e),s.seen,
+      a?.kind,a?.countered,a?.launched,a?.kind==='meteor'&&a.age>=18,
+      u.water,u.oxygen,u.refinery,u.fuel,u.damaged,u.priority,u.paused.water,u.paused.oxygen,u.paused.refinery].join(':')
   }
-  return {reset,step,render,menu,act,snapshot,stamp,breathable,plots:sites,sites:obstacles,
-    get firstBreath(){return firstBreath}}
+  return {reset,step,render,menu,act,snapshot,stamp,breathable:localAir,plots:sites,sites:obstacles,
+    get firstBreath(){return shotTime===undefined?firstBreath:1}}
 }

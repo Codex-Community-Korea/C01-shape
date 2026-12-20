@@ -14,9 +14,19 @@ export function createSurvey(ground, saved) {
   const restore=saved?.v===1 && saved.seed===ground.seed && saved.size===SIZE
   const coverage=restore?createCoverage(saved.coverage,saved.lastCell):createCoverage()
   const trail=[],posts=[]
-  let split=true
+  let split=true,meters=0,serial=0
   const state={recording:restore&&saved.recording===true,trail,posts,kits:initialKits,coverage,
+    get meters(){return meters},
+    get full(){return trail.length>=surveyPointLimit},
     get active(){return this.recording&&!split}}
+
+  function supported(post,water){
+    return post.y>water&&Math.abs(ground.height(post.x,post.z)-post.y)<1e-6&&ground.slope(post.x,post.z)<.28
+  }
+  function addPost(position,number=++serial,active=true){
+    serial=Math.max(serial,number)
+    posts.push({...position,id:'post-'+number,name:'보급소 '+String(number).padStart(2,'0'),active})
+  }
 
   // Legacy saves have no elevation. A measured y can differ from the surface
   // at a ramp, so keep it verbatim when present.
@@ -31,9 +41,11 @@ export function createSurvey(ground, saved) {
     const span=last?distance(last,q):Infinity
     const start=split||air||!last||span>segmentLimit||last.rover!==rover||Math.abs(last.y-q.y)>4
     if(!loading&&!start&&span<sampleSpacing)return
+    // Rebuild the same total on load, counting only connected surface travel.
+    if(!start)meters+=span
     trail.push({...q,rover,start,...(air?{air:true}:{})})
     split=air
-    if(trail.length===surveyPointLimit)state.recording=false
+    if(state.full)state.recording=false
   }
 
   if(restore){
@@ -44,9 +56,13 @@ export function createSurvey(ground, saved) {
       append(q,raw.rover===true,raw.air===true||raw.grounded===false,true)
     }
     split=true
+    if(Number.isSafeInteger(saved.serial)&&saved.serial>=0&&saved.serial<1e9)serial=saved.serial
     if(Array.isArray(saved.posts))for(const raw of saved.posts.slice(0,postLimit)){
       const q=position(raw)
-      if(q&&!posts.some(s=>distance(s,q)<20))posts.push(q)
+      if(!q||posts.some(s=>distance(s,q)<20))continue
+      const number=Number(/^post-([1-9]\d{0,8})$/.exec(raw.id)?.[1])
+      const unique=number&&!posts.some(s=>s.id===raw.id)
+      addPost(q,unique?number:undefined,raw.active!==false&&supported(q,-Infinity))
     }
     const kits=saved.kits
     state.kits=Number.isInteger(kits)&&kits>=0&&kits+posts.length<=postLimit
@@ -58,13 +74,13 @@ export function createSurvey(ground, saved) {
   }
   function toggle() {
     split=true
-    state.recording=trail.length<surveyPointLimit&&!state.recording
+    state.recording=!state.full&&!state.recording
     return state.recording
   }
   function sample(p,rover) {
     if(!valid(p)){split=true;return}
     coverage.visit(p,rover)
-    if(!state.recording||trail.length>=surveyPointLimit)return
+    if(!state.recording||state.full)return
     const q=position(p)
     if(!q){split=true;return}
     const air=p.grounded===false
@@ -95,18 +111,22 @@ export function createSurvey(ground, saved) {
     if(state.kits>0)state.kits--
     else if(typeof craft!=='function')return '남은 키트 없음'
     else if(craft({scrap:2,iron:1})!==true)return '보급소 제작에 고철 2개와 철광석 1개가 필요합니다'
-    posts.push(post)
+    addPost(post)
     coverage.station(post)
     return '보급소 설치'
   }
   function active(p,water=-Infinity){
     if(!valid(p))return false
     const y=p.y??ground.height(p.x,p.z)
-    return posts.some(s=>distance(s,p)<=10&&Math.abs(y-s.y)<5&&s.y>water&&
-      Math.abs(ground.height(s.x,s.z)-s.y)<1e-6&&ground.slope(s.x,s.z)<.28)
+    let supplied=false
+    for(const post of posts){
+      post.active=supported(post,water)
+      if(post.active&&distance(post,p)<=10&&Math.abs(y-post.y)<5)supplied=true
+    }
+    return supplied
   }
   const save=()=>({v:1,seed:ground.seed,size:SIZE,coverage:coverage.save(),lastCell:coverage.lastCell??-1,
-    recording:state.recording,kits:state.kits,posts:posts.map(s=>({...s})),trail:trail.map(p=>({...p}))})
+    recording:state.recording,kits:state.kits,serial,posts:posts.map(s=>({...s})),trail:trail.map(p=>({...p}))})
   return {state,toggle,sample,station,active,save}
 }
 

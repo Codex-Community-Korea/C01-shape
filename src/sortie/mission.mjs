@@ -49,7 +49,7 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
     }
     if(chapter===6){
       g.phase=1
-      g.boss=spawn({kind:'heart',x:0,y:0,z:-85,hp:85,radius:3.8})
+      g.boss=spawn({kind:'heart',x:0,y:0,z:-85,hp:176,radius:3.8})
       emit('boss')
     }
     emit('reset')
@@ -270,8 +270,8 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
       if(g.phase===1&&g.t>=g.nextRock){
         const p=g.ship
         const side=g.nextRock%4<2?1:-1
-        spawn({kind:'rock',x:p.x+side*7,y:p.y,z:-48,vx:-side*3.5,vz:24,hp:1,radius:1.7})
-        g.nextRock+=2.52
+        spawn({kind:'rock',x:p.x+side*7,y:p.y,z:-48,vx:-side*3.5,vz:24,hp:3,radius:1.7})
+        g.nextRock+=1.98
       }
       if(g.t>=g.exitAt){
         spawn({kind:'exit',x:g.t%6<3?6:-6,y:1.8,z:-60,hp:0,radius:5,vz:20})

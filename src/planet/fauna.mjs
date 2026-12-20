@@ -1,3 +1,4 @@
+import {animalMotion} from './animal-motion.mjs'
 import * as T from 'three'
 import {delta} from './terrain.mjs'
 import {makeAnimal} from './species/models.mjs'
@@ -5,6 +6,7 @@ import {makeAnimal} from './species/models.mjs'
 // Shared by the game and the field harness. Distant species keep simulation state
 // without building a skeleton or uploading new instance matrices every frame.
 export function createGrazer(scene,ground,key='red'){
+  const motion=animalMotion(key)
   const pivot=new T.Group()
   pivot.name='fauna:'+key
   pivot.scale.setScalar(key==='horn'?.79:.82)
@@ -43,11 +45,10 @@ export function createGrazer(scene,ground,key='red'){
       unfold=0
       return
     }
-    const facing=state.range<=7?Math.atan2(-dx,-dz)+.39:-.46
+    unfold=T.MathUtils.damp(unfold,Number(state.pose==='reveal'),7,dt)
+    const {mode,facing}=motion(state,time,dt,unfold,dx,dz)
     const diff=facing-pivot.rotation.y
     pivot.rotation.y=visible?pivot.rotation.y+Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-6*dt)):facing
-    unfold=T.MathUtils.damp(unfold,Number(state.pose==='reveal'),7,dt)
-    const mode=state.pose==='shelter'?'alert':unfold>.01?'reveal':'idle'
     animal.animate(time,mode,unfold,state.reply)
   }
   function dispose(){

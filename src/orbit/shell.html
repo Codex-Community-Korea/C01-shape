@@ -38,10 +38,12 @@ select{width:100%;padding:11px 10px;background:#191d24;border:1px solid var(--li
 #courseInfo span{color:#ffd287;letter-spacing:1px;margin-right:7px}
 #prompt strong{color:#a5e6ff;display:inline-block;margin-bottom:9px}
 #browse{font-size:13px;font-weight:bold;color:#87e6ff}
-#circuits{background:#0c1016;width:min(95vw,1580px);max-width:96vw;max-height:94vh;padding:clamp(14px,2vw,34px) clamp(14px,2vw,34px) 0}
-#circuits h2{margin:0;font-size:20px}#circuits button{margin:0}#dismiss{font-size:30px;line-height:1}
-#circuitGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:20px}
-#circuitGrid button{background:#171d26;border:1px solid var(--line);text-align:left;position:relative;transition:filter .16s}
+#circuits{--course-header:clamp(56px,5vw,78px);background:#0c1016;width:min(95vw,1580px);max-width:96vw;padding:0 clamp(14px,2vw,34px);scroll-padding-top:var(--course-header)}
+#circuits>.row{position:sticky;top:0;z-index:1;min-height:var(--course-header);gap:6px;background:inherit;border-bottom:1px solid var(--line)}
+#circuits h2{margin:0;font-size:clamp(16px,5vw,20px);line-height:1.2}#circuits button{margin:0}
+#dismiss{flex:none;width:44px;height:44px;font-size:30px;line-height:1;background:#ffffff0d;border:1px solid var(--line)}
+#circuitGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:10px}
+#circuitGrid button{min-width:0;scroll-margin-block:6px;background:#171d26;border:1px solid var(--line);text-align:left;position:relative;transition:filter .16s}
 #circuitGrid button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 2px var(--accent)}
 #circuitGrid button:hover{border-color:#aaf0ff;filter:brightness(1.13)}
 #circuitGrid img{display:block;width:100%;aspect-ratio:16/9}
@@ -213,7 +215,12 @@ select{width:100%;padding:11px 10px;background:#191d24;border:1px solid var(--li
 #deck :is(select,button,.thumb,.plate,#stage::after){border-radius:var(--action-corner)}
 #deck :is(#stage,#rack button,#circuitGrid button,#lesson,dialog){border-radius:var(--card-corner);overflow:hidden}
 #deck :is(#stage::after,.plate){border-radius:inherit}
-#deck dialog {overflow:auto}
+#deck dialog:is(#circuits,#dialog){max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain}
+#deck dialog#dialog[open]{display:flex;flex-direction:column;gap:12px;overflow:hidden;padding:clamp(12px,4vmin,28px)}
+#dialog>h2{flex:none;line-height:1.25;margin:0}
+#dialog>p{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;scroll-padding-block:6px;padding:3px;margin:0}
+#dialog>.row{flex:none}
+#dialog>.row button{flex:1;min-height:44px;margin:0}
 #deck #rack .on{box-shadow:inset 0 0 0 2px var(--accent)}
 /* One inspection bay for the campaign and practice flights. */
 #deck { background:radial-gradient(ellipse at 32% 28%,#27323d 0,#10161c 57%,#0b1014); font-family:var(--font); --accent:#ffb56d!important }
@@ -349,7 +356,6 @@ select{width:100%;padding:11px 10px;background:#191d24;border:1px solid var(--li
  #deck #stage>button{z-index:1;width:36px;height:40px;top:calc(50% - 20px)}
  #deck footer{height:auto;flex-wrap:wrap;row-gap:3px;margin-top:4px}
  #deck footer button{font-size:13px;padding:6px 8px}
- #deck dialog:is(#circuits,#dialog){overflow:auto;overscroll-behavior:contain}
  #deck.zoom #display{display:flex;flex-direction:column;align-items:center;justify-content:center}
  #deck.zoom #display>*{width:min(97vw,148vh)}
  #deck.zoom #stage{min-height:0;margin:0}
@@ -389,7 +395,7 @@ select{width:100%;padding:11px 10px;background:#191d24;border:1px solid var(--li
 <div class="row"><span class="label" id="collection"></span><small>구매 전에도 시험 비행이 가능합니다.</small></div>
 <section id="rack"></section>
 <div class="note"><button id="reset">구매 내역 초기화</button><button id="credit">제작 정보</button></div></div>
-<dialog id="circuits" aria-labelledby="circuitTitle"><div class="row"><h2 id="circuitTitle">코스 선택　<small class="micro">CIRCUITS　/　10</small></h2><button id="dismiss" aria-label="닫기">×</button></div><div id="circuitGrid"></div><div id="tips" aria-live="polite"></div></dialog>
+<dialog id="circuits" aria-labelledby="circuitTitle"><div class="row"><h2 id="circuitTitle">코스 선택　<small class="micro">CIRCUITS　/　10</small></h2><button id="dismiss" aria-label="코스 선택 닫기">×</button></div><div id="circuitGrid"></div><div id="tips" aria-live="polite"></div></dialog>
 <dialog id="dialog"></dialog>
 <div id="launching" hidden>항로 계산 중…</div><div hidden id="flight"><canvas id="hud"></canvas><div id="tools"><button id="cam">C　시점</button><button id="pause">Ⅱ　일시정지</button><button id="exit">격납고</button></div><div id="prompt"></div><section id="lesson" hidden></section><div id="touch"><div><button data-code="KeyA">◀</button><button data-code="KeyD">▶</button><button data-code="Space">▲</button><button data-code="KeyZ">▼</button><button data-code="KeyQ">↶</button><button data-code="KeyE">↷</button></div>
 <div id="escapeControls" hidden><button data-code="KeyJ" aria-label="기관포 연사">J 연사</button><button data-code="KeyR" aria-label="기관포 전환">R 전환</button><button data-code="KeyK" aria-label="장착 무기 발사">K 무장</button></div>

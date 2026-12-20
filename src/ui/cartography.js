@@ -267,7 +267,8 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
   const survey=atlas.survey;
   const stops=atlas.stops;
   const points=atlas.points.filter(p=>p.id!=='pin'||p===atlas.target);
-  let drag,focus;
+  let gesture,focus;
+  const contacts=new Map();
   function draw(site) {
     focus=site;
     const task=brief(site);
@@ -359,12 +360,30 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
     cam.scale=clamp(old*delta,512/W,512/128);
     cam.x+=(x-256)*(1/old-1/cam.scale);
     cam.z+=(y-256)*(1/old-1/cam.scale);
+    if(contacts.size)anchor();
     draw(focus);
   }
   const mouse=e=>{
     const r=canvas.getBoundingClientRect();
     return [(e.clientX-r.left)*512/r.width,(e.clientY-r.top)*512/r.height];
   };
+  function grip(){
+    const [a,b]=contacts.values();
+    if(!b)return [a[0],a[1],1];
+    return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))];
+  }
+  // Anchor a world point to the midpoint. Adding or lifting a finger starts
+  // a new transform at the current view, never another tap.
+  function anchor(tapRadius=0){
+    const [u,v,span]=grip();
+    gesture={u,v,span,tapRadius,scale:cam.scale,
+      x:cam.x+(u-256)/cam.scale,z:cam.z+(v-256)/cam.scale};
+  }
+  function release(e){
+    if(!contacts.delete(e.pointerId))return;
+    if(contacts.size)anchor();
+    else gesture=null;
+  }
   const hit=([x,y])=>labels.find(l=>Math.abs(x-l.u)<=l.w/2&&Math.abs(y-l.v)<=10)?.p||
     points.find(s=>{
       const [u,v]=xy(s);
@@ -376,14 +395,22 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
   canvas.onpointerdown=e=>{
     if(e.button!==0)return;
     canvas.setPointerCapture(e.pointerId);
-    drag={start:mouse(e),x:cam.x,z:cam.z};
+    contacts.set(e.pointerId,mouse(e));
+    const touch=e.pointerType==='touch';
+    const single=contacts.size===1&&(!touch||e.isPrimary!==false);
+    anchor(single?(touch?5*512/canvas.getBoundingClientRect().width:3):0);
   };
   canvas.onpointermove=e=>{
     const pos=mouse(e);
-    if(drag) {
-      const dx=pos[0]-drag.start[0],dy=pos[1]-drag.start[1];
-      if(!drag.moved&&Math.hypot(dx,dy)<3)return;
-      drag.moved=true;cam.x=drag.x-dx/cam.scale;cam.z=drag.z-dy/cam.scale;
+    if(gesture) {
+      if(!contacts.has(e.pointerId))return;
+      contacts.set(e.pointerId,pos);
+      const [u,v,span]=grip();
+      if(Math.hypot(u-gesture.u,v-gesture.v)<gesture.tapRadius)return;
+      gesture.tapRadius=0;
+      cam.scale=clamp(gesture.scale*span/gesture.span,512/W,512/128);
+      cam.x=gesture.x-(u-256)/cam.scale;
+      cam.z=gesture.z-(v-256)/cam.scale;
       draw(focus);return;
     }
     const p=hit(pos);
@@ -391,19 +418,25 @@ export function mapView(canvas,atlas,base,onSelect,onPreview) {
     if((p||atlas.target)!==focus)draw(p||atlas.target);
   };
   canvas.onpointerup=e=>{
-    const click=drag&&!drag.moved;drag=null;
+    if(!contacts.has(e.pointerId))return;
+    const pos=mouse(e);
+    const click=e.button===0&&Math.hypot(pos[0]-gesture.u,pos[1]-gesture.v)<gesture.tapRadius;
+    release(e);
+    if(contacts.size)return;
     if(survey)chart.closest('.routeMap')?.focus({preventScroll:true});
-    if(!click)return;
-    const pos=mouse(e), p=hit(pos);
+    if(!click||pos.some(v=>v<0||v>512))return;
+    const p=hit(pos);
     if(p)onSelect(p);
     else if(survey)atlas.pin(wrapi(cam.x+(pos[0]-256)/cam.scale),wrapi(cam.z+(pos[1]-256)/cam.scale));
   };
-  canvas.onpointercancel=()=>{drag=null;};
-  canvas.onpointerleave=()=>{if(!drag)draw(atlas.target);};
+  canvas.onpointercancel=canvas.onlostpointercapture=release;
+  canvas.onpointerleave=()=>{if(!gesture)draw(atlas.target);};
   chart.querySelector('.closer').onclick=()=>zoom(1.6);
   chart.querySelector('.farther').onclick=()=>zoom(1/1.6);
   chart.querySelector('.center').onclick=()=>{
-    cam.x=player.p.x;cam.z=player.p.z;cam.scale=512/W;draw(atlas.target);
+    cam.x=player.p.x;cam.z=player.p.z;cam.scale=512/W;
+    if(contacts.size)anchor();
+    draw(atlas.target);
   };
   return draw;
 }

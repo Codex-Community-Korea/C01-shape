@@ -315,7 +315,7 @@
   .gameSettings .statline { padding:4px 0 }
 }
 
-/* Refit: keep launch available while scrolling a narrow or short lab. */
+/* Keep the desktop launch controls in view while browsing the refit list. */
 .panel.raceWindow .pb:has(.refit) { padding-bottom:0; scroll-padding-block:6px 84px }
 .panel.raceWindow:has(.kiteShop) .ph { padding-block:10px }
 .panel.raceWindow:has(.kiteShop) .pb { padding-top:12px }
@@ -455,12 +455,22 @@
   .raceWindow .kiteShop article { grid-template-columns:minmax(0,1fr) auto }
   .raceWindow .kiteShop article .btn { grid-column:2 }
 }
+/* Once the flight report wraps, its height can exceed the entire visible
+   work area. Scroll it with the parts and leave room for focus outlines. */
+@media(max-width:760px),(max-height:480px) {
+  .raceWindow .refit footer { position:static; z-index:auto; box-shadow:none }
+  .panel.raceWindow .pb:has(.refit) {
+    scroll-padding-block:8px; padding-bottom:4px; overscroll-behavior:contain;
+  }
+}
 @media(max-width:760px){
-  .kiteStage { min-height:clamp(190px,54vw,320px) }
+  .kiteStage { min-height:min(clamp(190px,54vw,320px),max(100px,40vh)) }
+  .kiteStage canvas { touch-action:pan-y pinch-zoom }
+  .kiteTools { flex-wrap:wrap }
+  .kiteTools button { flex:auto; min-height:38px }
   .raceWindow .refit footer { gap:6px; justify-content:flex-end }
   .raceWindow .refit footer .flightReport { min-width:0; flex-basis:100% }
-  .panel.raceWindow .pb:has(.refit) { scroll-padding-bottom:148px }
-  .raceWindow .refit footer button { min-height:38px; padding:7px 10px }
+  .raceWindow .refit footer button { flex:1 0 auto; min-height:42px; padding:7px 10px }
   .raceWindow .drillInfo { text-align:center }
 }
 @media(max-width:540px){
@@ -471,6 +481,7 @@
   .kiteTools { gap:2px }
   .kiteTools button { padding-inline:4px; font-size:12px }
   .raceWindow .refit footer button { font-size:14px }
+  .raceWindow .refit .partCost { flex-wrap:wrap; white-space:normal }
   .raceWindow .kitBranch span { gap:7px }
   .raceWindow .kitBranch i { width:20px; height:20px }
   .raceWindow .kitProgress { gap:7px; font-size:14px }

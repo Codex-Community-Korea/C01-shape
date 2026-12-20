@@ -44,3 +44,16 @@
   .lumiCommands { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .lumiOrder,.lumiAid { flex-wrap:wrap }
 }
+/* Map and rover dialogs have a map switch in addition to the close button. */
+@media(max-width:480px){
+  .panel .ph.withLumi:has(.x + .x) { padding:7px 8px; gap:6px; flex:none }
+  .panel .ph.withLumi:has(.x + .x) h2 {
+    font-size:15px; line-height:1.2; letter-spacing:0; word-break:keep-all; min-width:0
+  }
+  .panel .ph.withLumi:has(.x + .x) .lumiReturn {
+    font-size:0; gap:0; padding:2px; flex:none; min-height:38px
+  }
+  .panel .ph.withLumi:has(.x + .x) .x {
+    min-height:38px; padding:5px 8px; font-size:13px; flex:none; white-space:nowrap
+  }
+}

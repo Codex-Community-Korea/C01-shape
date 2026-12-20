@@ -1427,8 +1427,6 @@ export class UI {
     const panel=this.panel('화성 탐사　/　로버',body,'surveyWindow');
     this.open('expedition',panel);
     G.routeAtlas?.link(this.overlay);
-    // Keep keyboard access inside the open panel, including when T released pointer lock.
-    panel.querySelector('[aria-pressed="true"],[data-route].gold')?.focus({preventScroll:true});
   }
 
   helpHTML() {
@@ -1438,7 +1436,7 @@ export class UI {
     const labKey=globalThis.__sfLab?.v?.weapons && G.mode==='play' && G.player?.labWeaponKey;
     return '<div class="controls">'+section('비행',[
       ['W / S','가속 / 제동'],['A / D','선회 · 자동 높이 보정'],['드래그','기수 직접 조종'],['Space / Z','상승 / 하강'],
-      ['Q / E','기체 회전'],['Shift','부스트'],['G 길게','게이트로 기수 정렬'],['K','탈출 비행에서 장착 무기 발사'],
+      ['Q / E','기체 회전'],['Shift','부스트'],['G 길게','게이트로 기수 정렬'],
       ['C / V','조종석 전환 / 외부 시점 변경'],['U','관측 임무 조종석에서 루미 호출'],
       ['B 1.5초','예비 부품으로 응급 수리'],['T 길게','도킹 저속 조작'],['M','추력 보정 전환'],
       ['Backspace','게이트 레이스 구간 연습 · 기록 제외'],['R','훈련 비행 다시 시작'],['P / Esc','비행 일시정지']
@@ -1463,11 +1461,17 @@ export class UI {
       ['G','관찰 또는 인사'],['G · 얼음 안내가 뜰 때','얼음 1개 건네기 · 35초 안심'],
       ['P','관찰한 친화 생물과 동행 / 교체'],['Shift + P','동행 해제'],['M','지도에서 발자국과 펫 위치 확인']
     ],'로버에서 내려 생물과 1.65~5.5 m 거리를 두고 잠시 멈추세요. 먼저 관찰한 뒤 화면에 뜨는 안내에 따라 인사하거나 얼음을 건넬 수 있습니다.')+
+    section('화성 탈출',[
+      ['W / S','가속 / 제동'],['왼쪽 드래그','기수 조종'],['A / D','좌우 선회'],['Space / Z','상승 / 하강'],
+      ['J / 우클릭','길게 눌러 주무장 연사'],['1 / 2 / 3','펄스 / 산탄 / 레이저'],
+      ['R','탄약이 남은 주무장으로 전환'],['K','장착한 보조 무장으로 표적 요격'],
+      ['P','일시정지 → 루미 조종 안내 펼치기'],['P 다시 누르기','비행 재개']
+    ],'화성 탈출 비행 중 조준원이 뜨면 사격하세요. 터치 화면에서는 드래그로 조종하고 ‘J 연사’를 길게 누르세요. ‘R 전환’으로 주무장을 바꾸고 ‘K 무장’으로 보조 무장을 발사합니다.')+
     section('귀환전',[
-      ['WASD / 방향키','상하좌우 이동'],['Space / 클릭','길게 눌러 연사'],['Q / E','이전 / 다음 무기'],['1 / 2 / 3','무기 선택'],
+      ['WASD / 방향키','상하좌우 이동'],['Space / 좌클릭','길게 눌러 연사'],['Q / E','이전 / 다음 무기'],['1 / 2 / 3','기본 연사 / 확산탄 / 유도 미사일'],
       ['Shift','대시'],['P','일시정지 / 재개'],['Esc','나가기'],['정비 중 1 / 2','수리 / 강화 · 300점 사용'],
       ['Enter','정비 건너뛰기 · 실패 시 재도전 · 완료 후 복귀']
-    ],'화성 탈출과 지구 귀환 구간의 조작입니다. 터치 화면에서는 드래그로 이동하고 아래쪽의 발사 버튼을 길게 누르세요.')+'</div>';
+    ],'지구 귀환전에서는 화면 안에서 기체를 움직여 공격을 피하세요. 터치 화면에서는 드래그로 이동하고 ‘발사’를 길게 누르세요. ‘무기’를 누르면 다음 무기로 바뀝니다.')+'</div>';
   }
   openHelp() {
     const panel=this.panel('조작법',this.helpHTML(),'helpWindow');
@@ -1478,7 +1482,7 @@ export class UI {
     const buttons=sections.map((section,i)=>{
       const b=h('button','','');
       const name=section.getAttribute('aria-label');
-      b.textContent=name==='수상 보드'?'보드':name;
+      b.textContent=name==='수상 보드'?'보드':name==='화성 탈출'?'탈출':name==='귀환전'?'귀환':name;
       b.setAttribute('aria-label',name);
       b.onclick=()=>select(i);
       nav.append(b);

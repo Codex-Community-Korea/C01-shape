@@ -365,6 +365,19 @@ export function installTestDeck(initial, placeWreck) {
     if (!bar) {
       bar = toolbar();
       bind(bar);
+      if (globalThis.matchMedia?.('(any-pointer: coarse)')?.matches) {
+        // The normal toolbar is hidden while filming. Reserve only this
+        // corner, leaving every other touch to the game or its open menu.
+        const stop = document.createElement('button');
+        stop.id = 'testFilmExit';
+        stop.type = 'button';
+        stop.setAttribute('aria-label', '촬영 종료');
+        stop.textContent = '×';
+        stop.onclick = () => {
+          if (film && !busy && !dialog?.open && G.mode !== 'landing') toggleFilm();
+        };
+        document.body.append(stop);
+      }
       // Flight UI lives in a shadow tree. Keep its pause/launch panels usable.
       const orbit = document.getElementById('orbit')?.shadowRoot;
       if (orbit) {

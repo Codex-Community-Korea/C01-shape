@@ -205,6 +205,31 @@ body.testFilm #loading > *,
 body.testFilm #testBar,
 body.testFilm #ui > :not(.overlay, .death, .ending) { display:none !important }
 body.testFilm:has(#testBar) #ui .overlay { padding:8px 0 }
+#testFilmExit { display:none }
+body.testFilm:not(:has(#loading,#testDeck[open],#shooting-stage)) #testBar:not([inert]) ~ #testFilmExit {
+  display:block;
+  position:fixed;
+  z-index:110;
+  top:max(6px,env(safe-area-inset-top));
+  left:max(6px,env(safe-area-inset-left));
+  width:48px; height:48px; padding:0;
+  border:1px solid #ffffff55; border-radius:50%;
+  background:#101924eb; color:#fff;
+  font:500 28px/1 var(--font);
+  touch-action:manipulation;
+  opacity:0;
+  animation:filmExitHint 2.8s both;
+}
+#testFilmExit::after {
+  content:"왼쪽 위를 탭하면 촬영 종료";
+  position:absolute; left:calc(100% + 8px); top:50%; transform:translateY(-50%);
+  padding:8px 12px; border-radius:12px;
+  background:#101924eb; white-space:nowrap;
+  font:600 14px/1.4 var(--font);
+  pointer-events:none;
+}
+#testFilmExit:is(:focus-visible,:active) { animation:none !important; opacity:1 !important }
+@keyframes filmExitHint { 0%,85% { opacity:1 } 100% { opacity:0 } }
 @media (max-width:520px) {
   body:has(#testBar) #hud .objective { top:56px }
   #testDeck .testOptions { flex-wrap:wrap; justify-content:flex-start; gap:4px }

@@ -60,12 +60,14 @@ export function bagControls(grid,inv,onFilter,onReady){
   guide.hidden=!cells.size;
   const canAssign=k=>ITEMS[k]?.kind==='block'||ITEMS[k]?.kind==='use';
   const nearest={block:'nearest',inline:'nearest'};
+  const touch=globalThis.matchMedia?.('(any-pointer: coarse)').matches;
   let pending,lastHint;
 
   function hint(c,pointer=false){
     const k=c?.dataset.item;
     let text='클릭 선택 · <span>3–9번 지정 · </span>우클릭<span> / Shift+Enter</span> 조합';
     if(pending)text='교체할 번호를 고르세요';
+    else if(touch)text='‘조합 보기’는 단축바를 바꾸지 않아요.';
     else if(k&&!canAssign(k))text='클릭 / Enter · 조합 '+(c.classList.contains('chosen')?'해제':'보기');
     else if(k&&!pointer&&c.matches(':focus-visible'))text='3–9 지정 · ⇧Enter 조합';
     if(text!==lastHint){lastHint=text;guide.innerHTML=text;}
@@ -135,7 +137,8 @@ export function bagControls(grid,inv,onFilter,onReady){
   for(const [k,c] of cells){
     const item=ITEMS[k], assign=canAssign(k);
     c.classList.toggle('largeCount',inv.count(k)>99999);
-    c.title=item.name+' '+inv.count(k)+'개 · '+item.desc+'\n'+(assign?'클릭 선택 · 3–9번 지정\n':'')+'우클릭 / Shift+Enter 관련 조합';
+    c.title=item.name+' '+inv.count(k)+'개 · '+item.desc;
+    if(!touch)c.title+='\n'+(assign?'클릭 선택 · 3–9번 지정\n':'')+'우클릭 / Shift+Enter 관련 조합';
     if(!assign)c.setAttribute('aria-pressed',String(c.classList.contains('chosen')));
     c.setAttribute('aria-keyshortcuts',(assign?'3 4 5 6 7 8 9 ':'')+'Shift+Enter');
     c.onfocus=()=>{
@@ -147,7 +150,25 @@ export function bagControls(grid,inv,onFilter,onReady){
     c.onpointerleave=()=>hint(document.activeElement);
     c.onblur=()=>hint();
     c.onclick=()=>assign?ready(k):onFilter(k);
-    c.oncontextmenu=e=>{e.preventDefault();c.focus({preventScroll:true});onFilter(k);};
+    const inspect=()=>{c.focus({preventScroll:true});onFilter(k);};
+    c.oncontextmenu=e=>{e.preventDefault();inspect();};
+    if(touch){
+      // Keep the recipe action beside its item as the bag scrolls. Browsing
+      // must bypass ready(), even when an empty slot would accept the item.
+      const pair=document.createElement('div'), recipes=document.createElement('button');
+      pair.className='bagItem';
+      recipes.type='button';
+      recipes.tabIndex=-1; // Shift+Enter on the item keeps the bag's original Tab order.
+      recipes.className='itemRecipes';
+      recipes.dataset.recipesFor=k;
+      const chosen=c.classList.contains('chosen');
+      recipes.textContent=chosen?'조합 해제':'조합 보기';
+      recipes.setAttribute('aria-label',item.name+' '+recipes.textContent);
+      recipes.setAttribute('aria-pressed',String(chosen));
+      recipes.onclick=inspect;
+      c.replaceWith(pair);
+      pair.append(c,recipes);
+    }
     c.onkeydown=e=>{
       if(e.defaultPrevented||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
       if(e.shiftKey&&e.key==='Enter'){e.preventDefault();onFilter(k);}

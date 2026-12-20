@@ -182,7 +182,21 @@ const style = `
   .surveyLedger .routeList{max-height:96px}
   .surveyLedger .routeList button{min-height:30px;padding-block:3px}
 }
-@media(max-width:760px){.routeGrid{grid-template-columns:1fr}.routeChart{max-width:400px}}
+@media(max-width:760px){
+  .routeGrid{grid-template-columns:minmax(0,1fr)}
+  .routeChart{max-width:400px}
+  .routeChart .rtools{position:relative;inset:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+  .routeChart .rtools button{height:42px;touch-action:manipulation}
+}
+@media(min-width:480px) and (max-width:760px) and (max-height:460px){
+  .panel.routeMap .pb{padding:8px 12px}
+  .routeGrid>div:first-child{display:flex;align-items:center;gap:10px}
+  .routeChart{flex:none;margin:0 70px 0 0;width:min(43vw,calc(100dvh - 144px))}
+  .routeChart .rtools{position:absolute;inset:0 auto 0 calc(100% + 7px);grid-template-columns:62px;align-content:center;margin:0}
+  .routeChart .routeNorth{top:7px;left:7px;font-size:11px;padding:4px 6px}
+  .routeChart .routeScale.ruler{top:7px;right:12px;display:flex;justify-content:center;font-size:11px}
+  .routeLegend{flex:1;flex-direction:column;align-items:flex-start;margin:0;line-height:1.3;word-break:keep-all}
+}
 `;
 
 function switchButton(panel,label,action) {
@@ -212,7 +226,7 @@ function surveyPanel(atlas,body,list) {
   const explored=clamp(survey.coverage,0,100);
   const pct=explored>0&&explored<.1?'<0.1':explored<100?Math.min(99.9,explored).toFixed(1):'100';
   body.querySelector('.routeLegend').innerHTML=
-    '<span>▲ 내 위치</span><span style="color:#96eace">✚ 보급소　━ 탐사로</span><span style="color:#ffcf93">◌ 미확인 신호</span><span>드래그 이동 · 휠 확대</span>';
+    '<span>▲ 내 위치</span><span style="color:#96eace">✚ 보급소　━ 탐사로</span><span style="color:#ffcf93">◌ 미확인 신호</span>';
   const ledger=document.createElement('div');
   ledger.className='surveyLedger';
   ledger.innerHTML=`
@@ -273,9 +287,14 @@ export function openAtlas(atlas) {
     }
     body.querySelector('.routeNorth').textContent='↑ 북　'+W+' m';
     body.querySelector('.routeScale').classList.add('ruler');
-    body.querySelector('.routeLegend').innerHTML='<span>▲ 내 위치</span><span style="color:#96eace">✚ 보급소</span><span>┄ 탐사로</span><span>드래그 이동 · 휠 확대</span>';
+    const legend=body.querySelector('.routeLegend');
+    legend.innerHTML='<span>▲ 내 위치</span><span style="color:#96eace">✚ 보급소</span><span>┄ 탐사로</span>';
     canvas.insertAdjacentHTML('afterend','<div class="rtools"><button class="closer" aria-label="확대">＋</button><button class="farther" aria-label="축소">−</button><button class="center">내 위치</button></div>');
     if(survey)ledger=surveyPanel(atlas,body,list);
+    const hint=document.createElement('span');
+    hint.textContent=globalThis.matchMedia?.('(any-pointer: coarse)').matches?
+      '드래그 이동 · 두 손가락으로 확대·축소':'드래그 이동 · 휠 확대';
+    legend.appendChild(hint);
     details.className='briefing';
     show=mapView(canvas,atlas,base,choose,(s,task,route)=>{
       for(const row of list.querySelectorAll('[data-atlas]'))row.classList.toggle('preview',row.dataset.atlas===s?.id);

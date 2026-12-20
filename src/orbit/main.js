@@ -99,9 +99,20 @@ function modal(title,text,fn){
  dialog.showModal()
 }
 el('credit').onclick=()=>modal('ORBIT GRID','여섯 기체의 외관·조종석·주행은 생성한 콘셉트 원화예요. 3D 보기와 시험 비행에서는 Blender로 제작한 모델을 사용해요.<br><br>행성과 은하수　<a href="https://www.solarsystemscope.com/textures/" target="_blank">Solar System Scope</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a> · 조명 및 색상 조정<br>스튜디오 조명과 암석　<a href="https://polyhaven.com/" target="_blank">Poly Haven</a> · CC0<br>렌더링　<a href="licenses/three.txt" download="three.txt">Three.js</a> · MIT<br>서체　<a href="licenses/Barlow.txt" download="Barlow.txt">Barlow Condensed</a> · OFL')
-el('reset').onclick=()=>modal('구매 내역 초기화','비행 기록은 유지하고 기체와 크레딧을 처음 상태로 되돌릴까요?',()=>{Object.assign(save,{cash:125000,owned:[0],pick:0});persist();show()})
+function focusShip(){
+ const card=rack.children[ix]
+ card.focus({preventScroll:true})
+ card.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+el('reset').onclick=()=>modal('구매 내역 초기화','비행 기록은 유지하고 기체와 크레딧을 처음 상태로 되돌릴까요?',()=>{
+ Object.assign(save,{cash:125000,owned:[0],pick:0})
+ persist();show(save.pick);focusShip()
+})
 el('buy').onclick=()=>{
- const act=()=>{if(!save.owned.includes(ix)){save.cash-=ships[ix][6];save.owned.push(ix)}save.pick=ix;persist();beep(930);show()}
+ const act=()=>{
+  if(!save.owned.includes(ix)){save.cash-=ships[ix][6];save.owned.push(ix)}
+  save.pick=ix;persist();beep(930);show();focusShip()
+ }
  if(save.owned.includes(ix))act()
  else modal(ships[ix][0]+' 구매',fmt(ships[ix][6])+' CR을 사용해 이 기체를 구매하고 기본 기체로 지정할까요?',act)
 }
@@ -121,11 +132,28 @@ for(const [n,i] of order.entries()){
  el('circuitGrid').appendChild(item)
 }
 el('dismiss').onclick=()=>chooser.close()
+const grid=el('circuitGrid')
+function focusCourse(item){
+ item.focus({preventScroll:true})
+ item.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+grid.onkeydown=e=>{
+ if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return
+ const key=({KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyW:'ArrowUp',KeyS:'ArrowDown'})[e.code]||e.code
+ if(!key.startsWith('Arrow')&&key!=='Home'&&key!=='End')return
+ const items=[...grid.children],index=items.indexOf(root.activeElement)
+ if(index<0)return
+ e.preventDefault()
+ // Use the rendered rows so changing orientation also changes the stride.
+ const columns=items.filter(b=>b.offsetTop===items[0].offsetTop).length
+ const next={ArrowLeft:index-1,ArrowRight:index+1,ArrowUp:index-columns,
+  ArrowDown:index+columns,Home:0,End:items.length-1}[key]
+ if(items[next])focusCourse(items[next])
+}
 el('browse').onclick=()=>{
- const grid=el('circuitGrid')
  for(const item of grid.children)item.setAttribute('aria-pressed',item.value===el('course').value)
  chooser.showModal()
- grid.querySelector('[aria-pressed=true]').focus()
+ focusCourse(grid.querySelector('[aria-pressed=true]'))
 }
 
 function show(idx=ix,v=tab){
@@ -187,7 +215,14 @@ nav.forEach((b,i)=>b.onclick=()=>setView(i))
 el('left').onclick=()=>select(ix-1);el('right').onclick=()=>select(ix+1)
 el('spin').onclick=()=>spin(!orbit)
 el('resetView').onclick=()=>setView(0)
-function zoom(){el('expand').textContent=deck.classList.toggle('zoom')?'축소':'전체 화면';resize()}
+function zoom(){
+ const expanded=deck.classList.toggle('zoom'),button=el('expand')
+ for(const part of el('garage').querySelectorAll(':scope > :not(main),:scope > main > :not(#display)'))part.inert=expanded
+ button.textContent=expanded?'축소':'전체 화면'
+ button.setAttribute('aria-expanded',String(expanded))
+ button.focus({preventScroll:true})
+ resize()
+}
 el('expand').onclick=zoom
 const V=(...p)=>new T.Vector3(...p), C=x=>new T.Color(x),TAU=2*Math.PI,{sin,cos,abs,min,max,exp,sqrt}=Math
 const mat=(color,metalness=.55,roughness=.32,extra={})=>new T.MeshStandardMaterial({color,metalness,roughness,...extra}),lit=(color,intensity=1)=>new T.MeshBasicMaterial({color:C(color).multiplyScalar(intensity)})
@@ -864,9 +899,20 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(deck.classList.contains('zoom'))zoom()
   else el('back').click()
+ }else if(c==='Tab'&&deck.classList.contains('zoom')){
+  e.preventDefault()
+  const buttons=[...el('display').querySelectorAll('button:enabled')].filter(b=>b.getClientRects().length)
+  if(e.shiftKey)buttons.reverse()
+  const next=buttons[buttons.indexOf(root.activeElement)+1]??buttons[0]
+  next?.focus({preventScroll:true})
  }else if(!e.composedPath().some(n=>n.tagName==='SELECT')){
-  if(c==='KeyA'||c==='ArrowLeft')select(ix-1)
-  if(c==='KeyD'||c==='ArrowRight')select(ix+1)
+  const direction=c==='KeyA'||c==='ArrowLeft'?-1:c==='KeyD'||c==='ArrowRight'?1:0
+  if(direction){
+   e.preventDefault()
+   const previous=ix
+   select(ix+direction)
+   if(ix!==previous&&!deck.classList.contains('zoom'))focusShip()
+  }
   if(/^Digit[1-4]$/.test(c))setView(+c.at(-1)-1)
  }
 })
@@ -1201,7 +1247,6 @@ function loop(ms){
  if(!directOutput){renderer.setRenderTarget(null);renderer.render(edges,pc)}
  if(live&&!el('launching').hidden){
   flight.prepend(renderer.domElement);flight.hidden=false
-  flight.focus({preventScroll:true})
   deck.classList.add('flying');deck.classList.remove('groundLaunch')
   el('launching').hidden=true
   flight.focus({preventScroll:true})
@@ -1222,7 +1267,7 @@ function finish(report){
  }
  if(hull)delete cache[keys[report.shipIndex]]
  leave()
- deck.classList.remove('zoom')
+ if(deck.classList.contains('zoom'))zoom()
  host.hidden=true
  const r=G.renderer
  r.setRenderTarget(null)
@@ -1259,6 +1304,11 @@ function open(campaign, selected){
  if(!audio&&G.settings.volume>0&&G.settings.sfx>0)el('sound').click()
  show(selected??(campaign?0:save.pick),0)
  deck.scrollTop=0
+ if(!el('garage').inert){
+  const action=el('drive')
+  const entry=action.getBoundingClientRect().bottom<=innerHeight?action:nav[0]
+  entry.focus({preventScroll:true})
+ }
 }
 return {open,launch,loop,studioLight,applyQuality,suspend,get inspection(){return live?null:{angle,elev,dist,orbit,ix}},get game(){return game}}
 }

@@ -129,9 +129,21 @@ export class MenuNavigation {
     const body = panel.querySelector('.pb');
     const first = items.find(el => body?.contains(el));
     if (!first && body) body.tabIndex = 0; // keyboard scrolling in help and credits
-    const selected = items.find(el => el.matches('[data-pick][aria-pressed="true"], .tab.on'));
+    const selected = items.find(el => el.matches('[data-pick][aria-pressed="true"], .tab.on, .surveyWindow [data-route].gold, .surveyWindow .surveyTrips [aria-pressed="true"]'));
     const prior = restore && items.find(el => actionKey(el) === restore);
-    (prior || selected || first || body || items[0])?.focus({preventScroll:!prior || this.ui.overlayName !== 'pause'});
+    let initial = prior || selected || first || body || items[0];
+    // The first destination can be below the chart on small screens. Keep
+    // the chart visible and let Tab scroll to the first action from there.
+    if (!prior && initial && body?.contains(initial) && panel.matches('.mapWindow,.surveyWindow,.routeMap,.raceWindow')) {
+      const box = body.getBoundingClientRect(), target = initial.getBoundingClientRect();
+      const footer = panel.querySelector('.refit footer');
+      const bottom = footer && !footer.contains(initial) ? Math.min(box.bottom, footer.getBoundingClientRect().top) : box.bottom;
+      if (target.top < box.top - 1 || target.bottom > bottom + 1) {
+        body.tabIndex = 0;
+        initial = body;
+      }
+    }
+    initial?.focus({preventScroll:!prior || this.ui.overlayName !== 'pause'});
   }
 
   close() {

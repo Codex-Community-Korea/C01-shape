@@ -7,7 +7,7 @@ import { brief } from '../game/fieldwork.js';
 import { canLaunchBoard } from '../game/water-board.js';
 import { needsDive } from '../game/ore-guidance.js';
 import { topography, localSurvey, mapReading, targetLabel, wildlifeMarks, wildlifeLegend } from './cartography.js';
-import { openLumi,attachLumi,portrait } from './lumi.js';
+import { openLumi,attachLumi,portrait,roverCharge } from './lumi.js';
 import { REGIONS,fieldAt } from '../game/regions.js';
 import { recipeBook, showRecipePin } from './recipes.js';
 import { suitGauges, setGauge, stockLabel, bagControls } from './kit.js';
@@ -114,6 +114,12 @@ export class UI {
     this.root = document.getElementById('ui');
     this.talking = false; this.queue = []; this.floats = []; this.feedItems = [];
     this.navigation = new MenuNavigation(this);
+    // Reflowing the two facility columns can move the selected repair
+    // outside the window when a player rotates the device.
+    window.addEventListener('resize', () => {
+      const target = document.activeElement;
+      if (target?.closest('.launchWindow .part')) target.scrollIntoView({block:'nearest',inline:'nearest'});
+    });
     this.buildHUD();
     this.field = fieldControls(this);
     this.lastSel = -1; this.selT = 0;
@@ -326,7 +332,7 @@ export class UI {
     placeMark(this.markRover,dest?.x,dest?.z);
     if(rover?.riding){
       setText(q('#rSpeed'),Math.round(Math.abs(rover.speed)*3.6)+' km/h');
-      setText(q('#rEnergy'),rover.battery<3?'비상 저속':'전력 '+Math.ceil(rover.battery)+'%');
+      setText(q('#rEnergy'),rover.battery<3?'비상 저속':'전력 '+roverCharge(rover.battery)+'%');
       setText(q('#rCargo'),'적재 '+rover.count+'/3');
       let hint=!dest&&rover.outer?.available.length?'T 외곽 탐사 · 태양광 충전 ×3':'탐사 완료 · 태양광 충전 ×3';
       if(dest){
@@ -1045,7 +1051,7 @@ export class UI {
       const c = h('div', 'bcard' + (can ? ' can' : '') + (unlocked ? '' : ' locked'));
       const pw = d.power > 0 ? `<span class="pw plus">${IC.power}+${d.power}</span>` : d.power < 0 ? `<span class="pw minus">${IC.power}${d.power}</span>` : '';
       c.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="em">${thumbImg(k)}</span><span class="meta">${d.size[0]}×${d.size[1]} ${pw} ${G.buildings.count(k) ? '· 보유 ' + G.buildings.count(k) : ''}</span></div>
-        <button type="button" class="nm" data-build="${k}" ${unlocked ? '' : 'disabled'}>${unlocked ? d.name : '잠김'}</button><div class="ds">${unlocked ? d.desc : '이야기를 진행하면 해금'}</div><div class="chips">${chips(d.cost, 1, true)}</div>`;
+        <button type="button" class="nm" data-build="${k}" ${unlocked ? '' : 'disabled'}>${unlocked ? d.name : '잠김'}</button><div class="ds">${unlocked ? (G.input.touchMode ? touchObjective(d.desc) : d.desc) : '이야기를 진행하면 해금'}</div><div class="chips">${chips(d.cost, 1, true)}</div>`;
       if(unlocked) this.processingButton(c,d.cost,()=>this.openBuild(this.buildCat));
       c.onclick = () => { if(!unlocked) return; this.closeAll(true); G.buildings.startGhost(k); };
       cards.appendChild(c);
@@ -1064,11 +1070,12 @@ export class UI {
   }
 
   // building panel
-  openBuilding(b) {
+  openBuilding(b, selectedPart) {
     if (b.type === 'wreck') return this.repairPanel();
     const d = b.def;
     const single = b.type !== 'launchpad' && b.type !== 'lab';
-    const body = h('div', single ? 'binfo' : ''); body.style.cssText = 'display:flex;gap:24px;flex:1;min-height:0';
+    const body = h('div', single ? 'binfo' : 'facilityDetails');
+    if (single) body.style.cssText = 'display:flex;gap:24px;flex:1;min-height:0';
     const info = h('div', single ? 'col' : 'col binfo');
     const art = thumbImg(b.type, 'bthumb big');
     if (single) body.appendChild(h('div', 'em', art));
@@ -1117,7 +1124,7 @@ export class UI {
       });
       production = `<div class="statline"><span>${running ? '다음 생산' : '생산 품목'}</span><b>${outputs.join(', ')}</b></div>`;
     }
-    info.innerHTML = `${single ? '' : `<div class="em">${art}</div>`}<h3 style="margin:6px 0 4px">${d.name}</h3><div class="hint" style="margin:0 0 10px">${description}</div>
+    info.innerHTML = `${single ? '' : `<div class="em">${art}</div>`}<h3 style="margin:6px 0 4px">${d.name}</h3><div class="hint" style="margin:0 0 10px">${G.input.touchMode ? touchObjective(description) : description}</div>
       <div class="statline"><span>내구도</span><b>${Math.ceil(b.hp)} / ${b.maxHp}</b></div>
       <div class="statline"><span>${d.power > 0 ? '현재 발전량' : '전력'}</span><b>${effTxt}</b></div>
       ${status ? `<div class="statline"><span>상태</span><b>${status}</b></div>` : ''}
@@ -1174,8 +1181,22 @@ export class UI {
     info.appendChild(acts);
     body.appendChild(info);
     if (b.type === 'launchpad') body.appendChild(this.shipPanel(b));
-    if (b.type === 'lab') body.appendChild(h('div', 'col', `<h3 style="margin-top:0">연구 해금</h3><div class="hint" style="font-size:14px;opacity:.85">제작(E) → 장비 탭에서 고급 장비를 만들 수 있어요.<br><br>· 드릴 Mk.III — 3×3 범위 채굴<br>· 블래스터 Mk.II — 3연발 확산탄<br>· 강화 슈트 — 최대 체력 160<br>· 제트팩 부스터 — 연료 효율 ×2</div>`));
-    this.open('building', this.panel(single ? '시설 점검' : d.name, body, single ? 'facilityWindow' : ''));
+    if (b.type === 'lab') body.appendChild(h('div', 'col', `<h3 style="margin-top:0">연구 해금</h3><div class="hint" style="font-size:14px;opacity:.85">${G.input.touchMode?(this.quickCraft?'가방':'루미 → 제작과 가방'):'제작(E)'} → 장비 탭에서 고급 장비를 만들 수 있어요.<br><br>· 드릴 Mk.III — 3×3 범위 채굴<br>· 블래스터 Mk.II — 3연발 확산탄<br>· 강화 슈트 — 최대 체력 160<br>· 제트팩 부스터 — 연료 효율 ×2</div>`));
+    const windowClass=single?'facilityWindow':b.type==='lab'?'labWindow':'launchWindow';
+    this.open('building', this.panel(single ? '시설 점검' : d.name, body, windowClass));
+    if (selectedPart) {
+      // Restoring a different repair or ending would spend the next Enter
+      // on an action the player hasn't chosen.
+      const part=body.querySelector('[data-part="'+selectedPart+'"]');
+      const button=part?.querySelector('button:enabled');
+      if (part && !button) {
+        part.tabIndex=0;
+        part.onblur=()=>part.removeAttribute('tabindex');
+      }
+      const target=button||part;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
     // A disabled action must not make demolition the default Enter key.
     if (document.activeElement?.matches('.binfo .warn')) this.overlay.querySelector('.x').focus({preventScroll:true});
   }
@@ -1219,21 +1240,24 @@ export class UI {
     const parts = h('div', 'parts scroll');
     for (const p of SHIP_PARTS) {
       const row = h('div', 'part' + (s[p.id] ? ' ok' : ''));
+      row.dataset.part=p.id;
       row.innerHTML = `<span class="nm">${p.name}</span><div style="flex:1"><div class="hint" style="margin:0 0 4px">${p.desc}</div><div class="chips">${s[p.id] ? '' : chips(p.cost)}</div></div>`;
       if (s[p.id]) row.appendChild(h('span', 'done', IC.check + ' 복구'));
       else {
         const bt = h('button', 'btn', '수리'); bt.disabled = !G.inv.has(p.cost);
-        bt.onclick = () => { if (!G.inv.take(p.cost)) return; s[p.id] = true; G.audio.play('build'); G.audio.play('levelup', { volume: 0.5 }); this.toast(`${p.name} 수리 완료!`, 'ok'); G.fx.burst(near(b.cx, G.player.p.x), b.y + 6, near(b.cz, G.player.p.z), { n: 50, speed: 6, life: 1.2, size: 0.3, size1: 0.02, color: [1, 2.6, 3], gravity: 3, spread: 2 }); this.openBuilding(b); };
-        this.processingButton(row,p.cost,()=>this.openBuilding(b));
+        bt.setAttribute('aria-label',p.name+' 수리');
+        bt.onclick = () => { if (!G.inv.take(p.cost)) return; s[p.id] = true; G.audio.play('build'); G.audio.play('levelup', { volume: 0.5 }); this.toast(`${p.name} 수리 완료!`, 'ok'); G.fx.burst(near(b.cx, G.player.p.x), b.y + 6, near(b.cz, G.player.p.z), { n: 50, speed: 6, life: 1.2, size: 0.3, size1: 0.02, color: [1, 2.6, 3], gravity: 3, spread: 2 }); this.openBuilding(b,p.id); };
+        this.processingButton(row,p.cost,()=>this.openBuilding(b,p.id));
         row.appendChild(bt);
       }
       parts.appendChild(row);
     }
     const allParts = SHIP_PARTS.every((p) => s[p.id]);
     const frow = h('div', 'part' + (s.fuel >= SHIP_FUEL ? ' ok' : ''));
+    frow.dataset.part='fuel';
     frow.innerHTML = `<span class="nm">연료</span><div style="flex:1"><div class="vbar jet" style="height:10px"><i style="width:${s.fuel / SHIP_FUEL * 100}%"></i></div><div class="hint" style="margin:4px 0 0">${s.fuel} / ${SHIP_FUEL} 수소 연료 · 보유 ${stockLabel(G.inv.available('fuel'))}</div></div>`;
     const fb = h('button', 'btn', '주입'); fb.disabled = s.fuel >= SHIP_FUEL || !G.inv.available('fuel');
-    fb.onclick = () => { const n = Math.min(SHIP_FUEL - s.fuel, G.inv.available('fuel')); if (!n || !G.inv.remove('fuel', n)) return; s.fuel += n; G.audio.play('craft'); this.openBuilding(b); };
+    fb.onclick = () => { const n = Math.min(SHIP_FUEL - s.fuel, G.inv.available('fuel')); if (!n || !G.inv.remove('fuel', n)) return; s.fuel += n; G.audio.play('craft'); this.openBuilding(b,'fuel'); };
     frow.appendChild(fb); parts.appendChild(frow);
     col.appendChild(parts);
     const go = h('button', 'btn gold big', IC.rocket + ' 탑승 및 발사');
@@ -1243,7 +1267,7 @@ export class UI {
     go.onclick = () => { this.closeAll(false); G.cine.ending(); };
     col.appendChild(go);
     const stay = h('button', 'btn big', IC.home + ' 이 별에 남는다');
-    stay.disabled = !ready; stay.style.marginTop = '8px'; stay.style.marginLeft = '8px';
+    stay.disabled = !ready; stay.style.marginTop = '8px';
     stay.title = '기체를 두고, 이 별의 첫 주민이 됩니다 (다른 결말)';
     stay.onclick = () => { this.closeAll(false); G.fate.finish(G.fate.peaceful() ? 'peace' : 'stay'); };
     col.appendChild(stay);
@@ -1450,24 +1474,28 @@ export class UI {
     if(!r?.outer?.current(route.id))return;
     r.goal=r.goal===route.id?0:route.id;
     this.closeAll(true);
-    this.toast(r.goal?route.name+' · '+(r.riding?'':'R로 탑승 후 ')+route.guide:'로버 자동 안내로 복귀');
+    const board=r.riding?'':G.input.touchMode?'로버 탑승 후 ':'R로 탑승 후 ';
+    this.toast(r.goal?route.name+' · '+board+route.guide:'로버 자동 안내로 복귀');
   }
   openExpedition(){
     const r=G.expedition,p=G.player.p, link=r.relays.at(-1)??r.home;
     const range=a=>Math.round(wdist(a.x,a.z,p.x,p.z))+'m';
+    const touch=G.input.touchMode, percent=roverCharge(r.battery);
+    const full=percent===100;
+    const guideFor=route=>touch?touchAdvice(route.guide):route.guide;
     const body=h('div','surveyPanel');
     body.innerHTML=`
-      <div class="surveyStatus"><strong>R-06　/　${r.riding?'운전 중':'주차 중 · '+range(r.p)}</strong> 전력 ${Math.ceil(r.battery)}%　적재 ${r.count}/3　반납 ${r.progress}/3</div>
-      <p>R로 탑승해 청록색 표지 6m 안에서 Space로 정차하고 Q로 시추하세요.<br>주황색 회수 기지 8m 안으로 돌아오면 자동으로 하역합니다. 기지까지 ${range(r.home)}</p>
+      <div class="surveyStatus"><strong>R-06　/　${r.riding?'운전 중':'주차 중 · '+range(r.p)}</strong> 전력 ${percent}%　적재 ${r.count}/3　반납 ${r.progress}/3</div>
+      <p>${r.riding?'':touch?'로버 옆에서 탑승을 누르세요. ':'R로 탑승하세요. '}청록색 표지 6m 안에서 ${touch?'제동을 길게 눌러 멈춘 뒤 시추를 누르세요.':'Space로 정차하고 Q로 시추하세요.'}<br>주황색 회수 기지 8m 안으로 돌아오면 자동으로 하역합니다. 기지까지 ${range(r.home)}</p>
       ${r.sites.map(s=>`<div class="surveyLine"><b>${s.name}</b><span>${s.sample} · ${Object.entries(s.reward).map(([k,n])=>ITEMS[k].name+' ×'+n).join(' + ')}</span><strong>${r.delivered&s.bit?'반납 완료':r.cargo&s.bit?'적재 중':range(s)}</strong></div>`).join('')}
       <p>${r.progress===3?'태양광 충전 효율 3배 적용 중':'세 표본을 모두 반납하면 태양광 충전 효율이 3배로 증가합니다.'}</p>
       <div class="surveyNav">${[{name:'자동 안내',bit:0},...r.sites.filter(s=>!((r.cargo|r.delivered)&s.bit)),{name:'기지 복귀',bit:-1}].map(s=>`<button class="btn ${r.goal===s.bit?'gold':''}" data-route="${s.bit}">${s.name}</button>`).join('')}</div>
       <h3>산소 중계기　${r.relays.length}/8　·　연결점까지 ${range(link)}</h3>
-      <p>로버에서 7m, 중계기에서 10m 안에 있으면 산소가 충전됩니다.<br>회수 기지부터 4~19m 간격으로 X를 눌러 연결하세요. 마지막 지점에서 X로 회수합니다.</p>
+      <p>로버에서 7m, 중계기에서 10m 안에 있으면 산소가 충전됩니다.<br>회수 기지부터 4~19m 간격으로 ${touch?'더보기 → 산소 중계기 설치를 누르세요. 마지막 중계기 옆에서 더보기 → 중계기 회수로 거둡니다.':'X를 눌러 연결하세요. 마지막 지점에서 X로 회수합니다.'}</p>
       <h3>차량 정비</h3>
       <p>기지에서 급속 충전하고 낮에는 햇빛으로 충전합니다. 방전되면 비상 저속으로 주행합니다.</p>
       <div class="surveyLine"><button class="btn" id="rUpgrade" ${r.upgraded||!r.nearby||!G.inv.has(r.upgradeCost)?'disabled':''}>${r.upgraded?'강화 완료':'모터 강화'}</button><span>최고 속도 · 효율 향상</span><span>${chips(r.upgradeCost)}</span></div>
-      <div class="surveyLine"><button class="btn" id="rRefill" ${!r.nearby||r.battery>=99.9||!G.inv.available('fuel')?'disabled':''}>완전 충전</button><span>${r.nearby?'':'차량 근처에서 정비 가능'}</span><span>${chips({fuel:1})}</span></div>
+      <div class="surveyLine"><button class="btn" id="rRefill" ${!r.nearby||full||!G.inv.available('fuel')?'disabled':''}>완전 충전</button><span>${!r.nearby?'차량 근처에서 정비 가능':full?'전력 100%':''}</span><span>${chips({fuel:1})}</span></div>
       <button class="btn gold" id="rRecall" ${r.riding?'disabled':''}>근처 평지로 로버 회수</button>`;
     const log=r.outer;
     if(log){
@@ -1475,7 +1503,7 @@ export class UI {
       const complete=log.routes.length-log.available.length;
       const note=h('p','surveyHelp');
       const selected=log.routes.find(route=>route.id===r.goal);
-      const guide=selected?selected.guide:log.available.length?'경로를 선택하세요. 마지막 지점에서 재료를 받습니다.':'모든 표본 회수 완료';
+      const guide=selected?guideFor(selected):log.available.length?'경로를 선택하세요. 마지막 지점에서 재료를 받습니다.':'모든 표본 회수 완료';
       note.append(h('b',null,'외곽 탐사 '+complete+'/'+log.routes.length),guide);
       for(const route of log.routes){
         const n=log.steps[route.id], total=route.points.length;
@@ -1483,7 +1511,7 @@ export class UI {
         const b=h('button','btn',route.name+'　'+n+'/'+total);
         b.dataset.survey=route.id;
         b.disabled=n===total;
-        b.title=route.guide;
+        b.title=guideFor(route);
         b.setAttribute('aria-pressed',String(route===selected));
         b.append(h('small',null,b.disabled?'회수 완료':loot));
         b.onclick=()=>this.selectSurvey(route);
@@ -1495,8 +1523,32 @@ export class UI {
       r.goal=Number(button.dataset.route); this.closeAll(true);
       this.toast('로버 경로 · '+button.textContent);
     };
-    body.querySelector('#rRecall').onclick=()=>{if(r.recall()) this.closeAll(true);};
-    for(const id of ['rRefill','rUpgrade']) body.querySelector('#'+id).onclick=()=>{r.service(id==='rUpgrade');this.openExpedition();};
+    const recall=body.querySelector('#rRecall'),notice=h('p');
+    notice.setAttribute('role','alert');
+    recall.onclick=()=>{
+      if(r.recall())return this.closeAll(true);
+      recall.after(notice);
+      notice.textContent='주변에 평지가 없습니다. 넓은 지면으로 이동하세요.';
+      notice.scrollIntoView({block:'nearest'});
+    };
+    for(const id of ['rRefill','rUpgrade']) body.querySelector('#'+id).onclick=()=>{
+      const top=body.parentElement.scrollTop;
+      r.service(id==='rUpgrade');
+      this.openExpedition();
+      const button=this.overlay.querySelector('#'+id);
+      // A successful service disables the button. Keep the result in view
+      // without moving a second Enter press onto a different route.
+      const focus=button.disabled?button.closest('.surveyLine'):button;
+      if(button.disabled){
+        focus.setAttribute('role','group');
+        focus.setAttribute('aria-label',id==='rUpgrade'?'모터 강화 완료':'충전 완료 · 전력 100%');
+        focus.tabIndex=0;
+        focus.onblur=()=>focus.removeAttribute('tabindex');
+      }
+      focus.closest('.pb').scrollTop=top;
+      focus.focus({preventScroll:true});
+      focus.scrollIntoView({block:'nearest'});
+    };
     const panel=this.panel('화성 탐사　/　로버',body,'surveyWindow');
     this.open('expedition',panel);
     G.routeAtlas?.link(this.overlay);

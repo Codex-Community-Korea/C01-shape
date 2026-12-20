@@ -37,9 +37,9 @@ export function commandList({riding=false,rover=true,delay=0,rally=true}={}){
   return commands.map(([id,label,text])=>{
     const onFoot=riding&&!['map','rover'].includes(id);
     const locked=onFoot||(!rover&&id==='rover')||(delay>0&&id==='scan');
+    if(id==='ship'&&!rally){label='여정 기록';text='챕터와 진행 상황';}
     if(onFoot)text='하차 후 이용 가능';
-    else if(id==='scan'&&delay>0)text=Math.ceil(delay)+'초 후 다시 사용';
-    else if(id==='ship'&&!rally){label='여정 기록';text='챕터와 진행 상황';}
+    else if(id==='scan'&&delay>0)text='창을 닫고 '+Math.ceil(delay)+'초 후 사용';
     return `<button data-lumi="${id}" ${locked?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[id]}"/></svg>
       <span><b>${label}</b><small>${text}</small></span></button>`;
   }).join('');

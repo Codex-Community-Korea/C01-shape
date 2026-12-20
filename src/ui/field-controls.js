@@ -9,7 +9,9 @@ import './field-controls.css';
 // Adapt short HUD cues only when a new objective appears. The quest data and
 // the full keyboard guide remain available to players using a physical keyboard.
 export function touchObjective(text) {
-  return text.replace('기체 옆에서 F로 출격　　J 정비','기체 옆에서 ‘이용’으로 출격 · 더보기에서 정비')
+  if (typeof text !== 'string') return text;
+  return text.replace('F를 누르세요','이용을 누르세요')
+    .replace('기체 옆에서 F로 출격　　J 정비','기체 옆에서 ‘이용’으로 출격 · 더보기에서 정비')
     .replace('기체 옆에서 F로 부품 장착 또는 출격','기체 옆에서 ‘이용’을 눌러 장착 또는 출격')
     .replace('WASD로 걸어 보기 (마우스로 시점)','왼쪽 스틱으로 걷기 · 화면을 밀어 시점 조절')
     .replace('점프 — Space','점프 버튼 누르기')
@@ -60,6 +62,9 @@ export function touchAdvice(text) {
     .replace('보급 캡슐 투하 중 · M으로 위치 확인','보급 캡슐 투하 중 · 더보기에서 지도 확인')
     .replace('수상 보드 탑승 · WASD 이동','수상 보드 탑승 · 왼쪽 스틱으로 이동')
     .replace('Space로 정차한 후 Q를 누르세요','제동으로 멈춘 뒤 시추를 누르세요')
+    .replace('A·D로 협곡을','왼쪽 스틱으로 협곡을')
+    .replace('Q로 시추','시추 버튼 누르기')
+    .replace(/Q로 (측량|회수)/,'시추 버튼으로 $1')
     .replace('마지막 중계기에서 X로 회수하세요','마지막 중계기에서 더보기 → 중계기 회수를 누르세요')
     .replace('탐사로 기록 시작 · Y로 종료','탐사로 기록 시작 · 더보기 → 경로 기록 중지')
     .replace('평지에서 정지한 뒤 U를 누르세요','평지에 멈춘 뒤 더보기에서 보급소를 선택하세요')

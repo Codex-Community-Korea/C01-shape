@@ -9,6 +9,9 @@ import { callsign, diagnosis } from '../game/recovery.js';
 import { portrait,commandList } from './lumi-menu.js';
 export { portrait };
 
+// The rover can still accept fuel below the service cutoff.
+export const roverCharge = value => value>=99.9 ? 100 : Math.min(99,Math.ceil(value));
+
 export function openLumi(ui){
   const p=G.player,r=G.rally,rover=G.expedition,inv=G.inv;
   const body=document.createElement('div');
@@ -17,7 +20,7 @@ export function openLumi(ui){
   const distance=Math.round(wdist(p.p.x,p.p.z,SITES.crash.x,SITES.crash.z));
   let line='필요한 작업을 골라 주세요.',action='제작과 가방',run=()=>ui.openCraft();
   if(rover?.riding){
-    line='배터리가 '+Math.round(rover.battery)+'% 남았어요. 경로를 확인할까요?';
+    line='배터리가 '+roverCharge(rover.battery)+'% 남았어요. 경로를 확인할까요?';
     action='로버 관리';run=()=>ui.openExpedition();
   }else if(need){
     const count=Math.max(0,r.target[need]-inv.count(need));
@@ -67,7 +70,14 @@ export function attachLumi(ui,name,panel){
   button.className='lumiReturn';
   button.setAttribute('aria-label','루미에게 돌아가기');
   button.innerHTML=portrait+'루미';
-  button.onclick=()=>openLumi(ui);
+  // Keep the originating command across a child panel's own refreshes.
+  const from=ui.overlayName==='lumi' ? ui.overlay.querySelector('[data-lumi]:focus')?.dataset.lumi :
+    ui.overlayName===name ? ui.overlay.querySelector('.lumiReturn')?.dataset.from : null;
+  if(from)button.dataset.from=from;
+  button.onclick=()=>{
+    openLumi(ui);
+    if(from)ui.overlay.querySelector('[data-lumi="'+from+'"]:enabled')?.focus();
+  };
   h.classList.add('withLumi');
   h.prepend(button);
 }

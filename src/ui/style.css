@@ -550,6 +550,44 @@ body.freecursor #game { cursor: crosshair; }
 .ending .stats { color: var(--k-mute); }
 .ending .stats b { color: var(--k-bone); font-variant-numeric: tabular-nums; }
 .ending .credits { color: var(--k-dim); opacity: 1; }
+#ui:has(> .ending) > :is(#tierban,#tierbar,.chapter,.chapdone,.dialog,.alert) { display:none }
+.ending { overflow-y:auto; overscroll-behavior:contain; outline:none }
+.ending:not(.finish) {
+  justify-content:safe flex-end; text-align:center; word-break:keep-all; overflow-wrap:anywhere;
+  padding: max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+    max(6vh,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+}
+.endingStory,.endingReport {
+  flex:none; display:flex; flex-direction:column; align-items:center; width:100%; min-width:0;
+}
+.ending:not(.finish) .echips { max-width:100% }
+.ending:not(.finish) .btns { justify-content:center }
+@media (max-height:670px),(max-width:650px) {
+  .ending:not(.finish) {
+    padding-block:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-bottom));
+    background:linear-gradient(0deg,#0b0e13f5,#0b0e13ba);
+  }
+  .endingStory .logo { font-size:clamp(32px,8vh,52px); line-height:1 }
+  .endingStory .etitle { font-size:clamp(24px,5vh,32px); margin:4px 0 }
+  .endingStory .epi { font-size:15px; line-height:1.55; margin:8px 0; text-wrap:pretty }
+  .endingReport .echips { margin:10px auto }
+  .endingReport .echips div { gap:4px; margin-top:5px }
+  .endingReport .echip { padding:2px 7px }
+  .endingReport .stats { grid-template-columns:repeat(3,minmax(0,1fr)); width:min(100%,440px); gap:6px 8px; margin:4px 0 14px }
+  .endingReport .stats b { font-size:19px }
+  .endingReport .credits { margin-top:9px }
+}
+@media (min-width:530px) and (max-height:520px) {
+  .ending:not(.finish) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:safe center;
+    gap:clamp(16px,4vw,46px);
+  }
+  .endingStory { text-align:left; align-items:flex-start }
+  .endingStory .epi { text-align:left; font-size:14px }
+  .endingReport .echips { margin-top:0 }
+  .endingReport .stats { margin-bottom:10px }
+}
+@media (prefers-reduced-motion:reduce) { .ending { animation:none } }
 .cinetext .t { text-shadow: 0 1px 3px #000b; }
 .chapter .n { color: var(--k-amber); }
 .chapter .name { text-shadow: 0 1px 3px #000b; }

@@ -1052,7 +1052,14 @@ export class UI {
       const pw = d.power > 0 ? `<span class="pw plus">${IC.power}+${d.power}</span>` : d.power < 0 ? `<span class="pw minus">${IC.power}${d.power}</span>` : '';
       c.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="em">${thumbImg(k)}</span><span class="meta">${d.size[0]}×${d.size[1]} ${pw} ${G.buildings.count(k) ? '· 보유 ' + G.buildings.count(k) : ''}</span></div>
         <button type="button" class="nm" data-build="${k}" ${unlocked ? '' : 'disabled'}>${unlocked ? d.name : '잠김'}</button><div class="ds">${unlocked ? (G.input.touchMode ? touchObjective(d.desc) : d.desc) : '이야기를 진행하면 해금'}</div><div class="chips">${chips(d.cost, 1, true)}</div>`;
-      if(unlocked) this.processingButton(c,d.cost,()=>this.openBuild(this.buildCat));
+      if(unlocked) this.processingButton(c,d.cost,()=>{
+        this.openBuild(this.buildCat);
+        // The processing button is gone. Return to the same building after scroll restoration.
+        const target=this.overlay?.querySelector(`[data-build="${k}"]:enabled`);
+        target?.closest('.bcard').querySelector('.ds')?.prepend('가공 완료 · ');
+        target?.focus({preventScroll:true});
+        target?.scrollIntoView({block:'nearest',inline:'nearest'});
+      });
       c.onclick = () => { if(!unlocked) return; this.closeAll(true); G.buildings.startGhost(k); };
       cards.appendChild(c);
     }
@@ -1174,8 +1181,25 @@ export class UI {
       acts.appendChild(c);
     }
     if (!['hab', 'launchpad', 'wreck'].includes(b.type)) {
-      const dm = h('button', 'btn warn', '철거 (50% 환급)');
-      dm.onclick = () => { if (dm.dataset.sure) { G.buildings.remove(b, true); this.closeAll(true); this.toast(`${d.name} 철거됨`); } else { dm.dataset.sure = 1; dm.textContent = '정말 철거할까요?'; } };
+      const label = '철거 (50% 환급)';
+      const dm = h('button', 'btn warn', label);
+      const cancel = () => {
+        delete dm.dataset.sure;
+        dm.textContent = label;
+      };
+      // Safari can tap a button without focusing it, so blur alone misses taps elsewhere.
+      const elsewhere = e => { if (dm.dataset.sure && !dm.contains(e.target)) cancel(); };
+      dm.onblur = cancel;
+      dm.onclick = () => {
+        if (dm.dataset.sure) {
+          G.buildings.remove(b, true); this.closeAll(true); this.toast(`${d.name} 철거됨`);
+          return;
+        }
+        dm.dataset.sure = 1;
+        dm.textContent = '정말 철거할까요?';
+        this.overlay.addEventListener('pointerdown', elsewhere, true);
+        this.overlay.addEventListener('focusin', elsewhere, true);
+      };
       acts.appendChild(dm);
     }
     info.appendChild(acts);
@@ -1977,26 +2001,45 @@ export class UI {
         <button class="btn big" id="totitle">첫 화면</button></div></div>`;
     } else {
       if(E.tag==='BAD' || E.tag==='UNLUCKY')e.classList.add('bad');
-      e.innerHTML=`<div class="logo">STARFALL</div>
+      e.innerHTML=`<div class="endingStory"><div class="logo">STARFALL</div>
       <div class="etag">결말 ${ENDING_ORDER.indexOf(kind) + 1} / ${ENDING_ORDER.length}</div><div class="etitle">${E.title}</div>
       <div class="epi">${E.epi.replace('{pop}', G.entities.colonists.length)}</div>
       ${G.flight ? '<div class="hint">'+callsign()+' · 궤도 비행 '+G.flight.time.toFixed(1)+'초 · '+diagnosis().label+' 손상'+(has('field_repair')?' · 응급 수리 완료':'')+'</div>' : ''}
+      </div><div class="endingReport">
       <div class="echips">발견한 결말 ${seen.size} / ${ENDING_ORDER.length}<div>${chips}</div></div>
       <div class="stats">
         <div>플레이 시간<b>${mins}:${String(secs).padStart(2, '0')}</b></div><div>채굴한 블록<b>${s.mined}</b></div><div>지은 건물<b>${s.built}</b></div>
         <div>처치<b>${s.kills}</b></div><div>제작<b>${s.crafted}</b></div><div>사망<b>${s.deaths}</b></div>
       </div>
-      <div class="btns"><button class="btn big gold" id="again">처음부터 다시</button><button class="btn big" id="totitle">타이틀로</button></div>
-      <div class="credits">SOLACE 화성 원정대</div>`;
+      <div class="btns"><button class="btn big gold" id="totitle">첫 화면으로</button></div>
+      <div class="credits">SOLACE 화성 원정대</div></div>`;
     }
+    e.tabIndex=-1;
+    e.setAttribute('role','dialog');
+    e.querySelector('.etitle').id='endingTitle';
+    e.setAttribute('aria-labelledby','endingTitle');
+    e.setAttribute('aria-modal','true');
     this.root.appendChild(e);
     const clear = () => { if (!G.noSave && !G.rally) G.save.clear(); };
-    e.querySelector('#again').onclick = () => {
-      if(G.rally){G.cine.returnToSite();e.remove();return;}
-      if (G.testMode) return G.testDeck.exit();
-      clear(); location.reload();
-    };
-    e.querySelector('#totitle').onclick = () => { if (G.testMode) return G.testDeck.exit(); clear(); location.reload(); };
+    const retry=e.querySelector('#again'), home=e.querySelector('#totitle');
+    if (retry) retry.onclick = () => { G.cine.returnToSite(); e.remove(); };
+    // Start at the story on short screens. Only arm a visible action.
+    const scrollable=e.scrollHeight>e.clientHeight+1;
+    (scrollable?e:retry||home).focus({preventScroll:true});
+    e.addEventListener('keydown',event=>{
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (event.repeat && ['Space','Enter','NumpadEnter'].includes(event.code)) event.preventDefault();
+      if (event.code==='Tab') {
+        event.preventDefault();
+        const stops=[...(e.scrollHeight>e.clientHeight+1?[e]:[]),retry,home].filter(Boolean);
+        const i=stops.indexOf(document.activeElement);
+        stops[(i+(event.shiftKey?-1:1)+stops.length)%stops.length].focus();
+      } else if (event.code==='ArrowLeft' || event.code==='ArrowRight') {
+        event.preventDefault();
+        (event.code==='ArrowLeft' && retry ? retry : home).focus();
+      }
+    });
+    home.onclick = () => { if (G.testMode) return G.testDeck.exit(); clear(); location.reload(); };
     clear();
   }
 }

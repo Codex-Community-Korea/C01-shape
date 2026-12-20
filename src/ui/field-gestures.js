@@ -38,7 +38,10 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
   }
 
   function start(e) {
-    if (!direct(e) || e.button !== 0 || pointers.has(e.pointerId)) return;
+    // A mouse on the canvas requests pointer lock. On a visible control
+    // it acts like a finger, including on hybrid laptops and tablets.
+    if (e.currentTarget === canvas && !direct(e)) return;
+    if (e.button !== 0 || pointers.has(e.pointerId)) return;
     const el = e.currentTarget === pad ? e.target.closest(control) : e.currentTarget;
     if (!el || el.disabled || !active()) return;
     e.preventDefault();
@@ -78,19 +81,20 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
   }
 
   function reset(el, id) {
-    if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+    if (typeof id === 'number' && el.hasPointerCapture(id)) el.releasePointerCapture(id);
     for (const other of pointers.values()) if (other.el === el) return;
     if (el === stick) knob.style.translate = '';
     if (el !== canvas) el.classList.remove('held');
   }
 
-  function end(e) {
-    const p = pointers.get(e.pointerId);
+  function finish(id) {
+    const p = pointers.get(id);
     if (!p) return;
-    pointers.delete(e.pointerId);
-    reset(p.el, e.pointerId);
+    pointers.delete(id);
+    reset(p.el, id);
     sync();
   }
+  function end(e) { finish(e.pointerId); }
 
   function release() {
     const previous = [...pointers];
@@ -99,6 +103,42 @@ export function bindFieldGestures({ input, stick, pad, canvas, active }) {
     for (const [id, p] of previous) reset(p.el, id);
     input.clearTouch();
   }
+
+  // Mix keyboard activation with pointer holds in the same set. Releasing
+  // one source must not stop another finger still holding the same action.
+  const activators = new Set(['Space', 'Enter', 'NumpadEnter']);
+  function press(id, el) {
+    if (el.disabled || pointers.has(id) || !active()) return;
+    pointers.set(id, {el, codes:[el.dataset.key || Number(el.dataset.mouse)]});
+    el.classList.add('held');
+    sync();
+  }
+  pad.addEventListener('keydown', e => {
+    if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+    if (!activators.has(e.code)) {
+      // Resume field shortcuts after navigating the pad with Tab.
+      if (e.code !== 'Tab' && !e.code.startsWith('Shift')) e.target.blur();
+      return;
+    }
+    const el = e.target.closest(control);
+    if (!el) return; // Pause and More use the browser's button activation.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) press(e.code, el);
+  });
+  window.addEventListener('keyup', e => {
+    if (activators.has(e.code)) finish(e.code);
+  });
+  pad.addEventListener('focusout', e => {
+    for (const id of activators) if (pointers.get(id)?.el === e.target) finish(id);
+  });
+  pad.addEventListener('click', e => {
+    const el = e.target.closest(control);
+    if (!el || e.detail !== 0) return;
+    // Assistive activation may arrive as a click without pointer or key events.
+    press('click', el);
+    finish('click');
+  });
 
   for (const el of [stick, pad, canvas]) {
     el.addEventListener('pointerdown', start);

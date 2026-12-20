@@ -150,6 +150,24 @@ const ROOT_OFFSETS = [[0, 0], [.16, 0], [-.16, 0], [0, .16], [0, -.16],
   [.19, .19], [-.19, .19], [.19, -.19], [-.19, -.19]];
 const LIGHT_STEPS = [[0, 0, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 const SOLID = new Out(false), DECO = new Out(true);
+
+// Module templates already have face normals and only translate.
+function emitModule(t, x, y, z, { sky, blk }) {
+  DECO.ensure(t.n);
+  const { n, pos, nor, col, gl, sw, lit } = DECO;
+  nor.set(t.nor, n * 3);
+  col.set(t.col, n * 3);
+  gl.set(t.gl, n);
+  sw.set(t.sw, n);
+  for (let i = 0, j = n * 3; i < t.pos.length; i += 3, j += 3) {
+    pos[j] = t.pos[i] + x;
+    pos[j+1] = t.pos[i+1] + y;
+    pos[j+2] = t.pos[i+2] + z;
+    lit[j] = sky; lit[j+1] = blk; lit[j+2] = 1;
+  }
+  DECO.n += t.n;
+}
+
 const BOULDER_ON = new Uint8Array(256); for (const id of [B.REGOLITH, B.SAND, B.DARKSAND, B.BASALT]) BOULDER_ON[id] = 1;
 
 // Read adjacent voxels together instead of jumping W² bytes at each level.
@@ -175,6 +193,7 @@ function findProps(blocks, top, ox, oz) {
 
 export function buildProps(world, cx, cz, ground = null, merge = false) {
   let soil, shoots;
+  let moduleVertices = 0;
   const sprouts = sproutsFor(world);
   const t = templates();
   const contacts = new Map();
@@ -265,9 +284,11 @@ export function buildProps(world, cx, cz, ground = null, merge = false) {
         case B.LAMP:
         case B.CRYSTAL_LAMP: {
           const skin=moduleShape(id,wx,y,wz,b);
-          if(skin) emit(DECO,skin,x+.5,y+.5,z+.5,0,1,1,1,L);
+          const start = DECO.n;
+          if(skin) emitModule(skin,x+.5,y+.5,z+.5,L);
           else if(b===B.LAMP) emit(DECO,t.lamp,x+.5,y+.5,z+.5,0,1,1,1,L);
           else emit(DECO,t.clamp,x+.5,y+.4,z+.5,hash(wx,y,wz)*6,1,1,1,L);
+          moduleVertices += DECO.n - start;
           break;
         }
         case B.SCRAP: {
@@ -314,7 +335,18 @@ export function buildProps(world, cx, cz, ground = null, merge = false) {
   }
   const pack = (o) => {
     if (!o.n) return null;
-    const r = { pos: o.pos.slice(0, o.n * 3), nor: o.nor.slice(0, o.n * 3), lit: o.lit.slice(0, o.n * 3), count: o.n };
+    const r = { pos: o.pos.slice(0, o.n * 3), nor: o.nor.slice(0, o.n * 3), count: o.n };
+    // Module lighting is two 4-bit levels and a constant one. Each step is
+    // exactly 17/255. Mixed batches need the full prism and foliage tags.
+    if (merge && o.deco && moduleVertices === o.n && G.renderTier === 'low') {
+      const lit = new Uint8Array(o.n * 3);
+      for (let i = 0; i < lit.length; i += 3) {
+        lit[i] = Math.round(o.lit[i] * 255);
+        lit[i+1] = Math.round(o.lit[i+1] * 255);
+        lit[i+2] = 255;
+      }
+      r.lit = lit;
+    } else r.lit = o.lit.slice(0, o.n * 3);
     if (o.deco) { r.col = o.col.slice(0, o.n * 3); r.gl = o.gl.slice(0, o.n); r.sw = o.sw.slice(0, o.n); } else r.mat = o.mat.slice(0, o.n * 3);
     return r;
   };

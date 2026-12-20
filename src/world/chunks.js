@@ -93,7 +93,7 @@ export class ChunkRenderer {
     g.setAttribute('color', new THREE.BufferAttribute(d.col, 3));
     g.setAttribute('aGlow', new THREE.BufferAttribute(d.gl, 1));
     g.setAttribute('aSway', new THREE.BufferAttribute(d.sw, 1));
-    g.setAttribute('aLit', new THREE.BufferAttribute(d.lit, 3));
+    g.setAttribute('aLit', new THREE.BufferAttribute(d.lit, 3, d.lit instanceof Uint8Array));
     d.shoots?.bind(g);
     return g;
   }

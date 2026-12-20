@@ -364,38 +364,53 @@ export function drawEscapeEnemies(g,c,camera,W,H,testBar=false){
   markEnemy(c,m,camera,W,H,m===g.escapeTarget)
  }
  const gun=g.gun
- const small=W<760||H<520
+ // Match the visible cockpit area used by drawMissionHUD. A dock can hide
+ // one LCD and move boost / engine telemetry onto a third row.
+ const safe=globalThis.__sfLab?.safeArea
+ const scale=W/(globalThis.innerWidth||W)
+ const left=(safe?.left||0)*scale,right=(safe?.right||0)*scale
+ const span=W-left-right
+ const small=span<760||H<520
  const edge=small?13:30
- const portrait=W<430&&H>420
- const extra=g.cockpit&&(W/H<1.3||g.boostLock)
- const sectorBottom=(portrait?66:small?24:39)+(extra?62:42)
+ const top=span<430&&H>420?66:small?24:39
+ const hiddenLCD=g.cockpit&&(W/H<1.3||max(left,right)>W*.18)
+ const sectorBottom=top+(hiddenLCD||g.cockpit&&g.boostLock?62:42)
  // F2 moves from top centre to the left below the sector gauge at 720px.
  const barBottom=testBar&&W<=720?115:0
  const alert=g.zoneWarning?.text||g.threat?.m||(g.scar&&g.time-g.lastStrike<.9)
- const row=max(sectorBottom,barBottom,alert&&W<1024?sectorBottom+36:0)
+ // Offscreen route markers need room for the arrow and its 25px caption
+ // offset. Stack both panels below them on phones, leave a central lane
+ // in landscape. Keep the optical axis and the touch controls unchanged.
+ const stack=span<610&&H>420
+ const alertY=small?top+(hiddenLCD?80:60):top+42
+ const markerY=min(H*.35,alert?alertY+35:top+73)
+ const row=max(sectorBottom,barBottom,alert&&span<1024?alertY+19:0,
+   stack?markerY+44:0)
  c.font='bold '+(small?12:13)+'px Pretendard, sans-serif'
  if(threat)footprint(c,g,threat,camera,W,H)
  const color=gun?'#'+gun.color.toString(16).padStart(6,'0'):ivory
- const width=min(264,W*.5-edge-5)
- const offset=g.cockpit&&g.damage?hull(c,g,edge,row,width,small):0
+ const lane=stack?5:min(118,span*.18)
+ const column=span*.5-edge-lane
+ const width=min(264,column)
+ const x0=left+edge
+ const offset=g.cockpit&&g.damage?hull(c,g,x0,row,width,small):0
  if(!g.surveyStarted){c.restore();return}
  if(gun){
   feedback(c,g,camera,W,H)
   const short=g.cockpit&&H*.62<row+offset+(width<196?135:90)
-  magazine(c,gun,edge,row+offset,width,color,short)
+  magazine(c,gun,x0,row+offset,width,color,short)
  }
  if(boss||threat){
   // Keep the centre clear when a navigation alarm uses the row below F2.
-  const center=W>=760&&(!testBar||W>=880&&!alert)
-  const w=center?252:min(228,W*.5-edge-5)
+  const center=span>=760&&(!testBar||span>=880&&!alert)
+  const w=center?252:min(228,column)
   // A folded Play Lab no longer reserves a side margin but its header
   // still sits directly below the flight toolbar. Use its existing top
   // offset without forcing a layout pass in the flight loop.
   const dock=!center&&globalThis.document?.getElementById('sf-lab')
-  const right=dock&&!dock.hidden&&!dock.classList.contains('left')
-  const inset=right?globalThis.__sfLab?.safeArea?.right||0:0
-  const below=right?(parseFloat(dock.style.getPropertyValue('--dock-top'))||67)+46:0
-  const x=center?(W-w)/2:max(edge,W-w-edge-inset)
+  const onRight=dock&&!dock.hidden&&!dock.classList.contains('left')
+  const below=onRight?(parseFloat(dock.style.getPropertyValue('--dock-top'))||67)+46:0
+  const x=center?left+(span-w)/2:W-w-edge-right
   const y=center?(testBar?55:7):max(row,below)
   encounter(c,g,camera,boss,threat,x,y,w)
  }

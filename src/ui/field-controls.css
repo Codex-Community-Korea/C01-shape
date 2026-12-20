@@ -40,6 +40,7 @@
 #fieldControls .fieldFire { color:#21190c; background:var(--k-amber); border-color:#ffdea0; font-size:15px }
 #fieldControls .fieldMenu,#fieldControls .fieldAux { color:#9eeefe }
 #fieldControls button:disabled { opacity:.45 }
+#fieldControls button:focus-visible { outline:2px solid white; outline-offset:2px }
 #fieldControls button.held,#fieldControls button:active,#fieldControls .held .knob {
   background:#d8faff; color:#081a23; border-color:white; box-shadow:0 0 8px #78e6ff99;
 }

@@ -677,12 +677,19 @@ export class UI {
     if(G.mode==='dead'){
       this.closeAll(false);this.hud(false);G.input.unlock();
       const secs=Math.floor(G.stats.playTime);
-      this.deathEl=h('div','death missionLost',`<div class="t">원정 종료</div>
-        <div class="s">${G.player.o2<=0?'산소 고갈':'슈트 파손'}　·　${G.rally?G.rally.objective().title:'CH '+(G.quests.ci+1)}　·　${Math.floor(secs/60)}분 ${secs%60}초</div>
-        <div class="s">${G.testMode?'테스트가 끝났습니다. 일반 원정 기록은 그대로 유지됩니다.':G.save.has()?'마지막 저장 기록에서 다시 도전할 수 있습니다.':'저장된 기록이 없습니다.'}</div>
-        <button class="btn gold big">${G.testMode?'이 지점에서 다시 테스트':'타이틀로 돌아가기'}</button>`);
-      this.deathEl.querySelector('button').onclick=()=>G.testMode ? G.testDeck.replay() : location.reload();
-      this.root.appendChild(this.deathEl);return;
+      const demo=G.testDeck?.demo;
+      this.deathEl=h('div','death missionLost',`<div id="lostTitle" class="t">${demo?'데모 종료':'원정 종료'}</div>
+        <div id="lostReason" class="s">${G.player.o2<=0?'산소 고갈':'슈트 파손'}　·　${G.rally?G.rally.objective().title:'CH '+(G.quests.ci+1)}　·　${Math.floor(secs/60)}분 ${secs%60}초</div>
+        <div id="lostSave" class="s">${demo?'데모는 저장되지 않습니다.':G.testMode?'테스트가 끝났습니다. 일반 원정 기록은 그대로 유지됩니다.':G.save.has()?'마지막 저장 기록에서 다시 도전할 수 있습니다.':'저장된 기록이 없습니다.'}</div>
+        <button class="btn gold big">${demo?'이 구간 다시 시작':G.testMode?'이 지점에서 다시 테스트':'타이틀로 돌아가기'}</button>`);
+      this.deathEl.setAttribute('role','dialog');
+      this.deathEl.setAttribute('aria-labelledby','lostTitle');
+      this.deathEl.setAttribute('aria-describedby','lostReason lostSave');
+      const retry=this.deathEl.querySelector('button');
+      retry.onclick=()=>G.testMode ? G.testDeck.replay() : location.reload();
+      this.root.appendChild(this.deathEl);
+      retry.focus();
+      return;
     }
     this.deathEl = h('div', 'death', `<div class="t">슈트 기능 정지</div><div class="s">${G.player.o2 <= 0 ? '산소가 바닥났습니다' : '치명상을 입었습니다'} — 거주 모듈에서 재가동합니다...</div>`);
     this.root.appendChild(this.deathEl);
@@ -1527,7 +1534,12 @@ export class UI {
       const name=section.getAttribute('aria-label');
       b.textContent=name==='수상 보드'?'보드':name==='화성 탈출'?'탈출':name;
       b.setAttribute('aria-label',name);
-      b.onclick=()=>select(i);
+      b.onclick=()=>{
+        select(i);
+        // The category row is outside the scroll pane. A tap should leave
+        // the instructions ready for arrow keys, Space and Page Down.
+        body.focus({preventScroll:true});
+      };
       nav.append(b);
       return b;
     });
@@ -1538,8 +1550,8 @@ export class UI {
       });
       body.scrollTop=0;
     }
-    // Keep the text pane focusable for native page scrolling. A category
-    // change leaves the reader in that pane unless a tab had focus.
+    // Keep reading in the text pane. From the header, move focus to the
+    // selected category so Enter cannot activate the old close button.
     panel.addEventListener('keydown',e=>{
       if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
       const step=({ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1})[e.code];
@@ -1548,14 +1560,14 @@ export class UI {
       if(e.repeat)return;
       const i=(sections.findIndex(s=>!s.hidden)+step+sections.length)%sections.length;
       select(i);
-      if(nav.contains(document.activeElement))buttons[i].focus({preventScroll:true});
+      if(!body.contains(document.activeElement))buttons[i].focus({preventScroll:true});
     });
     select(G.mode==='play'?(G.expedition?.riding?2:G.player?.boarding?3:1):0);
     this.open('help',panel);
   }
   // journey preview: what the planet becomes, from real in-game captures
   journeyStages() {
-    return [
+    const stages = [
       { img: 'journey/1.jpg', ch: 1, name: '불시착', desc: '추락선 주변에는 아직 산소가 남아 있다. 부서진 외판에서 고철을 꺼내고, 얼음과 붉은 흙을 모은다.' },
       { img: 'journey/2.jpg', ch: 1, name: '첫 거주지', desc: '얼음을 녹인 물로 벽돌을 빚어 거주 모듈을 세운다. 문 앞에서 산소를 채우면 더 멀리 갈 수 있다.' },
       { img: 'journey/3.jpg', ch: 2, name: '생존 기지', desc: '태양광 패널에 아침 햇빛이 닿으면 지하수를 뽑아 산소와 연료를 만든다.' },
@@ -1563,20 +1575,26 @@ export class UI {
       { img: 'journey/5.jpg', ch: 4, name: '정착지', desc: '안테나에 지구의 응답이 잡혔다. 주거 돔과 착륙장을 갖추면 첫 이주민이 도착한다.' },
       { img: 'journey/6.jpg', ch: 5, name: '탈출', desc: '협곡에서 얻은 티타늄으로 선체를 보강한다. 연료를 채우고 마지막 공세를 막아 내면 이륙할 수 있다.' },
     ];
+    // The picker-only settlement is not the next objective of the main story.
+    if (G.quests?.chapter === blueMars) stages.push({
+      img: 'journey/blue-mars.jpg', ch: CHAPTERS.length + 1, name: blueMars.name,
+      desc: '분화구에 물이 차올라 호수가 되었다. 기후 코어를 가동하고 호숫가에 도로를 깐다. 수상 보드로 물을 건널 수 있다.'
+    });
+    return stages;
   }
-  journeyReached() {
+  journeyReached(stages = this.journeyStages()) {
     if (G.mode === 'title' || G.rally || !G.quests || G.quests.ci < 0) return -1;
     // Chapter one has two pictures. All subsequent chapters start one tile later.
-    if (G.quests.ci > 0) return Math.min(5, G.quests.ci + 1);
+    if (G.quests.ci > 0) return Math.min(stages.length - 1, G.quests.ci + 1);
     return G.buildings?.count('hab') ? 1 : 0;
   }
   openJourney(sel) {
-    const S = this.journeyStages(), R = this.journeyReached();
+    const S = this.journeyStages(), R = this.journeyReached(S);
     let cur = clamp(sel ?? Math.max(R, 0), 0, S.length - 1);
     const b = h('div', 'journey');
     const view = h('div', 'jview'); const strip = h('div', 'jstrip'); b.appendChild(view); b.appendChild(strip);
     const status = (i) => R < 0 ? '' : i < R ? '완료' : i === R ? '지금 여기' : i === R + 1 ? '다음 목표' : '앞으로';
-    const draw = () => {
+    const draw = (showPhoto = false) => {
       const s = S[cur]; const st = status(cur);
       const nav = view.contains(document.activeElement) && (document.activeElement.matches('.l') ? '.l' : '.r');
       const thumbnail = strip.contains(document.activeElement);
@@ -1587,7 +1605,6 @@ export class UI {
         <button class="jnav l" aria-label="이전 사진" ${cur === 0 ? 'disabled' : ''}>‹</button><button class="jnav r" aria-label="다음 사진" ${cur === S.length - 1 ? 'disabled' : ''}>›</button>`;
       view.querySelector('.jnav.l').onclick = () => { if (cur > 0) { cur--; draw(); G.audio.play('ui_click'); } };
       view.querySelector('.jnav.r').onclick = () => { if (cur < S.length - 1) { cur++; draw(); G.audio.play('ui_click'); } };
-      if (nav) (view.querySelector('.jnav'+nav+':enabled') || view.querySelector('.jnav:enabled'))?.focus({preventScroll:true});
       strip.innerHTML = '';
       S.forEach((t, i) => {
         const st2 = status(i);
@@ -1595,10 +1612,23 @@ export class UI {
         c.type = 'button';
         c.setAttribute('aria-pressed', String(i === cur));
         c.innerHTML = `<img src="${t.img}" alt=""><div><b>${i + 1}</b> ${t.name}</div>`;
-        c.onclick = () => { cur = i; draw(); G.audio.play('ui_click'); };
+        c.onclick = e => { cur = i; draw(e.detail > 0 && b.closest('.pb').scrollTop > 0); G.audio.play('ui_click'); };
         strip.appendChild(c);
       });
-      if (thumbnail) strip.querySelector('.on').focus({preventScroll:true});
+      if (showPhoto) {
+        // A tapped thumbnail can be an entire screen below the picture.
+        const body = b.closest('.pb');
+        if (!body.hasAttribute('tabindex')) body.tabIndex = -1;
+        body.focus({preventScroll:true});
+        body.scrollTop = 0;
+      } else {
+        const target = thumbnail ? strip.querySelector('.on') :
+          nav && (view.querySelector('.jnav'+nav+':enabled') || view.querySelector('.jnav:enabled'));
+        if (target) {
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'nearest', inline:'nearest'});
+        }
+      }
     };
     draw();
     if (R >= 0 && G.progress) { const lad = h('div'); lad.innerHTML = G.progress.ladderHTML(); b.appendChild(lad.firstElementChild); }

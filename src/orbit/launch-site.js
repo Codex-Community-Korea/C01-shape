@@ -55,13 +55,22 @@ const soils={
 function ground(G,wreck,terrain,site,own,solid,lights){
  const {world}=G,bed=washHeights(terrain)
  const stride=G.renderTier==='low'?2:1,n=2*radius/stride+1
- const points=[],colors=[],uv=[],indices=[],height=new Float32Array(bed.length)
+ // Write directly into the final buffers. Even the full grid is only 129² vertices.
+ const points=new T.BufferAttribute(new Float32Array(n*n*3),3)
+ const colors=new T.BufferAttribute(new Float32Array(n*n*3),3)
+ const uv=new T.BufferAttribute(new Float32Array(n*n*2),2)
+ const indices=new Uint16Array((n-1)*(n-1)*6)
+ let j=0,k=0
  const tint=new T.Color(),sand=new T.Color(0xe6a06e)
  const tex=terrain?.material?.map
  for(let z=-radius;z<=radius;z++){
   const track=line(1,-z)
   for(let x=-radius;x<=radius;x++){
-   const i=index(x,z),r=hypot(x,z)
+   const vertex=(z+radius)%stride===0&&(x+radius)%stride===0
+   const r=hypot(x,z),decorate=r<51&&r>4.6
+   // Off-grid columns can still carry individual blocks and lights.
+   if(!vertex&&!decorate)continue
+   const i=index(x,z)
    const gx=Math.floor(wreck.cx+z),gz=Math.floor(wreck.cz-x)
    let y=world.surface?.(gx,gz)??world.groundY(gx,gz)
    let block=world.get(gx,y,gz)
@@ -71,7 +80,7 @@ function ground(G,wreck,terrain,site,own,solid,lights){
     const rooftop=block===B.GRASS&&masonry[world.get(gx,y-1,gz)]
     const paint=rooftop?soils[B.GRASS]:masonry[block]
     if(!paint&&block!==B.BARRIER&&block!==B.SCRAP&&world.isSolidId(block))break
-    if(r<51&&paint&&r>4.6){
+    if(decorate&&paint){
      const leaf=block===B.LEAVES||block===B.LEAVES2
      const lit=block===B.LAMP||block===B.CRYSTAL_LAMP
      const box=lit?lights:solid
@@ -80,14 +89,12 @@ function ground(G,wreck,terrain,site,own,solid,lights){
     }
     block=world.get(gx,--y,gz)
    }
+   if(!vertex)continue
    const edge=smoothstep(r,49,63)
    const delta=y+1-wreck.y
    const relief=max(bed[i]+.38,rise+delta*smoothstep(r,5,8))
-   const h=height[i]=lerp(relief,bed[i]-.36,edge)
-   if((z+radius)%stride||(x+radius)%stride)continue
-   const j=points.length/3
-   points.push(x,h,z)
-   uv.push((x-track.x)/62,-z/62)
+   points.setXYZ(j,x,lerp(relief,bed[i]-.36,edge),z)
+   uv.setXY(j,(x-track.x)/62,-z/62)
    tint.setHex(soils[block]??0xc66c45)
    // The surface rover's southbound access lane and its paired tyre ruts.
    if(x<-6&&abs(z)<3.4&&abs(delta)<1.5){
@@ -95,15 +102,19 @@ function ground(G,wreck,terrain,site,own,solid,lights){
     if(abs(abs(z)-1)<.45)tint.multiplyScalar(.63)
    }
    tint.lerp(sand,edge).multiplyScalar((tex?1.77:1)*(.86+.21*hash2(gx,gz,387)))
-   colors.push(tint.r,tint.g,tint.b)
-   if(x>-radius&&z>-radius)indices.push(j-n-1,j-1,j-n,j-n,j-1,j)
+   colors.setXYZ(j,tint.r,tint.g,tint.b)
+   if(x>-radius&&z>-radius){
+    indices[k++]=j-n-1;indices[k++]=j-1;indices[k++]=j-n
+    indices[k++]=j-n;indices[k++]=j-1;indices[k++]=j
+   }
+   j++
   }
  }
  const geo=own(new T.BufferGeometry())
- geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
- geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
- geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- geo.setIndex(indices)
+ geo.setAttribute('position',points)
+ geo.setAttribute('color',colors)
+ geo.setAttribute('uv',uv)
+ geo.setIndex(new T.BufferAttribute(indices,1))
  geo.computeVertexNormals()
  const mat=own(new T.MeshStandardMaterial({map:tex??null,vertexColors:true,roughness:.96,
    emissive:0x210c07,normalMap:terrain?.material?.normalMap??null}))
@@ -114,8 +125,9 @@ function ground(G,wreck,terrain,site,own,solid,lights){
   if(y!=null)return y-wreck.y+max(0,bed[index(x,z)]+.38)
   const a=Math.floor(x/stride)*stride,b=Math.floor(z/stride)*stride
   const u=(x-a)/stride,v=(z-b)/stride
-  return lerp(lerp(height[index(a,b)],height[index(a+stride,b)],u),
-    lerp(height[index(a,b+stride)],height[index(a+stride,b+stride)],u),v)
+  const i=((b+radius)*n+a+radius)/stride
+  return lerp(lerp(points.getY(i),points.getY(i+1),u),
+    lerp(points.getY(i+n),points.getY(i+n+1),u),v)
  }
 }
 

@@ -22,7 +22,8 @@ export function createMission({pilot,intercept},options={},emit=()=>{}){
   const {tuning={assist:2.6}}=options
   const g={mode:'ready',chapter:0,clock:0,t:0,elapsed:0,points:0,mult:1,hp:health,kills:0,
     weapon:0,energy:100,upgrade:false,retries:0,flux:35,grazes:0,
-    selectable:options.selectable,shipName:pilot.ships[index].name,ground:options.ground,landing:options.landing}
+    ground:options.ground,landing:options.landing,
+    selectable:options.selectable,shipName:pilot.ships[index].name}
   function resetGear(){
     g.stock={...inventory}
     g.barrier=barrier

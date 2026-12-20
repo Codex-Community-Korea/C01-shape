@@ -152,7 +152,7 @@ export function createExpedition(ground,notify){
   function commands(board,e,input,plots,heading=board.pilot.heading){
     const p=board.pilot
     if(input.pressed.has('KeyY')){
-      if(SIZE===1536&&survey.state.full)notify('탐사로 저장 한도 도달 · 지형 측량은 계속됩니다.')
+      if(survey.state.full)notify('경로 기록 한도 · 지도에서 기록 공간 확보 · 지형 측량은 계속됩니다.')
       else notify(survey.toggle()?'탐사 경로 기록 시작':'탐사 경로 기록 정지')
     }
     if(SIZE===1536&&input.pressed.has('KeyU')){

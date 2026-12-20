@@ -38,9 +38,8 @@
 #pursuitHud [data-chase="go"],#pursuitHud [data-chase="align"]{background:#0b505bd9;border-color:#8af6edcc}
 #pursuitHud [data-chase="challenge"]{grid-column:1/-1;background:var(--orange);color:var(--ink);border:0}
 #pursuitHud.is-chasing [data-chase="challenge"]{display:none}
-#pursuitHud:not(.is-learning,.is-chasing) [data-pu="align"]{display:none}
-#pursuitHud:not(.is-learning,.is-chasing) [data-chase="align"]{display:none}
-#pursuitHud:not(.is-learning,.is-chasing) [data-chase="boost"]{grid-column:1/-1}
+#pursuitHud:not(.is-learning,.is-drill,.is-chasing) :is([data-pu="align"],[data-chase="align"]){display:none}
+#pursuitHud:not(.is-learning,.is-drill,.is-chasing) [data-chase="boost"]{grid-column:1/-1}
 #pursuitHud button.down{background:var(--aqua);color:var(--ink);border-color:var(--aqua)}
 .touch .pu-guide{bottom:calc(var(--bottom) + 2 * var(--btn) + 18px)}
 @media(max-width:800px),(max-height:475px){
@@ -134,4 +133,14 @@
 @media(max-width:590px) and (orientation:portrait){
  .touch #pursuitHud.is-learning .pu-objective{top:calc(var(--top) + 100px)}
  #pursuitHud.is-learning .pu-flight{font-size:11px}
+}
+.pu-missions{display:grid;grid-template-columns:1fr 1fr .85fr;gap:5px;margin-top:8px}
+#pursuitHud .pu-missions button{min-height:42px;font-size:clamp(11px,1.4vmin,14px);border-color:#91f6ff58;line-height:1.25;background:#113250bd}
+#pursuitHud .pu-missions button:is(:hover,:focus-visible,:active){background:var(--aqua);color:#061624}
+#pursuitHud .pu-missions kbd{display:block;border:none;background:none;font-size:11px}
+.touch #pursuitHud .pu-missions kbd{display:none}
+@media(max-height:470px){
+ #pursuitHud .pu-missions{margin-top:5px;gap:3px}
+ #pursuitHud .pu-missions button{min-height:35px;font-size:10px}
+ #pursuitHud .pu-objective:has(.pu-missions:not([hidden])) .pu-rule{display:none}
 }

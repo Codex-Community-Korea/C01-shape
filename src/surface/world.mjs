@@ -854,5 +854,10 @@ export function createWorld({radio,tune,open,canvas}){
     radio.play(result.ok?'build':'error')
     return result
   }
-  return {scene,camera,endPractice:groundDetail.endPractice,defense,startDefense,stopDefense,debug,director,startCamera,stopCamera,liftoff,endLiftoff:launch.reset,checkpoint,restore,stamp,trip,suit,point,service,route,get onFoot(){return !defense.active&&boarding.phase==='walking'&&!trip.riding},clearInput,chart:showChart,base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>defense.active?{thrust:0,speed:0,mining:false}:({thrust:trip.riding?Math.abs(trip.speed)/25:suit.state.thrusting?.3:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
+  // Share the measured terrain. Sortie creates its own scene and owns no ground inventory.
+  function sortieSite(){
+    const {x,z}=boarding.ship
+    return {ground,landing:{x,z}}
+  }
+  return {scene,camera,sortieSite,endPractice:groundDetail.endPractice,defense,startDefense,stopDefense,debug,director,startCamera,stopCamera,liftoff,endLiftoff:launch.reset,checkpoint,restore,stamp,trip,suit,point,service,route,get onFoot(){return !defense.active&&boarding.phase==='walking'&&!trip.riding},clearInput,chart:showChart,base,buildAction,recover,reset,descent,land,step,render,snapshot,work,nearShip,audio:()=>defense.active?{thrust:0,speed:0,mining:false}:({thrust:trip.riding?Math.abs(trip.speed)/25:suit.state.thrusting?.3:0,speed:trip.riding?0:boarding.pilot.speed,mining:!!work.job})}
 }

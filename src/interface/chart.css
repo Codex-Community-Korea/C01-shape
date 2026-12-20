@@ -161,6 +161,8 @@
 }
 
 /* Expanded planet only. */
+.chart-field #chart.atlas{border:0;outline:1px solid #85b0cd55;outline-offset:-1px}
+.chart-field:has(.atlas) .chart-tag[data-route]{touch-action:none}
 .atlas-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;grid-column:1/-1;margin-bottom:8px}
 .atlas-controls{display:flex;align-items:center;gap:3px;color:#c7e1f3;font-size:13px;white-space:nowrap}
 .atlas-controls button{font-weight:700;background:#294157;padding:0 10px;min-height:34px;min-width:34px;outline-offset:-2px}

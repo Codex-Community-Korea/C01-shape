@@ -1,4 +1,5 @@
 import {button,dialog,el} from './ui.mjs'
+import {prices} from '../race/fleet-account.mjs'
 import {ships} from '../pilot/flight.mjs'
 import {createRace} from '../race/race.mjs'
 import {tracks,createTrack} from '../race/tracks.mjs'
@@ -111,6 +112,22 @@ function bindRoutes(sheet,id,distance,startGate,showList){
   })
 }
 
+function fleetPanel(fleet,index,track,distance,startGate){
+  if(!fleet)return ''
+  const owned=fleet.owned.includes(index),selected=fleet.pick===index
+  const number=n=>n.toLocaleString('ko-KR')
+  const route=tracks.findIndex(t=>t.id===track)
+  const best=fleet.best[route+':'+index]
+  const label=fleet.status==='corrupt'?'기록 보호 중 · 체험 가능':fleet.status==='memory'?'임시 훈련 계정':'훈련 계정'
+  const price=prices[index]
+  const action=selected?'기본 기체':owned?'기본 기체로 지정':
+    fleet.cash<price?'잔액 부족 · 체험 가능':number(price)+' CR 구매 · 기본 지정'
+  const timing=distance===5160&&!startGate&&best?' · 항로 최단 '+best.toFixed(3)+'초':''
+  return `<div class="academy-fleet"><span>${label}　<b>${number(fleet.cash)} CR</b>
+    <small>보유 ${fleet.owned.length} / 6 · ${owned?'보유 기체':'무료 체험'}${timing}</small></span>
+    <button type="button" data-act="${owned?'fleet-default':'fleet-buy'}" ${selected||fleet.status==='corrupt'||!owned&&price>fleet.cash?'disabled':''}>${action}</button></div>`
+}
+
 export function hangar(index=0,modules={},practice=false,startGate=0,options={}){
   const {ship:active,gates,limit,distance}=createRace({
     index,modules,practice,escape:!practice,startGate:practice?startGate:0,
@@ -126,7 +143,7 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
   const log=info?.wins?'완주 '+info.wins+'회 · 최단 '+info.fastest.toFixed(3)+'초 · 최고 '+info.score+'점':
     info?.attempts?'도전 '+info.attempts+'회 · 최다 '+info.furthest+'개 통과':'첫 완주에 도전하세요'
   const route=practice
-    ? `게이트 ${gates.length}개 · 제한 시간 ${limit}초<span>이번 세션 · ${log}</span>`
+    ? `통과할 게이트 ${gates.length-startGate}개 · 제한 시간 ${limit}초<span>이번 세션 · ${log}</span>`
     : `${distance.toLocaleString('ko-KR')} m · 표식 ${gates.length}개 · 시간 제한 없음<span>중심 통과 +100 PT</span>`
   const training=practice?`<div class="training">
     ${trainingRoute(options.track,distance,startGate)}
@@ -146,31 +163,59 @@ export function hangar(index=0,modules={},practice=false,startGate=0,options={})
     <div class="route">${route}</div>
     ${training}
     <div class="bays">${cards}</div>
+    ${practice?fleetPanel(options.fleet,index,options.track,distance,startGate):''}
     <div class="specs">${stats.map(([label,value])=>`<span>${label}<b>${value}</b></span>`).join('')}</div>
     <div class="flight-keys">${hints.filter(Boolean).map(t=>'<span>'+t+'</span>').join('')}</div>
   </div>`
   const sheet=el('sheet'), previous=sheet.querySelector('.hangar')
   const scroll=previous?.scrollTop??0, focus=previous?.dataset.refocus
   // Collapsing the list on a gate or distance change moves a ship under the user's finger.
-  const showList=focus!=='.track-toggle'&&previous?.querySelector('#routeList:not([hidden])')
+  const openRoutes=practice&&options.showRoutes
+  const showList=openRoutes||(focus!=='.track-toggle'&&previous?.querySelector('#routeList:not([hidden])'))
   dialog(practice?'SIMULATOR　 /　 TRAINING':'MARS　 →　 EARTH',practice?'비행 연습':'귀환 준비',body,
     button('launch',practice?'레이스 시작':'출격',ships[index].name,'primary')+
     (practice?button('lessons','조종 교습','60초 실습')+button('freeflight','자유비행'):'')+
     button('sortie','화성 돌파전')+button('close','취소','Esc'),true)
   if(practice)bindRoutes(sheet,options.track??tracks[0].id,distance,startGate,showList)
   const panel=sheet.querySelector('.hangar')
+  if(practice){
+    // Compact layouts hide the craft name in the fixed Launch action. Keep
+    // the current choice visible and reachable past the long route list.
+    const title=sheet.querySelector('#modalTitle')
+    const header=document.createElement('div')
+    header.className='bay-heading'
+    const jump=document.createElement('button')
+    jump.className='bay-choice'
+    jump.type='button'
+    jump.textContent='기체 '+(index+1)+'/'+ships.length+' · '+ships[index].name
+    jump.setAttribute('aria-label','선택 기체 '+ships[index].name+' · 기체 목록과 훈련 계정 보기')
+    jump.addEventListener('click',()=>{
+      const choice=panel.querySelector('.bay[aria-pressed=true]')
+      choice.focus({preventScroll:true})
+      panel.querySelector('.bays').scrollIntoView({block:'start'})
+      choice.scrollIntoView({block:'nearest'})
+    })
+    title.before(header)
+    header.append(title,jump)
+  }
   // The host rebuilds the dialog on every adjustment. Remember the control
   // before the click bubbles up so a second Enter does not accidentally launch.
   panel.addEventListener('click',e=>{
     const control=e.target.closest('button[data-act]')
     if(!control||(control.matches('.bay')&&e.detail))return
+    if(control.dataset.act.startsWith('fleet-')){
+      // The purchase button becomes disabled. Keep repeated Enter off Launch.
+      panel.dataset.refocus='.bay[aria-pressed=true]'
+      return
+    }
     if(control.closest('#routeList')){
       panel.dataset.refocus='.track-toggle'
       panel.scrollTop=0
     }else panel.dataset.refocus='[data-act="'+control.dataset.act+'"]'
   })
   panel.scrollTop=scroll
-  const target=(focus&&panel.querySelector(focus))||sheet.querySelector('[data-act="launch"]')
+  const target=(openRoutes&&panel.querySelector('#routeList [aria-pressed=true]'))||
+    (focus&&panel.querySelector(focus))||sheet.querySelector('[data-act="launch"]')
   target.focus({preventScroll:true})
-  if(focus)target.scrollIntoView({block:'nearest',inline:'nearest'})
+  if(focus||openRoutes)target.scrollIntoView({block:'nearest',inline:'nearest'})
 }

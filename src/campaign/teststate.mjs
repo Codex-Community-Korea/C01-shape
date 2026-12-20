@@ -66,9 +66,11 @@ export function testUrl(config,base=defaultURL()){
   const url=address(base),test=options(config)
   if(!url||!test)return null
   // A shared checkpoint is self-contained. Omit credentials and unrelated launch parameters.
+  const planet=url.searchParams.get('planet')
   url.username=url.password=url.search=url.hash=''
   const q=url.searchParams
   q.set('test',test.id)
+  if(planet==='1536'||planet==='288')q.set('planet',planet)
   q.set('ship',String(test.ship))
   q.set('resources',test.resources?'1':'0')
   if(test.terra)q.set('terra',String(test.terra))

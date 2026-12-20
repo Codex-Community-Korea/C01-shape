@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Articulated parts are baked once per joint. The two roots remain in world-space
 // control of the campaign, including terrain contact and the drone's hover path.
@@ -42,9 +43,16 @@ export function createCrew() {
     else for(let j=0;j<p.count;j++)i.push(start+j)
     geom.dispose()
   }
-  // A filleted housing with shared normals along each bevel.
+  // All housings share bevel topology. Welding the unit box before sizing
+  // keeps the same face order and custom normals, with no unused UV seams.
+  const unit=new T.BoxGeometry(1,1,1,3,3,3)
+  unit.deleteAttribute('uv')
+  unit.deleteAttribute('normal')
+  const housing=mergeVertices(unit)
+  unit.dispose()
+  housing.setAttribute('normal',housing.attributes.position.clone())
   function casework(parent,color,x,y,z,w,h,d,r=.012,mat=steel,rx=0,ry=0,rz=0) {
-    const g=new T.BoxGeometry(1,1,1,3,3,3)
+    const g=housing.clone()
     const {position:p,normal:n}=g.attributes
     const dir=new T.Vector3()
     r=Math.min(r,w*.49,h*.49,d*.49)
@@ -187,6 +195,7 @@ export function createCrew() {
   casework(drone,red,0,.019,.194,.179,.085,.032)
   casework(drone,mint,0,.019,.211,.082,.016,.008,.003,lit)
 
+  housing.dispose()
   for(const [parent,groups] of batches) for(const [mat,{v,n,c,i}] of groups) {
     const g=new T.BufferGeometry()
     for(const [key,a] of [['position',v],['normal',n],['color',c]])g.setAttribute(key,new T.Float32BufferAttribute(a,3))
@@ -194,6 +203,8 @@ export function createCrew() {
     g.computeBoundingSphere()
     resources.push(g)
     const mesh=new T.Mesh(g,mat)
+    // The joint animates, the baked local transform is always identity.
+    mesh.matrixAutoUpdate=false
     mesh.castShadow=mesh.receiveShadow=mat!==lit
     parent.add(mesh)
   }

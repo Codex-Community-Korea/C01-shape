@@ -95,8 +95,9 @@ export function createSurvey(ground, saved) {
     if(state.full)state.recording=false
   }
 
-  if(restore){
-    if(Array.isArray(saved.trail))for(const raw of saved.trail.slice(0,surveyPointLimit)){
+  function restoreTrail(points){
+    interrupt()
+    for(const raw of points){
       const q=position(raw)
       if(!q){interrupt();continue}
       const air=raw.air===true||raw.grounded===false
@@ -104,6 +105,10 @@ export function createSurvey(ground, saved) {
       append(q,raw.rover===true,air,true)
     }
     interrupt()
+  }
+
+  if(restore){
+    if(Array.isArray(saved.trail))restoreTrail(saved.trail.slice(0,surveyPointLimit))
     if(Number.isSafeInteger(saved.serial)&&saved.serial>=0&&saved.serial<1e9)serial=saved.serial
     if(Array.isArray(saved.posts))for(const raw of saved.posts.slice(0,postLimit)){
       const q=position(raw)
@@ -131,13 +136,11 @@ export function createSurvey(ground, saved) {
   // supply posts and the newest path, with no line across the removed section.
   function trimAndRecord(){
     if(!state.full)return false
-    trail.splice(0,surveyTrimCount)
-    trail[0].start=true
-    meters=0
-    for(let i=1;i<trail.length;i++){
-      if(!trail[i].start)meters+=distance(trail[i-1],trail[i])
-    }
-    split=true
+    // Replay the remaining fixes using the same ground-to-ground distances
+    // as loading. A frontier jump may have lost its takeoff point at the cut.
+    const kept=trail.slice(surveyTrimCount)
+    trail.length=meters=0
+    restoreTrail(kept)
     state.recording=true
     return true
   }

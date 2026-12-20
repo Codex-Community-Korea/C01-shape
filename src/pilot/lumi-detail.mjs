@@ -114,14 +114,19 @@ export function addLumiDetail(crew) {
     parent.add(m)
     return m
   }
-  fit(head,'Ceramic housing',housing(),paint,0,0,0)
-  fit(head,'Visor',face(.405,.29,.131,.064),glass,0,.008,-.183)
+  function fixed(...args) {
+    const mesh=fit(...args)
+    mesh.updateMatrix()
+    mesh.matrixAutoUpdate=false
+  }
+  fixed(head,'Ceramic housing',housing(),paint,0,0,0)
+  fixed(head,'Visor',face(.405,.29,.131,.064),glass,0,.008,-.183)
   const mast = fit(head,'Receiver',assembly([
     [barrel(.009,.014,.103),alloy,0,.051,0],
     [barrel(.018,.016,.027),porcelain,0,.104,0],
     [new T.CapsuleGeometry(.018,.035,3,10).rotateZ(.64),tangerine,-.009,.132,0]
   ]),paint,.079,.224,.028)
-  fit(mast,'Beacon',new T.SphereGeometry(.017,12,8),signal,-.029,.157,0)
+  fixed(mast,'Beacon',new T.SphereGeometry(.017,12,8),signal,-.029,.157,0)
   const voice = fit(head,'Voice',new T.CapsuleGeometry(.006,.034,3,8).rotateZ(Math.PI/2),signal,0,-.058,-.251)
   const pod = stabilizer()
   const jet = new T.ConeGeometry(.042,.073,16).rotateX(Math.PI).translate(0,-.0365,0)

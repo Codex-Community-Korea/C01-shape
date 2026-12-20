@@ -44,6 +44,33 @@ function gridIndices(step){
   return new T.Uint16BufferAttribute(tris,1)
 }
 
+// Match the triangles in gridIndices, including the fans stitched to
+// neighbouring tiles. Use the world lattice so both sides of a seam agree.
+function support(height,x,z,step){
+  const i=step*Math.floor(x/step),j=step*Math.floor(z/step)
+  const tx=align(x),tz=align(z)
+  if(i>tx&&j>tz&&i+step<tx+width&&j+step<tz+width){
+    const u=(x-i)/step,v=(z-j)/step
+    const b=height(i+step,j),c=height(i,j+step)
+    return u+v<=1?(1-u-v)*height(i,j)+u*b+v*c
+      :(u+v-1)*height(i+step,j+step)+(1-v)*b+(1-u)*c
+  }
+  const h=step/2,cx=i+h,cz=j+h,dx=x-cx,dz=z-cz
+  const f=Math.max(Math.abs(dx),Math.abs(dz))/h
+  if(!f)return height(cx,cz)
+  // Extend the ray from the fan centre to its boundary segment.
+  const side=Math.abs(dx)>Math.abs(dz)
+  const edge=side?(dx>0?i+step:i):(dz>0?j+step:j)
+  const origin=side?tx:tz
+  const stride=edge===origin||edge===origin+width?1:step
+  const at=Math.min(step,Math.max(0,h+(side?dz:dx)/f))
+  const start=Math.min(step-stride,stride*Math.floor(at/stride))
+  const w=(at-start)/stride
+  const a=side?height(edge,j+start):height(i+start,edge)
+  const b=side?height(edge,j+start+stride):height(i+start+stride,edge)
+  return (1-f)*height(cx,cz)+f*((1-w)*a+w*b)
+}
+
 export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.MeshStandardMaterial({flatShading:true})){
   const span=ground.size
   const coord=x=>x-span*Math.floor(x/span)
@@ -56,7 +83,25 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
   const normal=new T.Vector3(),up=new T.Vector3(0,1,0)
   const projection=new T.Matrix4(), previous=new T.Matrix4(), view=new T.Frustum()
   const medium=gridIndices(2),coarse=gridIndices(4)
-  let previousX,previousZ,lastLow,wasWide=false,lastRevision=0
+  let previousX,previousZ,lastLow,wasWide=false,lastRevision=0,layout=0
+  // A rock keeps its original burial depth when a tile changes level.
+  // Never feed the display offset back into collision or survey heights.
+  function offset(x,z){
+    const step=active.get(coord(align(x))+span*coord(align(z)))?.userData.step
+    return step>1?support(ground.height,x,z,step)-ground.height(x,z):0
+  }
+  function settle(mesh){
+    const rocks=mesh.children[0],data=rocks.userData
+    if(!rocks.visible||data.step===mesh.userData.step&&!data.spill)return
+    data.step=mesh.userData.step
+    const m=rocks.instanceMatrix.array
+    for(let i=0;i<rocks.count;i++){
+      const k=16*i+12
+      m[k+1]=data.base[i]+offset(m[k],m[k+2])
+    }
+    rocks.instanceMatrix.needsUpdate=true
+    rocks.computeBoundingSphere()
+  }
   function allocate(){
     const plane=new T.PlaneGeometry(width,width,width,width)
     plane.userData.full=plane.index
@@ -66,6 +111,7 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
     mesh.name='field-tile'
     mesh.receiveShadow=true
     const rocks=new T.InstancedMesh(rubbleGeo,rubbleMat,384)
+    rocks.userData.base=new Float32Array(rocks.instanceMatrix.count)
     rocks.receiveShadow=true
     mesh.add(rocks)
     root.add(mesh)
@@ -104,6 +150,8 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
     geo.computeBoundingSphere()
     const rocks=mesh.children[0]
     rocks.count=0
+    rocks.userData.spill=false
+    rocks.userData.step=1
     if(!home(x0,z0)){
       const poses=[]
       const rng=random(ground.seed+x0+span*z0)
@@ -120,6 +168,8 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
         matrix.quaternion.setFromUnitVectors(up,normal.set(-sx,1,-sz).normalize())
         matrix.rotateY(yaw)
         matrix.updateMatrix()
+        rocks.userData.base[rocks.count]=y
+        if(align(matrix.position.x)!==x0||align(matrix.position.z)!==z0)rocks.userData.spill=true
         rocks.setColorAt(rocks.count,shade.set(tint))
         rocks.setMatrixAt(rocks.count++,matrix.matrix)
       }
@@ -139,6 +189,8 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
     const revision=ground.excavation?.revision??0
     const changed=revision!==lastRevision
     if(!changed&&a===previousX&&b===previousZ&&low===lastLow&&wide===wasWide&&(!wide||projection.equals(previous)))return
+    const moved=changed||a!==previousX||b!==previousZ||low!==lastLow||wide!==wasWide
+    if(moved)layout++
     wasWide=wide
     lastRevision=revision
     lastLow=low
@@ -167,6 +219,7 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
       // Crossing 1536 -> 0 moves the wrapped copies, not their vertices.
       let mesh=active.get(key)
       if(!mesh){
+        if(!moved&&home(coord(left),coord(top)))layout++
         mesh=pool.pop()??allocate()
         populate(mesh,left,top)
         active.set(key,mesh)
@@ -174,12 +227,15 @@ export function createSurfaceTiles(root,ground,material,geology,rubbleMat=new T.
         populate(mesh,left,top)
       }else mesh.position.set(left-coord(left),0,top-coord(top))
       const geo=mesh.geometry
-      geo.setIndex(d<(low?36:65)?geo.userData.full:d<(low?78:112)?medium:coarse)
+      const step=mesh.userData.step=d<(low?36:65)?1:d<(low?78:112)?2:4
+      geo.setIndex(step===1?geo.userData.full:step===2?medium:coarse)
       const rocks=mesh.children[0]
       mesh.castShadow=!low&&d<65
       rocks.castShadow=mesh.castShadow
       rocks.visible=rocks.count>0&&d<(low?50:88)
     }
+    // Finish all neighbouring resolutions before seating edge fragments.
+    if(moved)for(const mesh of active.values())settle(mesh)
   }
-  return {update}
+  return {update,offset,get layout(){return layout}}
 }

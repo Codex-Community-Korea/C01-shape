@@ -14,6 +14,7 @@ export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,dire
   const uniform=addSuitDetail(crew)
   const lumi=addLumiDetail(crew)
   const grip=addDrillGrip(crew)
+  const lumiFrame={}
   let impact,escort,radio,combat,disposed=false,launching=false
   const blocked=()=>launching||!!director?.active||!!restricted?.()
 
@@ -56,11 +57,15 @@ export function createGroundDetail({scene,camera,crew,ground,work,suit,trip,dire
     escort?.update(time)
     radio?.update(time,low)
     combat?.update(time,low)
-    if(!disposed&&crew.lumi.visible)lumi.update(time,low,{
-      mining:!!work.job,repairing:!!work.job?.repairing,
-      alert:suit.state.oxygen<suitWarning || suit.state.health<suitWarning,
-      ...crew.lumi.userData.lumiRadio
-    })
+    if(!disposed&&crew.lumi.visible){
+      const voice=crew.lumi.userData.lumiRadio
+      lumiFrame.mining=!!work.job
+      lumiFrame.repairing=!!work.job?.repairing
+      lumiFrame.alert=voice?.alert??(suit.state.oxygen<suitWarning || suit.state.health<suitWarning)
+      lumiFrame.talking=voice?.talking
+      lumiFrame.blink=voice?.blink
+      lumi.update(time,low,lumiFrame)
+    }
   }
   function dispose(){
     if(disposed)return

@@ -34,6 +34,7 @@ export function addDrillGrip(crew) {
     for (const g of batch) g.dispose()
     batch.length = 0
     mesh.name = name
+    mesh.matrixAutoUpdate = false
     parent.add(mesh)
     parts.push(mesh)
     return mesh
@@ -73,6 +74,7 @@ export function addDrillGrip(crew) {
     for (let i=-2;i<=2;i++) collar(iron,s*span+i*.02,0,0,.029,.006,true)
   }
   const bar = fit(drill,'Telescoping support bar')
+  bar.matrixAutoUpdate = true // Only the sliding bar changes scale.
 
   // Opposing hard-metal flutes share the native spindle's spin and stroke.
   for (let j=0;j<2;j++) {

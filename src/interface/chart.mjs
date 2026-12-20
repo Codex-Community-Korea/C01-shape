@@ -15,6 +15,7 @@ const colors={canyon:'#dbabff',ice:'#91dcff',meteor:'#ff9ecb'}
 const shortcuts={canyon:1,ice:2,meteor:3}
 const tint=t=>colors[t.id]??'#dbabff'
 const meters=(p,t)=>Math.ceil(distance(p,t))+' m'
+const locationCell=n=>SIZE===1536?Math.floor(wrap(n)):Math.round(n)
 
 // Keep the habitat numbers as the only SVG text. Labels follow the map as it scales.
 function tag(point,color,offset,markers,route=false){
@@ -218,7 +219,7 @@ export function createChart(ground){
     const options=button('record',recordLabel,'Y')+(!trip.riding?button('base','기지 건설','B')+button('maintenance','기체 정비','M'):'')+button('recover','착륙지로 복귀','조종사와 로버')+button('close','돌아가기','Esc')
     const body=`<div class="chart-layout" tabindex="0" aria-label="탐사 지도와 관찰 기록">
       <div class="chart-map">
-        <div class="chart-position">현재 위치 <strong>${current}</strong><b>${Math.round(p.x)} E / ${Math.round(p.z)} S</b></div>
+        <div class="chart-position">현재 위치 <strong>${current}</strong><b>${locationCell(p.x)} E / ${locationCell(p.z)} S</b></div>
         <div class="chart-field">
           ${onPin?'<button type="button" class="chart-plot" tabindex="0">':''}
           <svg id="chart" viewBox="0 0 ${SIZE} ${SIZE}" role="img" aria-label="화성 지형도"></svg>
@@ -270,9 +271,9 @@ export function createChart(ground){
     const navigation=pinControls(svg,p,pin,onPin,fieldTargets,cursor)
     cursor=navigation?.cursor
     if(SIZE===1536){
-      addSurveyOverlay(svg,p,ground,trip.survey.state,seen,onPin,pin)
+      const stops=addSurveyOverlay(svg,p,ground,trip.survey.state,seen,onPin,pin)
       enableAtlas(svg,p,onPin,navigation,newPin)
-      enableRoutePreview(svg,p,ground,trip.survey.state,fieldTargets)
+      enableRoutePreview(svg,p,ground,trip.survey.state,fieldTargets,stops,pin)
     }
     restoreView?.()
   }

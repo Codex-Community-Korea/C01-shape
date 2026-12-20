@@ -179,8 +179,13 @@ export function enableAtlas(svg,p,onPin,navigation,newPin){
     if(!point)return
     const {u:x,v:z}=point
     const {size}=camera
-    if(Math.abs(x-camera.x-size/2)>size*.46||Math.abs(z-camera.z-size/2)>size*.46)
-      show(x-size/2,z-size/2,size)
+    if(size===world)return
+    // Pan by the overflow only. A one-cell step at the edge must not jump
+    // half a viewport or reset the camera on the other axis.
+    const margin=size*.04
+    const followAxis=(start,point)=>clamp(start,point-margin,point-size+margin)
+    const left=followAxis(camera.x,x),top=followAxis(camera.z,z)
+    if(left!==camera.x||top!==camera.z)show(left,top,size)
   }
   if(cell)plot.addEventListener('keydown',e=>{if(e.defaultPrevented&&e.code.startsWith('Arrow'))follow()})
 
@@ -204,14 +209,16 @@ export function enableAtlas(svg,p,onPin,navigation,newPin){
     const [a,b=a]=pointers.values()
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,gap:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
   }
-  plot.addEventListener('pointerdown',e=>{
+  // Route labels are siblings of the plot. A drag starting on a label
+  // should pan normally instead of activating that expedition on release.
+  field.addEventListener('pointerdown',e=>{
     if(e.button!==0||pointers.size>=2)return
     dragged=pointers.size>0
     pointers.set(e.pointerId,e)
     // Retain the actual route/site/pin child as the target of a tap.
     e.target.setPointerCapture(e.pointerId)
   })
-  plot.addEventListener('pointermove',e=>{
+  field.addEventListener('pointermove',e=>{
     const start=pointers.get(e.pointerId)
     if(!start||!dragged&&Math.hypot(e.x-start.x,e.y-start.y)<5)return
     dragged=true
@@ -221,21 +228,23 @@ export function enableAtlas(svg,p,onPin,navigation,newPin){
     move(from,to,from.gap/to.gap)
   })
   const release=e=>pointers.delete(e.pointerId)
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])plot.addEventListener(type,release)
-  plot.addEventListener('click',e=>{
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])field.addEventListener(type,release)
+  field.addEventListener('click',e=>{
     if(!e.detail&&!e.pointerType&&e.target===plot)return
     if(dragged&&(e.detail||e.pointerType)){
       e.preventDefault()
       e.stopImmediatePropagation()
       return
     }
-    if(!onPin||e.target.closest('.chart-target,.survey-pin,.chart-field-point,.survey-stops'))return
+    if(!onPin||e.target.closest('[data-route],.survey-pin,.chart-field-point,.survey-stops'))return
     const matrix=svg.getScreenCTM()
     if(!matrix)return
     const {x,y}=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
-    if(x>=0&&x<world&&y>=0&&y<world)return
+    // Reject taps released beyond the visible terrain before pinControls
+    // wraps them. Negative coordinates inside a seam-crossing view are valid.
+    const view=svg.viewBox.baseVal
+    if(x>=view.x&&x<view.x+view.width&&y>=view.y&&y<view.y+view.height)return
     e.preventDefault()
     e.stopImmediatePropagation()
-    onPin({x:wrap(Math.floor(x)),z:wrap(Math.floor(y))})
   },true)
 }

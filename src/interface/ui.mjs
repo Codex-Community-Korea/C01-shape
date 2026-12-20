@@ -126,6 +126,7 @@ export function bindMenu(act,radio){
       }else{
         let button
         if(code==='KeyR')button=command('retry')||command('pursuit-retry')||command('practice-restart')
+        else if(code==='KeyM'&&command('academy-routes'))button=command('academy-routes')
         else if(code==='Backspace')button=command('practice-rewind')||sheet.querySelector('[data-act="abort"][aria-keyshortcuts="Backspace"]')
         else if(code==='KeyC')button=command('end-pursuit')||sheet.querySelector('[data-act="abort"][aria-keyshortcuts="C"]')
         else if(/^Digit[1-6]$/.test(code)&&sheet.querySelector('.hangar')){

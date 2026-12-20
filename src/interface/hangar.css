@@ -164,3 +164,24 @@
  .hangar .track-step .track-toggle{flex-direction:column;align-items:stretch;gap:0}
  .hangar .track-step svg{width:100%;height:39px;min-width:0;margin:0 auto 5px}
 }
+.academy-fleet{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-5px 0 10px;font-size:13px}
+.academy-fleet b{font-family:var(--mono);color:var(--aqua)}
+.academy-fleet small{display:block;color:#c0d6ea;line-height:1.65}
+.academy-fleet button{padding:7px 13px;min-height:38px;border:1px solid #8af6ed66;background:#0b3c4b;color:#c8fffc;border-radius:5px}
+.academy-fleet button:disabled{background:#15304580;color:#bdcedc;border-color:#96bad738;cursor:default}
+@media(max-width:560px){.academy-fleet{font-size:12px;margin:4px 0 9px}.academy-fleet button{max-width:44%;font-size:12px;padding:5px 7px;min-height:42px}}
+.bay-heading{display:contents}
+.bay-choice{display:none}
+@media(max-width:680px),(max-height:500px){
+ .dialog:has(.bay-heading) .eyebrow{display:none}
+ .bay-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+ .dialog .bay-heading #modalTitle{margin:0;font-size:clamp(18px,5.5vw,22px)}
+ .bay-choice{display:block;border:1px solid #8af6ed52;padding:6px 9px;min-height:36px;color:var(--aqua);background:#103441;font:650 12px var(--mono);border-radius:5px}
+ .bay-choice:is(:hover,:focus-visible){background:var(--aqua);color:var(--ink)}
+ .bay-choice::after{content:' ▾'}
+}
+@media(max-height:400px){
+ .dialog .bay-heading #modalTitle{font-size:17px}
+ .bay-heading{margin-bottom:2px}
+ .bay-choice{min-height:31px;padding-block:3px}
+}

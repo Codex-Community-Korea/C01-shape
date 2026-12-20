@@ -31,6 +31,7 @@ function uniforms(scene,ground){
   function batch(geo,material,capacity){
     const mesh=new T.InstancedMesh(geo,material,capacity)
     mesh.name='Settlement · crew'
+    mesh.matrixAutoUpdate=false // Instance matrices are already in world coordinates.
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.castShadow=mesh.receiveShadow=material===fabric
     mesh.count=0
@@ -83,7 +84,7 @@ function uniforms(scene,ground){
     part(oval,0x195074,0,y+.613,.115,.206,.154,.169)
     part(lamp,night?0xffecad:glow,0,y+.797,.159,.159,night?.055:.024,.035)
     part(block,0x7298af,.069,y+.69,.259,.086,.027,.015)
-    for(const side of [-1,1]){
+    for(let side=-1;side<=1;side+=2){
       part(oval,trim,.219*side,y+.635,0,.048,.098,.094)
       const x=.104*side, z=side*.215*swing
       const lift=Math.max(0,side*Math.cos(c.phase))*c.gait
@@ -125,17 +126,22 @@ function uniforms(scene,ground){
 }
 
 export function createResidents(scene,ground){
-  const draw=uniforms(scene,ground), staff=[]
-  let paths, barriers, layout, dark, previous
+  const draw=uniforms(scene,ground), staff=[], hidden=[]
+  const pilot={x:0,z:0,dx:0,dz:0,lookahead:0}
+  let paths, barriers, layout, dark, hasPilot
   const same=(a,b)=>a?.x===b?.x&&a?.z===b?.z
   function reset(){
     staff.length=0
-    layout=paths=barriers=previous=dark=undefined
+    layout=paths=barriers=hasPilot=dark=undefined
     draw(staff,0,false)
   }
   function rebuild(e){
-    const byKind=kind=>e.buildings.find(b=>b.kind===kind)
-    const hab=byKind('hab'), solar=byKind('solar'), dome=byKind('greenhouse')
+    let hab,solar,dome
+    for(const site of e.buildings){
+      if(site.kind==='hab')hab??=site
+      else if(site.kind==='solar')solar??=site
+      else if(site.kind==='greenhouse')dome??=site
+    }
     if(!hab||!solar){if(layout)reset();return}
     if(layout&&same(layout.hab,hab)&&same(layout.solar,solar)&&same(layout.dome,dome))return
     if(layout&&(!same(layout.hab,hab)||!same(layout.solar,solar)))reset()
@@ -222,15 +228,17 @@ export function createResidents(scene,ground){
     rebuild(economy)
     if(!paths)return
     const hab=layout.hab
-    const pilot={x:hab.x+delta(player.x-hab.x),z:hab.z+delta(player.z-hab.z),dx:0,dz:0,lookahead:0}
+    const x=hab.x+delta(player.x-hab.x),z=hab.z+delta(player.z-hab.z)
     const radius=player.riding?2.1:1.01
-    const travel=previous?gap(previous,pilot):0
+    const travel=hasPilot?Math.hypot(x-pilot.x,z-pilot.z):0
     if(travel>.001&&dt>0&&travel<dt*22){
-      pilot.dx=(pilot.x-previous.x)/travel
-      pilot.dz=(pilot.z-previous.z)/travel
+      pilot.dx=(x-pilot.x)/travel
+      pilot.dz=(z-pilot.z)/travel
       pilot.lookahead=radius+travel/dt*(player.riding?.82:.55)
-    }
-    previous=pilot
+    }else pilot.dx=pilot.dz=pilot.lookahead=0
+    pilot.x=x
+    pilot.z=z
+    hasPilot=true
     arrive(pilot,radius)
     const night=hour<6||hour>=18
     if(dark!==night){
@@ -246,10 +254,11 @@ export function createResidents(scene,ground){
       }
       left-=step
     }
-    draw(gap(pilot,hab)>120?[]:staff,time,dark)
+    draw(gap(pilot,hab)>120?hidden:staff,time,dark)
   }
   function near(x,z,radius){
-    return staff.some(c=>Math.hypot(delta(x-c.x),delta(z-c.z))<radius)
+    for(const c of staff)if(Math.hypot(delta(x-c.x),delta(z-c.z))<radius)return true
+    return false
   }
   return {reset,update,near,get count(){return staff.length}}
 }

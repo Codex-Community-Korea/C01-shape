@@ -1,3 +1,4 @@
+import {createTrackScene} from './track-scene.mjs'
 import * as T from 'three'
 import {createCraft} from '../pilot/craft.mjs'
 import {lockTarget} from '../race/race.mjs'
@@ -455,6 +456,31 @@ function slipstream(rand){
   }}
 }
 
+// The two valley banks use continuous strips of non-indexed triangles.
+// Keep the original vertex order and complete buffers for ignition contact.
+// Only skip runs at the ends proven outside the current camera frustum.
+function clipAscent(scene){
+  const matrix=new T.Matrix4(),view=new T.Frustum()
+  for(const name of ['ascent-valley','ascent-scree']){
+    const mesh=scene.getObjectByName(name)
+    if(!mesh)continue
+    const g=mesh.geometry,p=g.attributes.position,boxes=[],stride=192*3
+    for(let start=0;start<p.count;start+=stride){
+      const data=p.array.subarray(3*start,3*(start+stride))
+      boxes.push(new T.Box3().setFromArray(data).expandByScalar(.05))
+    }
+    mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+      matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+      view.setFromProjectionMatrix(matrix,camera.coordinateSystem,camera.reversedDepth)
+      let a=0,b=boxes.length-1
+      while(a<=b&&!view.intersectsBox(boxes[a]))a++
+      while(b>a&&!view.intersectsBox(boxes[b]))b--
+      g.setDrawRange(a*stride,Math.max(0,Math.min(p.count,(b+1)*stride)-a*stride))
+    }
+    mesh.onAfterRender=()=>g.setDrawRange(0,Infinity)
+  }
+}
+
 export function createOrbit({createModel=createCraft}={}){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(53,1,.1,1700),rand=randomSource()
   const map=weather(rand), sky=panorama(map)
@@ -474,6 +500,7 @@ export function createOrbit({createModel=createCraft}={}){
   const layers=scene.getObjectByName('sectors')
   const streaks=slipstream(rand)
   scene.add(ambient,sun,fill,boulders,streaks.lines,effect.pieces)
+  let trainingScene
   let model,index,previous,hits,lastImpact,ascent,aspect,zoneSource,zoneObjects
   const waterline=new T.Vector3(),lightRay=new T.Vector3(),inverse=new T.Quaternion()
   const pose={speed:0,boosting:false,bank:0}
@@ -481,7 +508,10 @@ export function createOrbit({createModel=createCraft}={}){
     const race=flight.race,{ship:s,rocks,distance,lastGate}=race
     if(previous!==race){
       ascent?.dispose()
-      ascent=race.result?null:createAscent(scene,race)
+      trainingScene?.dispose()
+      trainingScene=race.practice&&!race.escape&&!race.result?createTrackScene(scene,race.track,race):null
+      ascent=race.result||trainingScene?null:createAscent(scene,race)
+      if(ascent&&distance===5160)clipAscent(scene)
       previous=race
       lastImpact=-Infinity
       hits=race.hits
@@ -512,10 +542,10 @@ export function createOrbit({createModel=createCraft}={}){
     pose.speed=s.speed*(1-arrival)
     pose.boosting=s.boosting&&!arrival
     pose.bank=roll
-    model.update(pose)
     // Use the selected eye for the sky projection, target brackets and culling too.
     const inside=view===3&&!race.result
     model.root.visible=!inside
+    if(!inside)model.update(pose)
     // Follow the nose through a half-turn even as the ship coasts forward.
     // Periodic sky coordinates avoid a jump at the +/- pi angle boundary.
     const yaw=inside||free?s.bearing:s.course*fade
@@ -540,7 +570,15 @@ export function createOrbit({createModel=createCraft}={}){
     sky.material.uniforms.rear.value=rear
     sky.material.uniforms.frame.value.set(time,travel,arrival,pulse)
     const altitude=.34+16*clamp((.8-arrival)/.5)**2
-    sectors.update(race,time,low)
+    if(trainingScene&&race.result){
+      trainingScene.dispose()
+      trainingScene=null
+    }
+    sky.visible=!trainingScene
+    if(trainingScene){
+      if(layers)layers.visible=false
+      trainingScene.update(time,s)
+    }else sectors.update(race,time,low)
     if(layers?.visible)for(const batch of layers.children){
       if(!batch.visible||!batch.isInstancedMesh)continue
       limitUpload(batch.instanceMatrix,batch.count)
@@ -579,6 +617,7 @@ export function createOrbit({createModel=createCraft}={}){
       boulders.setMatrixAt(count++,dummy.matrix)
     }
     boulders.count=count
+    boulders.visible=count>0
     activeRange(boulders.instanceMatrix,count)
     aiming(race,camera)
     if(arrival>0){
@@ -594,8 +633,11 @@ export function createOrbit({createModel=createCraft}={}){
   function dispose(){
     model?.dispose()
     ascent?.dispose()
+    trainingScene?.dispose()
     sectors.dispose()
     map.dispose()
+    sun.dispose()
+    fill.dispose()
     const geometries=new Set()
     scene.traverse(o=>{
       if(o.isInstancedMesh)o.dispose()

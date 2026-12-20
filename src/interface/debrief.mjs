@@ -31,10 +31,12 @@ function briefing(r,rehearsing){
   const interrupted=r.outcome==='abort'
   const reason=interrupted?'비행을 중단했습니다.':r.reason==='missed'?
     (r.passed+1)+'번 게이트를 벗어났습니다.':'제한 시간 36초를 넘겼습니다.'
-  const hint=rehearsing?'다시 연습하면 처음 선택한 게이트에서 출발합니다.':
+  const hint=rehearsing?'선택 구간 재시작은 처음 선택한 게이트에서 출발합니다.':
     interrupted?(r.practice?'같은 구간부터 다시 출발할 수 있습니다.':'기체와 장착한 부품은 그대로입니다. 재료 없이 다시 출격할 수 있습니다.'):
     document.body.classList.contains('touch')?'가속 + 정렬을 길게 눌러 게이트 중심으로 향하세요.':'W와 G를 함께 누른 채로 게이트 중심을 따라가세요.'
-  return `<div class="db-story"><b>${reason}</b> ${hint}</div>`
+  const replay=r.practice&&r.outcome==='failure'&&r.passed<20?
+    ' '+(r.passed+1)+'번부터 연습하면 이번 세션 기록에서 제외됩니다.':''
+  return `<div class="db-story"><b>${reason}</b> ${hint}${replay}</div>`
 }
 
 export function debrief(receipt,summary,ground,warning=''){
@@ -65,12 +67,12 @@ export function debrief(receipt,summary,ground,warning=''){
   const surface=button('surface','화성 탐사 계속','',landed?'primary':'')
   const retry=button('retry',rehearsing?'선택 구간 재시작':practice?'구간 다시 연습':'다시 출격','R','primary')
   const actions=(landed?surface:retry)+(success?button('sortie','화성 돌파전'):'')+
-    (practice&&r.outcome==='failure'&&r.passed<20?button('practice-replay',(r.passed+1)+'번부터 연습','⌫'):'')+
+    (practice&&r.outcome==='failure'&&r.passed<20?button('practice-replay',(r.passed+1)+'번부터 연습','Backspace'):'')+
     button('reselect',practice?'항로 목록':'기체 다시 선택',practice?'M':'')+
     (!landed&&!practice?surface:'')+button('home','제목 화면')
   dialog(label,title,body,actions,true)
   if(practice){
-    const sheet=el('sheet'),stats=summary.trainingStats
+    const sheet=el('sheet'),stats=summary?.trainingStats
     if(stats?.wins&&!rehearsing){
       const row=document.createElement('span')
       row.textContent='최단 '+stats.fastest.toFixed(3)+'초 · 완주 '+stats.wins+'회'

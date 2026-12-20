@@ -110,7 +110,7 @@ export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra
     ${vista(i)}<i>0${i+1}</i><b>${label}</b><small>${detail}</small></button>`).join('')
   const garden=terraStages.map(({label,id,detail},i)=>`<button data-act="test-terra-${id}" data-point="${terraKey(id)}" title="${label}에서 시작 · ${detail}">
     <svg viewBox="0 0 128 44" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${rehearsals[i]}</svg>
-    <i aria-hidden="true">0${id}</i>
+    <i aria-hidden="true">T${id}</i>
     <b>${label}</b><small>${detail}</small></button>`).join('')
   const shots=testShots.map(s=>`<button data-act="test-shot-${s.id}" aria-pressed="${s.id===framing}">${s.label}</button>`).join('')
   const options=testStages.map(s=>`<option value="${s.id}">${s.label}</option>`).join('')+
@@ -120,7 +120,7 @@ export function testDeck({id,ship=1,resources=false,film=false,shot='free',terra
     <div class="td-fleet" role="group" aria-label="기체">${fleet}</div>
     <div class="td-toggles">${toggle('resources','자원 무제한',resources)}${toggle('film','영상 촬영',film,'<kbd>F8</kbd>')}</div>
     ${film?`<section class="td-camera" aria-label="촬영 장면">
-      <div class="td-label">촬영 장면 <span>A / D</span><em>04에서 장면 선택 가능</em></div>
+      <div class="td-label">촬영 장면 <span>A / D</span><em>시작 지점 04에서 장면 선택</em></div>
       <div class="td-shots">${shots}</div>
       <div class="td-help">WASD 이동 · Q/E 높이 · 드래그 회전 · 휠 확대 · Shift 가속 · Space 정밀 이동</div>
     </section>`:''}

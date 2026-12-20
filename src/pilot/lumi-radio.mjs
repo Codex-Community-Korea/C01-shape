@@ -23,10 +23,11 @@ export function createLumiRadio({scene,camera,boarding,work,suit,trip,crew,groun
   }
   // The surface render loop sleeps inside modal panels. Hide the call sign
   // immediately even if no subsequent animation frame is delivered.
-  const hide=()=>{if(call)call.hidden=true}
+  const hide=()=>{if(call && !call.hidden)call.hidden=true}
   const observer=sheet && globalThis.MutationObserver && new MutationObserver(hide)
   observer?.observe(sheet,{attributes:true,attributeFilter:['hidden']})
   let task,last,turn=0,oxygen,kit,line='',letters=0,disposed=false
+  let ink,screenX,screenY
   function point(face,target){
     task=face && target ? {kind:'guide',target,live:target===work.target,age:0,duration:16} : {kind:'scan',age:0,duration:4.5}
   }
@@ -120,10 +121,11 @@ export function createLumiRadio({scene,camera,boarding,work,suit,trip,crew,groun
     const shown=low || reduced?.matches ? line : line.slice(0,Math.ceil(letters))
     const caption=line ? '루미  ·  '+shown+metric : '루미 호출'
     if(call.textContent!==caption)call.textContent=caption
-    call.style.color=danger?'#ff9c87':line?'#ffda88':'#a6fff0'
-    call.style.left=(50+anchor.x*50)+'%'
-    call.style.top=(50-anchor.y*50)+'%'
-    call.hidden=false
+    const color=danger?'#ff9c87':line?'#ffda88':'#a6fff0'
+    if(ink!==color){ink=color;call.style.color=ink}
+    if(screenX!==anchor.x){screenX=anchor.x;call.style.left=(50+screenX*50)+'%'}
+    if(screenY!==anchor.y){screenY=anchor.y;call.style.top=(50-screenY*50)+'%'}
+    if(call.hidden)call.hidden=false
   }
   function dispose(){
     if(disposed)return

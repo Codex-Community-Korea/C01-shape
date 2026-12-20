@@ -51,6 +51,7 @@ export function addSurveyOverlay(svg,p,ground,state,known,onPin,pin){
     (undiscovered?'<p>노란 점선 원 안에 미확인 신호가 있습니다.</p>':'')+
     '<ul class="chart-sites" style="max-height:190px;overflow:auto;touch-action:pan-y"></ul>'
   const list=panel.querySelector('ul')
+  const stops=[]
   const anchor=info?.querySelector('.chart-tools,.chart-network')
   if(anchor)(info.querySelector('.chart-tools')??anchor).after(panel)
   else info?.append(panel)
@@ -93,6 +94,8 @@ export function addSurveyOverlay(svg,p,ground,state,known,onPin,pin){
     button.addEventListener('click',pick)
     row.append(button)
     list.append(row)
+    // Route previews need the same ID, precise position and height as a tap.
+    stops.push({destination,mark,button,status})
   }
   stop(landing,'착륙지')
   const posts=(state.posts??[]).map((post,index)=>({post,index})).filter(({post})=>valid(post))
@@ -101,4 +104,5 @@ export function addSurveyOverlay(svg,p,ground,state,known,onPin,pin){
     const number=post.name?.match(/\d+/)?.[0]??String(index+1).padStart(2,'0')
     stop(post,post.name||'보급소 '+number,number)
   }
+  return stops
 }

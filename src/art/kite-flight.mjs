@@ -48,7 +48,7 @@ export function createKiteFlight(){
   const pose={speed:0}
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   let race,craft,launch,entry,sea,sound,seaAge=0,settling=0,disposed=false
-  let debris,wreck,overlays
+  let debris,wreck,overlays,damageActive=false,quiet=false
   function unlock(){
     if(disposed)return
     sound??=createCinemaAudio()
@@ -56,6 +56,8 @@ export function createKiteFlight(){
     mechanical.unlock()
   }
   function silence(){
+    if(quiet)return
+    quiet=true
     pilotLumi.hide()
     mechanical.update(race,true)
     sound?.update(null)
@@ -142,6 +144,11 @@ export function createKiteFlight(){
     const t=clamp(progress,0,1)*(ignition?4.25:10)
     const changed=next!==race
     if(changed||launch&&!ignition||wreck&&!crash||cinema.visible&&(!landing||sea&&t<8.68))reset()
+    quiet=false
+    if(changed&&damageActive){
+      damage.update(null,0)
+      damageActive=false
+    }
     if(changed||!ignition&&!landing&&!wreck){
       race=next
       craft=orbit.render(link,time,low,0,ignition||landing||crash?0:view)
@@ -155,7 +162,12 @@ export function createKiteFlight(){
     const firstPerson=!ignition&&!race.result&&view===3
     cabin.update(race,firstPerson,time)
     pilotLumi.update(race,time,firstPerson,paused)
-    if(changed||race.hits||race.ship.damage)damage.update(race,time)
+    // A pristine KITE also has a damage object. Wait for actual damage
+    // before allocating vents or scanning rock impacts, then keep the full
+    // animation alive through repairs, replay and the end of the flight.
+    const d=race.ship.damage
+    if(race.hits||race.result||d?.left||d?.right||d?.engine||d?.hull)damageActive=true
+    if(damageActive)damage.update(race,time)
     if(ignition){
       launch??=createIgnition(orbit.scene,race)
       launch.update(t,craft,camera)
@@ -165,7 +177,7 @@ export function createKiteFlight(){
     }else if(crash)breakUp(progress)
     else if(landing)arrive(t,time)
     else{
-      detail.update(race.ship,time)
+      if(!firstPerson)detail.update(race.ship,time)
       effects.update(race,time)
     }
     // Leave impacts, proximity alerts and result cues to the existing mixer.

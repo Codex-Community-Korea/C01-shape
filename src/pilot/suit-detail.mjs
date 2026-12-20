@@ -35,6 +35,7 @@ function fittings(parent,material,name,build) {
   const geometry=mergeGeometries(parts)
   for(const part of parts)part.dispose()
   const mesh=new T.Mesh(geometry,material)
+  mesh.matrixAutoUpdate=false
   mesh.name='Pilot 01 · '+name
   parent.add(mesh)
   return mesh

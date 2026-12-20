@@ -165,7 +165,7 @@ export function createApproach({radio}={}){
     craft.root.position.copy(s)
     craft.root.rotation.set(s.pitch,-s.bearing,0,'YXZ')
     craft.root.visible=!firstPerson
-    craft.update(s)
+    if(!firstPerson||state.hit)craft.update(s)
     if(firstPerson){
       camera.position.copy(s)
       camera.rotation.set(s.pitch,-s.bearing,s.bank,'YXZ')
@@ -175,8 +175,11 @@ export function createApproach({radio}={}){
       aim.set(0,1,-6).applyQuaternion(craft.root.quaternion).add(craft.root.position)
       camera.lookAt(aim)
     }
-    camera.fov=(firstPerson?62:56)+(reduced.matches?0:s.boosting?7:Math.min(4,s.speed*.017))
-    camera.updateProjectionMatrix()
+    const fov=(firstPerson?62:56)+(reduced.matches?0:s.boosting?7:Math.min(4,s.speed*.017))
+    if(camera.fov!==fov){
+      camera.fov=fov
+      camera.updateProjectionMatrix()
+    }
     camera.updateMatrixWorld()
     cockpit.update(state,firstPerson,clock)
     pilotLumi.update(state,clock,firstPerson)
@@ -244,8 +247,8 @@ export function createApproach({radio}={}){
       pose()
       view.update(state,clock)
     }
-    detail.update(crash?{}:state.ship,clock)
-    wound.update(state,clock)
+    if(crash||!firstPerson)detail.update(crash?{}:state.ship,clock)
+    if(crash)wound.update(state,clock)
     instruments()
   }
   function snapshot(){

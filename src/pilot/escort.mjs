@@ -11,7 +11,7 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
   const hud = globalThis.document?.getElementById('hud')
   const sheet = globalThis.document?.getElementById('sheet')
   let prompt, follow, home, target, candidate, lastTime
-  let companion, nearest
+  let companion, nearest, trim
   let best = Infinity, revision = 0
   const available = () => !blocked() && boarding.phase==='walking' && !trip.riding && !work.job &&
     !(suit.state?.health<=0) && !hud?.hidden && (!sheet || sheet.hidden)
@@ -28,7 +28,7 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
   function refresh(){
     if(!hud)return
     if(!target){
-      if(prompt)prompt.hidden=true
+      if(prompt && !prompt.hidden)prompt.hidden=true
       return
     }
     if(!prompt){
@@ -48,10 +48,11 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
       home=button('KeyP')
       hud.append(prompt)
     }
-    prompt.hidden=false
+    if(prompt.hidden)prompt.hidden=false
     const action=orders.get(target)?.action
-    const accent='#'+target.role.trim.toString(16).padStart(6,'0')
-    if(prompt.dataset.trim!==accent){
+    if(trim!==target.role.trim){
+      trim=target.role.trim
+      const accent='#'+trim.toString(16).padStart(6,'0')
       prompt.dataset.trim=accent
       follow.style.borderBottomColor=home.style.borderBottomColor=accent
     }
@@ -110,7 +111,8 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
       // Keep a consistent passing side when walking around equipment.
       const sign=order.side || (c.index%2?1:-1)
       search: for(const turn of turns){
-        for(const side of [sign,-sign]){
+        for(let i=0;i<2;i++){
+          const side=i?-sign:sign
           const angle=heading+turn*side, vx=Math.sin(angle), vz=Math.cos(angle)
           const x=c.x+vx*stride, z=c.z+vz*stride
           if(!space(x,z,c) || !space(x+vx*.18,z+vz*.18,c))continue
@@ -139,8 +141,11 @@ export function createEscort({scene,camera,boarding,work,suit,trip,saved,blocked
   scene.userData.kiteEscort=steer
 
   function update(time){
-    if(time!==lastTime || !available())target=available()?candidate:null
-    if(time!==lastTime || !available())companion=available()?nearest:null
+    const ready=available()
+    if(time!==lastTime || !ready){
+      target=ready?candidate:null
+      companion=ready?nearest:null
+    }
     nearest=null
     lastTime=time
     candidate=null

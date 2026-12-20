@@ -16,16 +16,16 @@ function position(mark){
   if(matrix)return {x:matrix.e,z:matrix.f}
 }
 
-function preview(ground,p,trail,point){
+function preview(ground,p,trail,point,destinations){
   // A guide can clear its own pin on arrival. Never borrow the HUD instance.
   const nav=createGuidance(ground)
   const end=nav.pin(point)
   if(!end)return
-  const guide=nav.guide(p,trail)
-  if(!guide)return
+  const guide=nav.guide(p,trail,destinations)
+  if(!guide||guide.mode==='cancelled')return
   const direct=segmentPath(p,end)
   const meters=Math.ceil(distance(p,end))
-  let road='',detail=guide.mode==='arrived'?'도착 범위':'탐사로 미연결'
+  let road='',detail=guide.mode==='arrived'?'도착 범위':meters<17?'목표 근처':'탐사로 미연결'
   if(guide.mode==='trail'){
     detail='탐사로 '+Math.ceil(guide.meters)+' m'
     let last=p
@@ -38,7 +38,7 @@ function preview(ground,p,trail,point){
   return {direct,road,detail:detail+' · 직선 '+meters+' m'}
 }
 
-export function enableRoutePreview(svg,p,ground,state,targets=[]){
+export function enableRoutePreview(svg,p,ground,state,targets=[],stops=[],activePin=null){
   const layout=svg.closest('.chart-layout'),field=svg.closest('.chart-field')
   if(ground.size!==1536||!layout||!field||field.querySelector('.route-preview'))return
 
@@ -69,6 +69,7 @@ export function enableRoutePreview(svg,p,ground,state,targets=[]){
   panel.hidden=true
   field.append(panel)
 
+  const destinations={targets,posts:state.posts}
   let hovered,focused,shown
   function render(){
     const entry=hovered??focused
@@ -78,7 +79,7 @@ export function enableRoutePreview(svg,p,ground,state,targets=[]){
     direct.removeAttribute('d')
     road.removeAttribute('d')
     if(!entry)return
-    const route=entry.route??=preview(ground,p,state.trail,entry.point)
+    const route=entry.route??=preview(ground,p,state.trail,entry.point,destinations)
     if(!route)return
     direct.setAttribute('d',route.direct)
     if(route.road)road.setAttribute('d',route.road)
@@ -121,7 +122,7 @@ export function enableRoutePreview(svg,p,ground,state,targets=[]){
   // Bind only destinations that the open map has disclosed.
   for(const t of targets){
     const reward=supplyName(t.id)
-    link(t,t.name,reward?'조사 완료 보상 · '+reward:'',
+    link({...t,siteId:t.id},t.name+' '+t.step+'/'+t.total,reward?'조사 완료 보상 · '+reward:'',
       svg.querySelector('[data-field="'+t.id+'"]'),layout.querySelector('[data-site="'+t.id+'"]'))
   }
   for(const mark of svg.querySelectorAll('.chart-target[data-route]')){
@@ -131,13 +132,10 @@ export function enableRoutePreview(svg,p,ground,state,targets=[]){
     link(position(mark),name,rewards[id]?'완주 보상 · '+rewards[id]:'',
       mark,button,field.querySelector('.chart-tag[data-route="'+id+'"]'))
   }
-  const stops=layout.querySelectorAll('.survey-destinations button')
-  svg.querySelectorAll('.survey-stops > g[transform]').forEach((mark,index)=>{
-    const button=stops[index]
-    if(button)link(position(mark),button.querySelector('b').textContent,
-      button.querySelector('span').textContent,mark,button)
-  })
+  for(const {destination,mark,button,status} of stops){
+    link(destination,destination.name,status,mark,button)
+  }
   const pin=svg.querySelector('.survey-pin')
-  if(pin)link(position(pin),'탐사 핀','',pin)
+  if(pin)link(activePin??position(pin),activePin?.name||'탐사 핀','선택한 핀 · 누르면 해제',pin)
   render()
 }

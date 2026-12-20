@@ -6,6 +6,10 @@ import { createFieldScenes } from '../planet/field-scenes.mjs'
 import { crystalMaterial } from '../planet/minerals.mjs'
 import { rover, post } from '../planet/rover.mjs'
 import { createDockKit } from '../pilot/dock-kit.mjs'
+import {createEscarpment} from './escarpment.mjs'
+import {createRockArches} from './rock-arches.mjs'
+import {createSurfaceDetail} from './surface-detail.mjs'
+import {windScour,shadeFloor} from './mars-relief.mjs'
 
 const { smoothstep } = T.MathUtils
 const pad = {x:144,z:144}
@@ -21,9 +25,9 @@ export function northbound(chapter,t) {
 
 // Keep the shared, metre-accurate landing heights. Only the sampling density
 // changes towards the horizon; the pilot climbs over the terrain, never cuts it.
-function ribbon(parent,ground,home) {
+function ribbon(parent,ground,home,scour,shade) {
   const geology=createGeology(ground)
-  const material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true})
+  const material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,map:scour})
   const soil=new T.Color(0xed9859), rock=new T.Color(0x733838), tint=new T.Color()
   const pigments={polar:0xbbd8df,sea:0xce9267,basalt:0x61404a,volcano:0x61404a,lava:0x61404a,storm:0xe6ad6c}
   const districts=(ground.districts??[]).filter(d=>d.id in pigments).map(d=>({
@@ -50,6 +54,7 @@ function ribbon(parent,ground,home) {
         const slope=Math.hypot(ground.height(x+1,z)-ground.height(x-1,z),
           ground.height(x,z+1)-ground.height(x,z-1))*.5
         pos.setXYZ(k,lateral,height,-s)
+        geom.attributes.uv.setXY(k,x/34,z/34)
         tint.copy(soil).lerp(rock,Math.min(.9,slope*.52+Math.max(0,height-5)*.016))
         geology.tint(tint,x,z,height,slope)
         for(const d of districts) {
@@ -57,8 +62,10 @@ function ribbon(parent,ground,home) {
           if(dist<d.range)tint.lerp(d.color,.58*(1-smoothstep(dist,d.range*.48,d.range)))
         }
         const stratum=Math.sin(height*4.5+.5*Math.sin(z*.26))
-        tint.multiplyScalar(.81+.13*stratum+.08*Math.sin(x*.21+z*.17))
+        const drift=Math.sin(x*.31+z*.11+Math.sin(z*.22)+height*.48)
+        tint.multiplyScalar(.84+.17*stratum+.09*drift+.08*Math.sin(x*.21+z*.17))
         colors.setXYZ(k,tint.r,tint.g,tint.b)
+        shade(col,(s+48)/2,height,colors,k)
       }
       if(row%2===1)yield
     }
@@ -89,7 +96,7 @@ function ribbon(parent,ground,home) {
   const envelope=ceiling.slice()
   for(let i=1;i<envelope.length;i++)envelope[i]=Math.max(envelope[i],envelope[i-1]-.64)
   for(let i=envelope.length-2;i>=0;i--)envelope[i]=Math.max(envelope[i],envelope[i+1]-.64)
-  return (distance,low)=>{
+  function update(distance,low){
     const limit=low?168:212
     for(let i=0;i<8;i++){
       const ahead=i*length-48-distance
@@ -99,9 +106,13 @@ function ribbon(parent,ground,home) {
       if(!strips[i]&&ahead>=-length-48&&ahead<limit+length)prepare(i,visible)
       if(strips[i])strips[i].visible=visible
     }
-    const j=T.MathUtils.clamp(distance/2,0,281), i=Math.min(280,Math.floor(j))
-    return T.MathUtils.lerp(envelope[i],envelope[i+1],j-i)
   }
+  // Arch clearance queries must not prepare distant meshes on the first frame.
+  function flightAt(distance){
+    const j=T.MathUtils.clamp(distance/2,0,281), i=Math.min(280,Math.floor(j))
+    return T.MathUtils.lerp(envelope[i],envelope[i+1],j-i)+8.1+smoothstep(distance,0,100)*2.6
+  }
+  return {update,flightAt}
 }
 
 // Follow scenery.mjs's seed sequence without building a second walking world,
@@ -222,7 +233,15 @@ export function createMars(scene,{landing:anchor=pad,ground=(defaultGround??=cre
   const root=new T.Group()
   root.name='mars-northbound'
   scene.add(root)
-  const heights=ribbon(root,ground,home)
+  const scour=windScour()
+  const cliffs=new T.Group()
+  cliffs.name='north-fault'
+  root.add(cliffs)
+  const walls=createEscarpment(cliffs,ground,home)
+  const shade=shadeFloor(root,[cliffs],(x,z)=>ground.height(home.x+x,home.z+z))
+  const terrain=ribbon(root,ground,home,scour,shade)
+  const arches=createRockArches(root,ground,home,terrain.flightAt)
+  const details=createSurfaceDetail(root,ground,home)
   const scatterUpdate=scatter(root,ground,home)
   const {group,kit}=landing(root,ground,home)
   const landmarks=new T.Group()
@@ -240,9 +259,12 @@ export function createMars(scene,{landing:anchor=pad,ground=(defaultGround??=cre
     root.visible=ending<0 && chapter<=2 && (chapter!==2||t<9)
     if(!root.visible)return
     const d=northbound(chapter,t)
-    const ceiling=heights(d,low)
+    terrain.update(d,low)
+    walls(d,low)
+    arches(d,low)
+    details(d,low)
     const ascent=chapter===2?smoothstep(t,0,9):0
-    const flight=ceiling+8.1+smoothstep(d,0,100)*2.6+ascent*226
+    const flight=terrain.flightAt(d)+ascent*226
     root.position.set(0,-flight,d)
     group.visible=d<69
     if(group.visible)kit.update(elapsed)
@@ -253,6 +275,7 @@ export function createMars(scene,{landing:anchor=pad,ground=(defaultGround??=cre
   function dispose(){
     if(disposed)return
     disposed=true
+    scour.dispose()
     kit.dispose()
     field.dispose()
     root.removeFromParent()

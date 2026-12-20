@@ -202,15 +202,24 @@ export function createScenery(scene, ground) {
   rubble.castShadow=rubble.receiveShadow=true
   rubble.frustumCulled=false
   const poses=rubble.instanceMatrix.array.slice(),colors=rubble.instanceColor.array.slice()
-  let lastX=Infinity,lastZ=Infinity
+  let lastX=Infinity,lastZ=Infinity,lastLayout
   function updateRocks(x,z){
-    if((x-lastX)**2+(z-lastZ)**2<16)return
+    if(lastLayout===stream?.layout&&(x-lastX)**2+(z-lastZ)**2<16)return
     lastX=x;lastZ=z
     // Outside the 288 m landing square, streamed tiles carry their own rocks.
     // Include the 110 m view range and a margin for deposits across the edge.
     if(extended && (Math.abs(delta(x-144))>262 || Math.abs(delta(z-144))>262)){
       rubble.count=0
       return
+    }
+    if(stream&&lastLayout!==stream.layout){
+      lastLayout=stream.layout
+      const m=facetsMesh.instanceMatrix
+      for(let i=0;i<crystals.length;i++){
+        const [u,y,v]=crystals[i]
+        m.array[16*i+13]=y+stream.offset(u,v)
+      }
+      m.needsUpdate=true
     }
     const dst=rubble.instanceMatrix.array,rgb=rubble.instanceColor.array
     let count=0
@@ -220,6 +229,7 @@ export function createScenery(scene, ground) {
       if(dx*dx+dz*dz>reach*reach)continue
       for(let j=0;j<16;j++)dst[count*16+j]=poses[i*16+j]
       dst[count*16+12]=x+dx
+      if(stream)dst[count*16+13]+=stream.offset(rocks[i][0],rocks[i][2])
       dst[count*16+14]=z+dz
       for(let j=0;j<3;j++)rgb[count*3+j]=colors[i*3+j]
       count++
@@ -233,9 +243,20 @@ export function createScenery(scene, ground) {
   }
   const facets=crystalMaterial(), refract=facets.onBeforeCompile
   facets.onBeforeCompile=shader=>{refract(shader);skyFade(shader)}
-  tile.add(scatter(new T.ConeGeometry(1,1,5),facets,crystals))
+  const facetsMesh=scatter(new T.ConeGeometry(1,1,5),facets,crystals)
+  tile.add(facetsMesh)
   tile.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
   const tiles=[tile,tile.clone(),tile.clone(),tile.clone()]
+  if(extended){
+    // Wrapped crystal copies differ only by the group translation.
+    // Pad the shared bounds for small vertical changes at a distant LOD.
+    facetsMesh.computeBoundingSphere()
+    facetsMesh.boundingSphere.radius+=8
+    for(const copy of tiles.slice(1)){
+      copy.children[0].instanceMatrix=facetsMesh.instanceMatrix
+      copy.children[0].boundingSphere=facetsMesh.boundingSphere
+    }
+  }
   const copies=[[0,0],[1,0],[0,1],[1,1],[-1,0],[-1,1],[0,-1],[1,-1],[-1,-1]]
   root.add(...tiles,rubble)
   const tint = (out,a,b,t)=>out.set(a).lerp(color.set(b),t)

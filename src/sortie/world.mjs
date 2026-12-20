@@ -412,7 +412,7 @@ export function createWorld(scene,options={}) {
       haze.density = .0041
     } else {
       haze.color.lerpColors(amber,blue,orbit)
-      haze.density = (.0092+.002*Number(low))*(1-orbit)+.0015*orbit
+      haze.density = (.0074+.0018*Number(low))*(1-orbit)+.0015*orbit
     }
     sky(camera,chapter,t,elapsed,ending,low,orbit)
     belt(chapter,elapsed,ending,low)
